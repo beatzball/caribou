@@ -235,10 +235,31 @@ export async function fieldFontSizes(page: Page): Promise<Array<{ field: string;
 
 /** The document is no wider than the window: nothing scrolls sideways. */
 export async function expectNoSidewaysScroll(page: Page, what: string) {
-  const { scroll, width } = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth, width: window.innerWidth,
-  }))
-  expect(scroll, `${what}: ${scroll}px wide in a ${width}px window`).toBeLessThanOrEqual(width)
+  const { scroll, width, wide } = await page.evaluate(() => {
+    // The elements and text that reach past the window, in every shadow
+    // root, to name in a failure. Text can run out of a box that fits (a
+    // long word), so text counts too. Clipped screen-reader text shows up
+    // here as well; it is not what makes the page wider.
+    const wide: string[] = []
+    const walk = (root: Document | ShadowRoot, host: string) => {
+      const nodes = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+      for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
+        if (n instanceof Element && n.shadowRoot) walk(n.shadowRoot, n.localName)
+        const range = document.createRange()
+        range.selectNodeContents(n)
+        const r = n instanceof Element ? n.getBoundingClientRect() : range.getBoundingClientRect()
+        if (r.width === 0 || r.right <= window.innerWidth) continue
+        const name = n instanceof Element
+          ? `${n.localName}${n.className ? `.${String(n.className).trim().replace(/\s+/g, '.')}` : ''}`
+          : `"${(n.textContent ?? '').trim().slice(0, 40)}"`
+        wide.push(`${host} > ${name} (right ${Math.round(r.right * 100) / 100})`)
+      }
+    }
+    walk(document, 'document')
+    return { scroll: document.documentElement.scrollWidth, width: window.innerWidth, wide: wide.slice(0, 8) }
+  })
+  expect(scroll, `${what}: ${scroll}px wide in a ${width}px window; past the edge: ${wide.join(', ') || 'none'}`)
+    .toBeLessThanOrEqual(width)
 }
 
 /**
