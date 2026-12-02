@@ -34,6 +34,10 @@ let reloading = false
 // `pageshow` (back from the back-forward cache) and on the reader's next
 // `pointerdown` or `keydown`. Not when a route action starts: the app's
 // first route can start after `beforeunload`, while the page really leaves.
+// Set again on `pagehide`: on a slow link the old page stays live for a
+// while after `beforeunload`, and a tap or a key there (even Shift) clears
+// the flag. `pagehide` comes only when the page really goes, so it cannot
+// stick after a leave that did not happen (#322).
 let leaving = false
 
 export interface StaleBuildEnv {
@@ -150,7 +154,9 @@ export function withStaleBuildReload<R extends RouteWithAction>(routes: R[], env
  */
 export function installPreloadErrorReload(target: EventTarget, env?: StaleBuildEnv): void {
   const live = () => { leaving = false }
-  target.addEventListener('beforeunload', () => { leaving = true })
+  const leave = () => { leaving = true }
+  target.addEventListener('beforeunload', leave)
+  target.addEventListener('pagehide', leave)
   target.addEventListener('pageshow', live)
   // Capture, so a handler that stops the event cannot hide it.
   target.addEventListener('pointerdown', live, { capture: true })

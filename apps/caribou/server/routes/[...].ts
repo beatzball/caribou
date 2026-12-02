@@ -11,6 +11,7 @@ import { ROOT_FORWARD_HEAD } from '../lib/root-forward-head.js';
 import { READER_VEIL_HEAD } from '../lib/reader-veil-head.js';
 import { THEME_HEAD } from '../lib/theme-head.js';
 import { TEXT_SIZE_HEAD } from '../lib/text-size-head.js';
+import { PRESS_HEAD } from '../lib/press-head.js';
 import { TIMELINE_SPLASH_HEAD } from '../lib/timeline-splash-head.js';
 import { routeTitle } from '../../components/_route-title.js';
 import { escapeTitle, withRouteTitle } from '../lib/route-title.js';
@@ -73,10 +74,13 @@ export default defineEventHandler(async (event) => {
     // the last one (when `/` stays) sets that meta. TEXT_SIZE_HEAD follows
     // it: it puts the device's text size on <html> before the first paint
     // (`server/lib/text-size-head.ts`). On a `/` that forwards it never runs.
+    // PRESS_HEAD keeps the pointers that are down before the app runs, so
+    // the router's first swap can wait for their release
+    // (`server/lib/press-head.ts`).
     routeMeta: {
       title: escapeTitle(routeTitle(url)),
       head: (matched.path === '/' ? THEME_HEAD + ROOT_FORWARD_HEAD
-        : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + brandHead(resolveOrigin(event)) + THEME_HEAD + TEXT_SIZE_HEAD,
+        : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + brandHead(resolveOrigin(event)) + THEME_HEAD + TEXT_SIZE_HEAD + PRESS_HEAD,
     },
     appScriptUrl: APP_SCRIPT_URL,
     skipLinks: [{ label: 'Skip to content', href: '#caribou-main' }],
