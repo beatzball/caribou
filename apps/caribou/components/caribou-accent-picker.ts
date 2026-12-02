@@ -27,9 +27,15 @@ const SWATCH_COLORS = unsafeCSS(ACCENTS.map((id) =>
 export class CaribouAccentPicker extends LitElement {
   static override styles = [choiceStyles, SWATCH_COLORS, css`
     :host { margin-top: var(--space-4); }
-    /* No gap: each swatch is a 44px target already, and six of them fit
-       one row on a 320px phone. A larger text size wraps the row. */
-    .swatches { display: flex; flex-wrap: wrap; row-gap: var(--space-2); }
+    /* A gap between swatches, so the dots and names do not run together.
+       Up to 12px when there is room. On a 320px phone it shrinks so the six
+       still fit one row: each swatch is a 44px target, and 46px leaves room
+       for the checked name, which is bold and so a little wider ("Orange").
+       A larger text size wraps the row. */
+    .swatches {
+      display: flex; flex-wrap: wrap; row-gap: var(--space-2);
+      column-gap: clamp(0px, (100% - 6 * 46px) / 5, var(--space-3));
+    }
     label.swatch {
       position: relative; box-sizing: border-box; flex-direction: column; justify-content: center; gap: var(--space-1);
       min-width: 44px; min-height: 44px; padding: var(--space-1) 0;

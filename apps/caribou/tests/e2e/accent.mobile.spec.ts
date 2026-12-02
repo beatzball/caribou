@@ -38,8 +38,22 @@ for (const size of ['md', 'xl'] as const) {
       expect(label.width).toBeGreaterThanOrEqual(44)
       expect(label.height).toBeGreaterThanOrEqual(44)
     }
-    // A tap checks the color.
-    await page.getByRole('group', { name: 'Accent color' }).getByRole('radio', { name: 'Pink' }).tap()
-    await expect(page.locator('html')).toHaveAttribute('data-accent', 'pink')
+    // There is a gap between neighbors on the same row.
+    labels.slice(1).forEach((label, i) => {
+      const prev = labels[i]
+      if (prev && label.top === prev.top) expect(label.left - prev.right).toBeGreaterThan(0)
+    })
+    // A tap checks the color. The checked name is bold, so it is wider: at
+    // the default size the row must stay one row whichever color is checked
+    // (Blue, the default, is checked in the boxes measured above).
+    const group = page.getByRole('group', { name: 'Accent color' })
+    for (const name of size === 'md' ? ['Purple', 'Red', 'Orange', 'Green', 'Pink'] : ['Pink']) {
+      await group.getByRole('radio', { name }).tap()
+      await expect(page.locator('html')).toHaveAttribute('data-accent', name.toLowerCase())
+      if (size === 'md') {
+        const after = await swatches(page)
+        expect(new Set(after.labels.map((l) => l.top)).size, `one row with ${name} checked`).toBe(1)
+      }
+    }
   })
 }
