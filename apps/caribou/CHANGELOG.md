@@ -1,5 +1,11 @@
 # caribou-app
 
+## 0.15.0
+
+### Minor Changes
+
+- [#335](https://github.com/beatzball/caribou/pull/335) [`679d3bf`](https://github.com/beatzball/caribou/commit/679d3bf799550b924bc19a51b4c5f8e776882988) Thanks [@beatzball](https://github.com/beatzball)! - The Home item in the nav now shows which network the active account is on: the Mastodon icon for a Mastodon account, the Bluesky icon for a Bluesky account, and the house when no one is signed in. It is right from the first paint and changes as soon as you switch account.
+
 ## 0.14.1
 
 ### Patch Changes
