@@ -21,6 +21,7 @@ import { installPreloadErrorReload, withStaleBuildReload } from './components/_s
 import { earlyPresses, holdFirstSwapWhilePressed, type UpdateCompletePrototype } from './components/_first-swap.js'
 import { startTheme } from './components/_theme.js'
 import { startTextSize } from './components/_text-size.js'
+import { startAccent } from './components/_accent.js'
 import { startNetwork } from './components/_network.js'
 import { startChangelogSeen } from './components/_changelog-seen.js'
 import { startShortcuts } from './components/_shortcuts.js'
@@ -50,6 +51,8 @@ if (typeof window !== 'undefined') {
   startTheme(window, document)
   // The same for the text size, which is per device: /settings and other tabs.
   startTextSize(window, document)
+  // And for the accent color, also per device.
+  startAccent(window, document)
   // The head script put the active account's network on <html> for the
   // Home icon; this keeps it in step with a switch, sign-in or sign-out.
   startNetwork(document)

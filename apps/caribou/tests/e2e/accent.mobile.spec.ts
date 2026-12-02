@@ -1,0 +1,45 @@
+import { expect, test, type Page } from './_fixtures.js'
+import { expectNoSidewaysScroll, openPage, signIn, storeTextSize } from './_text-size.js'
+import { livePage } from './_server-page.js'
+
+// Runs in the `mobile-webkit` project only. The accent color picker on the
+// narrowest phone we support (320px wide): the swatches fit, in one row at
+// the default text size and wrapped at the largest, and each swatch is a
+// full touch target.
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+})
+
+// Each swatch's box, and the picker's own box.
+async function swatches(page: Page) {
+  return livePage(page).locator('caribou-accent-picker').evaluate((host) => {
+    const box = (el: Element) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right, width: r.width, height: r.height } }
+    return {
+      picker: box(host),
+      labels: [...host.shadowRoot!.querySelectorAll('label')].map(box),
+    }
+  })
+}
+
+for (const size of ['md', 'xl'] as const) {
+  test(`the swatches fit a 320px phone at text size ${size}`, async ({ page }) => {
+    if (size !== 'md') await storeTextSize(page, size)
+    await signIn(page)
+    await openPage(page, '/settings', 'caribou-accent-picker')
+    await expectNoSidewaysScroll(page, `/settings at ${size}`)
+    const { picker, labels } = await swatches(page)
+    expect(labels).toHaveLength(6)
+    // At the default size the six are one row.
+    if (size === 'md') expect(new Set(labels.map((l) => l.top)).size).toBe(1)
+    for (const label of labels) {
+      expect(label.left).toBeGreaterThanOrEqual(picker.left - 0.5)
+      expect(label.right).toBeLessThanOrEqual(picker.right + 0.5)
+      expect(label.width).toBeGreaterThanOrEqual(44)
+      expect(label.height).toBeGreaterThanOrEqual(44)
+    }
+    // A tap checks the color.
+    await page.getByRole('group', { name: 'Accent color' }).getByRole('radio', { name: 'Pink' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-accent', 'pink')
+  })
+}

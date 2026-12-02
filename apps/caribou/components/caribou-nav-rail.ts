@@ -141,7 +141,7 @@ export class CaribouNavRail extends LitElement {
     .badge {
       position: absolute; top: -6px; right: -8px;
       min-width: 1rem; height: 1rem; padding: 0 0.25rem; box-sizing: border-box;
-      border-radius: 0.5rem; background: var(--accent); color: var(--bg-0);
+      border-radius: 0.5rem; background: var(--accent); color: var(--accent-fg);
       font-size: 0.6875rem; font-weight: 600; line-height: 1rem; text-align: center;
     }
     .sr-only {
