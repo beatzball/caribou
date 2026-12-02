@@ -55,7 +55,39 @@ describe('caribou-nav-rail', () => {
     const labels = [...el.shadowRoot!.querySelectorAll('nav > a .label')].map((s) => s.textContent)
     expect(labels).toEqual(['Home', 'Local', 'Notifications', 'Search', 'Public', 'Bookmarks', 'Lists', 'Settings', 'Profile'])
     const icons = [...el.shadowRoot!.querySelectorAll('nav > a caribou-icon')].map((i) => i.getAttribute('name'))
-    expect(icons).toEqual(['home', 'users', 'bell', 'search', 'globe', 'bookmark', 'list', 'settings', 'user'])
+    expect(icons).toEqual(['home', 'brandMastodon', 'brandBluesky', 'users', 'bell', 'search', 'globe', 'bookmark', 'list', 'settings', 'user'])
+  })
+
+  // The server does not know the account, so Home carries all three icons,
+  // and the style the head script keys on <html> shows one
+  // (`server/lib/network-head.ts`; e2e: home-icon.spec.ts). The markup is
+  // the same with any account, so hydration matches.
+  describe('Home icon', () => {
+    const homeIcons = (el: CaribouNavRail) => [...el.shadowRoot!.querySelectorAll('a[href="/home"] caribou-icon')]
+      .map((i) => `${i.getAttribute('class')}:${i.getAttribute('name')}`)
+    const THREE = ['icon net-none:home', 'icon net-mastodon:brandMastodon', 'icon net-bluesky:brandBluesky']
+
+    it('renders the house, the Mastodon and the Bluesky icon, with any account or none', async () => {
+      expect(homeIcons(await mount())).toEqual(THREE)
+      document.body.replaceChildren()
+      const key = toUserKey('alice', 'example.social')
+      users.value = new Map([[key, { userKey: key, server: 'example.social', token: 'T', vapidKey: '', account: null, createdAt: 1, generation: 'g' }]])
+      activeUserKey.value = key
+      expect(homeIcons(await mount())).toEqual(THREE)
+    })
+
+    it('keeps the name "Home": the icons have no text', async () => {
+      const el = await mount()
+      const home = el.shadowRoot!.querySelector('a[href="/home"]')!
+      expect(home.textContent!.trim()).toBe('Home')
+    })
+
+    it('shows one icon by custom properties, the house when they are unset', () => {
+      const css = (CaribouNavRail.styles as { cssText: string }).cssText
+      expect(css).toMatch(/\.net-none\s*\{\s*display:\s*var\(--caribou-net-none,\s*inline-flex\)/)
+      expect(css).toMatch(/\.net-mastodon\s*\{\s*display:\s*var\(--caribou-net-mastodon,\s*none\)/)
+      expect(css).toMatch(/\.net-bluesky\s*\{\s*display:\s*var\(--caribou-net-bluesky,\s*none\)/)
+    })
   })
 
   // The changelog's unread dot sits on the Settings item, in the rail and
