@@ -1,5 +1,16 @@
 # caribou-app
 
+## 0.16.0
+
+### Minor Changes
+
+- [#338](https://github.com/beatzball/caribou/pull/338) [`624b65c`](https://github.com/beatzball/caribou/commit/624b65c84bd099a4cd1555eac3010c7ac78bfbde) Thanks [@beatzball](https://github.com/beatzball)! - Add an accent color choice to Settings > Appearance: Blue (the default), Purple, Pink, Red, Orange or Green. It changes links, buttons, the selected tab and the focus ring, in both themes. It is saved for this device and applied before the first paint, also on the loading screen and the sign-in pages.
+
+### Patch Changes
+
+- Updated dependencies [[`624b65c`](https://github.com/beatzball/caribou/commit/624b65c84bd099a4cd1555eac3010c7ac78bfbde)]:
+  - @beatzball/caribou-design-tokens@0.3.0
+
 ## 0.15.0
 
 ### Minor Changes
