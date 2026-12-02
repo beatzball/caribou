@@ -50,12 +50,12 @@ If you have a genuine, documented need for a literal absolute path in
 committed content, bypass with `git commit --no-verify` and explain the
 reason in the commit message.
 
-## Release token expires 2026-11-30
+## Release token expires 2026-12-31
 
 `.github/workflows/release.yml` opens the `chore: version packages` pull
 request with the `CHANGESETS_TOKEN` secret, a fine-grained token (Contents
 write, Pull requests write). A pull request opened with it starts its own
-checks. The token expires on **2026-11-30**.
+checks. The token expires on **2026-12-31**.
 
 When it expires, nothing fails. The workflow falls back to `GITHUB_TOKEN`.
 GitHub does not run checks for a pull request that `github-actions[bot]`
@@ -78,5 +78,5 @@ back to the default `git-cli` mode: its push uses the credential that
 `actions/checkout` stored (`GITHUB_TOKEN`), and then every update to an open
 release PR waits for approval.
 
-Renew the token before 2026-11-30 and update the secret. Keep the
+Renew the token before 2026-12-31 and update the secret. Keep the
 `|| secrets.GITHUB_TOKEN` fallback.
