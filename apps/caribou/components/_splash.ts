@@ -32,11 +32,14 @@
 // ring stands still and the screen goes at once, with no fade.
 //
 // Colors: the design tokens when the page has them, else the same values
-// written out (`/`, whose token styles are never read). `data-theme` on
-// `<html>`, which the theme head script sets before this one runs, picks
-// light or dark, so `/` and the target show the same colors.
+// written out (`/`, whose token styles are never read). `data-theme` and
+// `data-accent` on `<html>`, which the theme and accent head scripts set
+// before this one runs, pick light or dark and the accent (`accentRules`
+// in `_accent.ts`), so `/` and the target show the same colors.
 //
 // Without JavaScript nothing shows it.
+
+import { accentRules } from './_accent.js'
 
 export const SPLASH_ID = 'caribou-splash'
 /** sessionStorage: `{"t": start in ms since the epoch, "to": target path}`. */
@@ -55,11 +58,11 @@ export const QUICK_MS = 150
 export const LIVE_MS = 50
 
 const CSS = `
-#${SPLASH_ID}{--cs-bg:var(--bg-0,#0d0d12);--cs-fg:var(--fg-0,#e4e4e7);--cs-muted:var(--fg-1,#a1a1aa);--cs-accent:var(--accent,#60a5fa);--cs-track:var(--border,#27272a);
+#${SPLASH_ID}{--cs-bg:var(--bg-0,#0d0d12);--cs-fg:var(--fg-0,#e4e4e7);--cs-muted:var(--fg-1,#a1a1aa);--cs-track:var(--border,#27272a);
 position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;margin:0;padding:16px;outline:none;
 background:var(--cs-bg);color:var(--cs-fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 opacity:1;transition:opacity .3s ease .25s}
-:root[data-theme="light"] #${SPLASH_ID}{--cs-bg:var(--bg-0,#fafafa);--cs-fg:var(--fg-0,#18181b);--cs-muted:var(--fg-1,#3f3f46);--cs-accent:var(--accent,#2563eb);--cs-track:var(--border,#d4d4d8)}
+:root[data-theme="light"] #${SPLASH_ID}{--cs-bg:var(--bg-0,#fafafa);--cs-fg:var(--fg-0,#18181b);--cs-muted:var(--fg-1,#3f3f46);--cs-track:var(--border,#d4d4d8)}
 #${SPLASH_ID}[data-done]{opacity:0;pointer-events:none}
 #${SPLASH_ID} .cs-stack{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
 #${SPLASH_ID} .cs-ring{position:relative;width:128px;height:128px}
@@ -77,7 +80,7 @@ animation:cs-creep ${LIMIT_MS}ms cubic-bezier(.15,.7,.3,1) var(--cs-t,0ms) forwa
 @keyframes cs-creep{to{stroke-dashoffset:10}}
 @keyframes cs-show{to{visibility:visible}}
 @media (prefers-reduced-motion:reduce){#${SPLASH_ID},#${SPLASH_ID}[data-done] .cs-bar{transition:none}#${SPLASH_ID} .cs-bar{animation:none;stroke-dashoffset:75}}
-`.replace(/\n/g, '')
+`.replace(/\n/g, '') + accentRules(`#${SPLASH_ID}`, '--cs-accent', (v) => `var(--accent,${v})`)
 
 /**
  * The screen's content: its own styles, the logo and ring, an empty live

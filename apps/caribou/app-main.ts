@@ -21,6 +21,7 @@ import { installPreloadErrorReload, withStaleBuildReload } from './components/_s
 import { earlyPresses, holdFirstSwapWhilePressed, type UpdateCompletePrototype } from './components/_first-swap.js'
 import { startTheme } from './components/_theme.js'
 import { startTextSize } from './components/_text-size.js'
+import { startAccent } from './components/_accent.js'
 import { startChangelogSeen } from './components/_changelog-seen.js'
 import { startShortcuts } from './components/_shortcuts.js'
 import { installBlueskyDriver, loadsAccountOn } from './components/_bluesky-session.js'
@@ -49,6 +50,8 @@ if (typeof window !== 'undefined') {
   startTheme(window, document)
   // The same for the text size, which is per device: /settings and other tabs.
   startTextSize(window, document)
+  // And for the accent color, also per device.
+  startAccent(window, document)
   // A session from sign-in has no account yet. Load it in the background,
   // now and whenever the active user changes.
   // Not on the Bluesky callback page, which leaves for /home at once.

@@ -6,7 +6,16 @@
   --fg-0:  #e4e4e7;
   --fg-1:  #a1a1aa;
   --fg-muted: #92929e;
-  --accent: #60a5fa;
+  /* The accent colors (Settings > Appearance), dark values. The light
+     block has the light ones. `--accent` is the chosen one: blue unless a
+     data-accent rule below picks another. */
+  --accent-blue: #60a5fa;
+  --accent-purple: #c084fc;
+  --accent-pink: #f472b6;
+  --accent-red: #f87171;
+  --accent-orange: #fb923c;
+  --accent-green: #4ade80;
+  --accent: var(--accent-blue);
   --accent-fg: #0d0d12;
   --border: #27272a;
   --input-border: #777783;
@@ -34,7 +43,12 @@
   --fg-0:  #18181b;
   --fg-1:  #3f3f46;
   --fg-muted: #61616b;
-  --accent: #2563eb;
+  --accent-blue: #1d5bd6;
+  --accent-purple: #862bd2;
+  --accent-pink: #be185d;
+  --accent-red: #c21f1f;
+  --accent-orange: #b03c0a;
+  --accent-green: #126f35;
   --accent-fg: #fafafa;
   --border: #d4d4d8;
   --input-border: #71717a;
@@ -44,6 +58,16 @@
 
 html { color-scheme: dark; background: var(--bg-0); color: var(--fg-0); }
 html[data-theme="light"] { color-scheme: light; }
+
+/* Accent color (Settings > Appearance), per device. A head script sets
+   data-accent on <html> before the first paint; the default (blue) sets
+   none. Each rule names a token, not a value, so the dark and the light
+   block above decide the shade and the theme setting keeps working. */
+html[data-accent="purple"] { --accent: var(--accent-purple); }
+html[data-accent="pink"] { --accent: var(--accent-pink); }
+html[data-accent="red"] { --accent: var(--accent-red); }
+html[data-accent="orange"] { --accent: var(--accent-orange); }
+html[data-accent="green"] { --accent: var(--accent-green); }
 
 /* Text size (Settings > Appearance), per device. A head script sets
    data-text-size on <html> before the first paint; the default step sets

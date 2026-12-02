@@ -6,6 +6,7 @@ import type { ThemePref } from '@beatzball/caribou-state'
 import { currentThemePref, setThemePref } from './_theme.js'
 import { currentTextSize, setTextSize, textSize, type TextSize } from './_text-size.js'
 import { choiceStyles } from './_settings-styles.js'
+import './caribou-accent-picker.js'
 
 const OPTIONS: Array<{ value: ThemePref; label: string; hint?: string }> = [
   { value: 'dark', label: 'Dark' },
@@ -96,6 +97,12 @@ export class CaribouSettingsAppearance extends LitElement {
     }
   }
 
+  // The accent picker saves on its own and says whether it could
+  // (`ACCENT_SAVED_EVENT`).
+  private onAccentSaved = (e: CustomEvent<{ saved: boolean }>) => {
+    this.status = e.detail.saved ? '' : NOT_SAVED
+  }
+
   override render() {
     return html`
       <fieldset>
@@ -125,6 +132,7 @@ export class CaribouSettingsAppearance extends LitElement {
           <p class="sample-text">This is how posts look at this size. Names, menus and the compose box change with it.</p>
         </div>
       </div>
+      <caribou-accent-picker @caribou-accent-saved=${this.onAccentSaved}></caribou-accent-picker>
       <p class="status" role="status">${this.status}</p>
     `
   }

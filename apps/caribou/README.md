@@ -1645,6 +1645,7 @@ active. Accounts live in the browser; the server keeps no session.
 | `caribou.prefs.<userKey>` | that account's settings: `theme`, `defaultTimeline`, `shortcuts`, `lastSeenNotificationId` (removed on its sign-out; a 401 keeps it) |
 | `caribou.drafts.<userKey>` | that account's compose drafts (removed on its sign-out; a 401 keeps them) |
 | `caribou.textSize` | the text size, for this device and every account: `xs`, `sm`, `md`, `lg` or `xl` as plain text (not through `caribou-state`; see Settings) |
+| `caribou.accent` | the accent color, for this device and every account: `blue`, `purple`, `pink`, `red`, `orange` or `green` as plain text (not through `caribou-state`; see Settings) |
 
 **Switching reloads the page.** A switch from the account menu, a sign-out
 that leaves another account, and a 401 on the active account all change the
@@ -1805,6 +1806,31 @@ the pages listed in `PAGES` (`tests/e2e/_text-size.ts`: home, a thread, a
 profile, notifications, search, settings, both sign-in forms and Muted
 words), the More menu and the compose dialog, and that every text field is
 16px or more at Smallest.
+
+**Accent color**: Blue (the default), Purple, Pink, Red, Orange or Green,
+a row of swatches under the text size (`<caribou-accent-picker>`, a
+native radio group: each swatch is named by its visible color name, and
+the checked one has a check mark and a ring). It changes only the accent:
+links, the primary button, a pressed toggle, the selected tab, the focus
+ring. Like the text size it is per device, in `caribou.accent`, and an
+inline head script (`server/lib/accent-head.ts`, beside the text size
+script; also on `/` before the forward, so the loading screen there has
+it) sets `data-accent` on `<html>` before the first paint; the default
+sets none. Each color has a dark and a light value: `--accent-<id>` in
+the dark and the light block of `tokens.css`, and `html[data-accent]`
+maps `--accent` to one of them, so the theme keeps working with every
+color. `ACCENT_COLORS` in `components/_accent.ts` is the same table, for
+the two places without the tokens (the loading screen on `/` and the
+sign-in completion page, through `accentRules`); a unit test keeps them
+equal and checks every pair against WCAG AA: the accent as text on
+`--bg-0`, `--bg-1` and `--bg-2` (4.5:1), `--accent-fg` on the accent and
+on the primary button's hover fill (4.5:1), the focus ring on each
+background (3:1), and `--fg-0` on a poll's leading bar (4.5:1). Use
+`var(--accent)` for any new accent paint, never a color value, and
+`var(--accent-fg)` for text on an accent fill. `startAccent`
+(`components/_accent.ts`, from `app-main.ts`) follows a change on
+/settings and in other tabs. `tests/e2e/accent.spec.ts` checks the first
+frame in both themes.
 
 **Default timeline**: Home, Local or Public. `/` forwards there (above), and
 the sign-in completion page goes there for an account that chose one.
