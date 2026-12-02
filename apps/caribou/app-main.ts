@@ -8,6 +8,7 @@
 // Client runtime: router outlet and link custom elements.
 import '@beatzball/litro/runtime/LitroOutlet.js'
 import '@beatzball/litro/runtime/LitroLink.js'
+import { LitroPage } from '@beatzball/litro/runtime/LitroPage.js'
 
 import {
   activeUserKey, loadActiveAccount, loadFromStorage, startUnreadNotifications,
@@ -17,6 +18,7 @@ import {
   healInstanceCookie, installRestoreHandler, land, readShellInfo,
 } from './components/_switch-account.js'
 import { installPreloadErrorReload, withStaleBuildReload } from './components/_stale-build.js'
+import { earlyPresses, holdFirstSwapWhilePressed, type UpdateCompletePrototype } from './components/_first-swap.js'
 import { startTheme } from './components/_theme.js'
 import { startTextSize } from './components/_text-size.js'
 import { startChangelogSeen } from './components/_changelog-seen.js'
@@ -28,6 +30,10 @@ import { routes } from './routes.generated.js'
 
 // Hydrate session from localStorage before any component reads it.
 if (typeof window !== 'undefined') {
+  // The router's first swap waits while a pointer is down, or a tap on the
+  // server's page is lost. A press from before the app ran is in the list
+  // of the head script (`server/lib/press-head.ts`).
+  holdFirstSwapWhilePressed(window, LitroPage.prototype as unknown as UpdateCompletePrototype, earlyPresses())
   // The head script hides server-rendered posts from a signed-in reader and
   // set a timer to say so if the app never ran. It runs: from now on each
   // status card shows its post once the reader's filters for it are known

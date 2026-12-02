@@ -188,6 +188,31 @@ describe('stale build reload', () => {
     })
   }
 
+  it('a tap or a key during a slow leave does not let a dropped import reload once the page hides', async () => {
+    // On a slow link the old page stays live after `beforeunload`, and the
+    // reader's Shift clears the flag. The page then unloads, and the browser
+    // drops the imports still loading (#322).
+    const target = new EventTarget()
+    installPreloadErrorReload(target, env)
+    const { route, fail } = pendingRoute('/local')
+    let settled = false
+    void route.action!().then(() => { settled = true }, () => { settled = true })
+    target.dispatchEvent(new Event('beforeunload'))
+    target.dispatchEvent(new Event('keydown'))
+    target.dispatchEvent(new Event('pagehide'))
+    fail()
+    target.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: loadError() }))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(assign).not.toHaveBeenCalled()
+    expect(console.error).not.toHaveBeenCalled()
+    expect(settled).toBe(false)
+    // Back from the back-forward cache: the page is live again.
+    target.dispatchEvent(new Event('pageshow'))
+    target.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: loadError() }))
+    expect(assign).toHaveBeenCalledOnce()
+  })
+
   it('ignores a vite:preloadError that is not a load failure', () => {
     const target = new EventTarget()
     installPreloadErrorReload(target, env)

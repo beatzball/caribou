@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 // On a full page load the router builds a second page element beside the
 // server-rendered one, lets it render while it carries `hidden`, then swaps
@@ -71,3 +71,77 @@ for (const route of ROUTES) {
     expect([...new Set(report.laidOutPerFrame)]).toEqual([1])
   })
 }
+
+// A browser clicks only when the press and the release land on one element.
+// The swap removes the server's page, so a press on its link and a release
+// on the router's copy made no click (#270). The router's first swap now
+// waits while a pointer is down.
+const ABOUT_CHUNK = /\/_litro\/assets\/about-[\w-]+\.js$/
+
+// Opens /about with its page chunk held, so the router cannot build its page
+// until `release`. With `beforeApp`, the app's entry is held as well, so
+// nothing of the app has run when this returns.
+async function openAboutHeld(page: Page, { beforeApp }: { beforeApp: boolean }) {
+  let release!: () => void
+  const held = new Promise<void>((r) => { release = r })
+  await page.route(ABOUT_CHUNK, async (route) => {
+    await held
+    await route.continue()
+  })
+  if (beforeApp) {
+    await page.route((u) => u.pathname === '/_litro/app.js', async (route) => {
+      await held
+      await route.continue()
+    })
+    // DOMContentLoaded waits for the app's entry.
+    await page.goto('/about', { waitUntil: 'commit' })
+  } else {
+    await page.goto('/about')
+    // The app appends the live region last when it starts.
+    await page.locator('body > caribou-update-notice').waitFor({ state: 'attached' })
+  }
+  return release
+}
+
+// Waits until the router's own page has rendered, plus two frames: without
+// the hold, the router has swapped by then (it swaps one frame after the
+// page's own render).
+async function routerPageRendered(page: Page) {
+  await page.waitForFunction(() => {
+    const el = document.querySelector('litro-outlet > page-about[hidden], litro-outlet[data-litro-settled] > page-about')
+    return (el?.shadowRoot?.childElementCount ?? 0) > 0
+  })
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  }))
+}
+
+for (const beforeApp of [true, false]) {
+  const when = beforeApp ? 'before the app runs' : 'after the app runs'
+  test(`a press on the server page ${when}, released after the router page is ready, follows the link`, async ({ page }) => {
+    const release = await openAboutHeld(page, { beforeApp })
+    const link = page.locator('litro-outlet > page-about:not([hidden]) a[href="/privacy"]').filter({ visible: true }).first()
+    const box = (await link.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    release()
+    await routerPageRendered(page)
+    await page.mouse.up()
+    await expect(page).toHaveURL(/\/privacy$/)
+    await expect(page.locator('litro-outlet[data-litro-settled] > page-privacy')).toBeAttached()
+  })
+}
+
+test('a press that does not end holds the first swap only for a moment', async ({ page }) => {
+  const release = await openAboutHeld(page, { beforeApp: true })
+  // Empty space beside the page, not a link or a button.
+  const viewport = page.viewportSize()!
+  await page.mouse.move(viewport.width - 4, viewport.height - 4)
+  await page.mouse.down()
+  release()
+  await routerPageRendered(page)
+  // The time limit is one second; allow for a slow machine.
+  await expect(page.locator('litro-outlet')).toHaveAttribute('data-litro-settled', '', { timeout: 5_000 })
+  await expect(page).toHaveURL(/\/about$/)
+  await page.mouse.up()
+})

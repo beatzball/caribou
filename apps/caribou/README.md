@@ -120,6 +120,9 @@ cancel the reader's navigation. The `vite:preloadError` listener and the
 route actions share one leaving flag. `beforeunload` sets it; `pageshow`
 and the reader's next `pointerdown` or `keydown` clear it, so a leave that
 did not happen (a download, Stop) does not turn the recovery off.
+`pagehide` sets it again, in case a tap or a key while a slow page leaves
+turned it off and an engine drops an import after `pagehide` (not seen in
+a real engine yet; #322).
 During a rolling deploy the HTML of one build can reach the other for its
 entry; any query other than none or exactly this build's `?v=` is answered
 `no-store` (`server/plugins/app-entry-cache.ts`), so no browser keeps the
@@ -137,6 +140,10 @@ server-rendered element, builds a second one off-screen, then swaps them and
 sets `data-litro-settled` on `<litro-outlet>`. Both run their lifecycle, so
 clean up in `disconnectedCallback`, and wait for
 `litro-outlet[data-litro-settled]` in an e2e test before interacting.
+While a pointer is down, the first swap waits for its release, for at most
+a second (`components/_first-swap.ts`): a press on the server's page and a
+release on the router's copy make no click. A head script
+(`server/lib/press-head.ts`) keeps the presses from before the app runs.
 
 **Page titles and reading structure (#292).**
 
