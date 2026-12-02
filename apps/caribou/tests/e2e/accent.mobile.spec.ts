@@ -39,9 +39,10 @@ for (const size of ['md', 'xl'] as const) {
       expect(label.height).toBeGreaterThanOrEqual(44)
     }
     // There is a gap between neighbors on the same row.
-    for (let i = 1; i < labels.length; i++) {
-      if (labels[i].top === labels[i - 1].top) expect(labels[i].left - labels[i - 1].right).toBeGreaterThan(0)
-    }
+    labels.slice(1).forEach((label, i) => {
+      const prev = labels[i]
+      if (prev && label.top === prev.top) expect(label.left - prev.right).toBeGreaterThan(0)
+    })
     // A tap checks the color. The checked name is bold, so it is wider: at
     // the default size the row must stay one row whichever color is checked
     // (Blue, the default, is checked in the boxes measured above).
