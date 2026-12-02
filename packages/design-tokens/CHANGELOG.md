@@ -1,5 +1,11 @@
 # @beatzball/caribou-design-tokens
 
+## 0.3.0
+
+### Minor Changes
+
+- [#338](https://github.com/beatzball/caribou/pull/338) [`624b65c`](https://github.com/beatzball/caribou/commit/624b65c84bd099a4cd1555eac3010c7ac78bfbde) Thanks [@beatzball](https://github.com/beatzball)! - Add six accent colors: `--accent-blue`, `--accent-purple`, `--accent-pink`, `--accent-red`, `--accent-orange` and `--accent-green`, each with a dark and a light value. `--accent` is `var(--accent-blue)`, and `data-accent` on `<html>` maps it to another color. Every accent stays clearly apart from `--danger`, `--success` and the other accents. The light blue is now `#1d5bd6` (was `#2563eb`), so links on `--bg-2` reach 4.5:1.
+
 ## 0.2.0
 
 ### Minor Changes
