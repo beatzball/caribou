@@ -1,5 +1,11 @@
 # caribou-app
 
+## 0.17.1
+
+### Patch Changes
+
+- [#346](https://github.com/beatzball/caribou/pull/346) [`fce492d`](https://github.com/beatzball/caribou/commit/fce492d2469c0cff5bd0d1d0e0844f06d9cb18a0) Thanks [@beatzball](https://github.com/beatzball)! - Settings > Appearance: the accent color swatches have a gap between them, up to 12px, so the colors and their names no longer run together. Six still fit one row on a 320px phone.
+
 ## 0.17.0
 
 ### Minor Changes
