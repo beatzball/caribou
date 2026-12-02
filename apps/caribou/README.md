@@ -1825,7 +1825,10 @@ sign-in completion page, through `accentRules`); a unit test keeps them
 equal and checks every pair against WCAG AA: the accent as text on
 `--bg-0`, `--bg-1` and `--bg-2` (4.5:1), `--accent-fg` on the accent and
 on the primary button's hover fill (4.5:1), the focus ring on each
-background (3:1), and `--fg-0` on a poll's leading bar (4.5:1). Use
+background (3:1), and `--fg-0` on a poll's leading bar (4.5:1). It also
+keeps every accent at least 15 CIEDE2000 from `--danger`, `--success` and
+each other, so no color reads as an error or a boost: Red is a red-orange
+in the dark theme and a crimson in the light one, Green is a lime. Use
 `var(--accent)` for any new accent paint, never a color value, and
 `var(--accent-fg)` for text on an accent fill. `startAccent`
 (`components/_accent.ts`, from `app-main.ts`) follows a change on
