@@ -37,7 +37,8 @@ let reloading = false
 // Set again on `pagehide`: on a slow link the old page stays live for a
 // while after `beforeunload`, and a tap or a key there (even Shift) clears
 // the flag. `pagehide` comes only when the page really goes, so it cannot
-// stick after a leave that did not happen (#322).
+// stick after a leave that did not happen. It helps only where an engine
+// drops an import after `pagehide`; no real engine has been seen to (#322).
 let leaving = false
 
 export interface StaleBuildEnv {

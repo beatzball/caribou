@@ -1,15 +1,20 @@
-import { LitElement, html, css } from 'lit'
+import { html, css } from 'lit'
 import { customElement } from 'lit/decorators.js'
-import { pageReset } from '@beatzball/litro/runtime'
+import { LitroPage, pageReset } from '@beatzball/litro/runtime'
 import { spaClick } from '../../components/_spa-link.js'
 
+// A LitroPage like every route page, so the router's first swap waits while
+// a pointer is down (`components/_first-swap.ts`).
 @customElement('page-blog')
-export class BlogPage extends LitElement {
+export class BlogPage extends LitroPage {
   static override styles = [pageReset, css`
     litro-link, a { color: LinkText; text-decoration: underline; }
     li a { display: inline-flex; align-items: center; min-block-size: 44px; }
     li a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   `]
+
+  // The list is static: no server data to read, and no request for it.
+  override async onBeforeEnter(): Promise<void> {}
 
   override render() {
     return html`

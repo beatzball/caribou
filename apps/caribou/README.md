@@ -120,8 +120,9 @@ cancel the reader's navigation. The `vite:preloadError` listener and the
 route actions share one leaving flag. `beforeunload` sets it; `pageshow`
 and the reader's next `pointerdown` or `keydown` clear it, so a leave that
 did not happen (a download, Stop) does not turn the recovery off.
-`pagehide` sets it again, so a tap or a key while a slow page leaves does
-not turn the guard off just before the page goes.
+`pagehide` sets it again, in case a tap or a key while a slow page leaves
+turned it off and an engine drops an import after `pagehide` (not seen in
+a real engine yet; #322).
 During a rolling deploy the HTML of one build can reach the other for its
 entry; any query other than none or exactly this build's `?v=` is answered
 `no-store` (`server/plugins/app-entry-cache.ts`), so no browser keeps the
