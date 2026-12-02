@@ -373,8 +373,10 @@ export class CaribouStatusCard extends LitElement {
         flex-wrap: wrap;
       }
       .actions caribou-menu.more { margin-inline-start: 0; }
-      /* Less side padding: a count still has room, the target stays 44 px. */
-      .actions caribou-icon-button::part(button) { padding-inline: var(--space-1); }
+      /* Less side padding: a count still has room, the target stays 44 px.
+         2px, not 4px: at the default text size (17px) a busy Bluesky bar
+         is then one row at 360 px. */
+      .actions caribou-icon-button::part(button) { padding-inline: 2px; }
     }
     .actions caribou-menu.more::part(trigger) { color: var(--fg-muted); }
     @media (pointer: fine) {
