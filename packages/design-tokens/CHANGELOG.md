@@ -1,5 +1,11 @@
 # @beatzball/caribou-design-tokens
 
+## 0.4.0
+
+### Minor Changes
+
+- [#336](https://github.com/beatzball/caribou/pull/336) [`723082b`](https://github.com/beatzball/caribou/commit/723082b9d8bb1a2408c720ea87871c0b89af7066) Thanks [@beatzball](https://github.com/beatzball)! - `tokens.css` sets the root font size for every text size step, the default too. A plain `html` is now 106.25% (17px at a 16px browser size), and `data-text-size` on `<html>` gives `xs` 81.25%, `sm` 93.75%, `lg` 131.25% and `xl` 156.25%.
+
 ## 0.3.0
 
 ### Minor Changes
