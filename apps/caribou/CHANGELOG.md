@@ -1,5 +1,16 @@
 # caribou-app
 
+## 0.17.0
+
+### Minor Changes
+
+- [#336](https://github.com/beatzball/caribou/pull/336) [`723082b`](https://github.com/beatzball/caribou/commit/723082b9d8bb1a2408c720ea87871c0b89af7066) Thanks [@beatzball](https://github.com/beatzball)! - The Text size control in Settings → Appearance is now one row of five steps, smallest on the left. Each step shows "Aa" at the size it gives the page, and the name of the checked step shows under the row. The steps are still radios: the arrow keys move the choice, and a screen reader says the step's name (for example "Larger"). The steps are farther apart, and Default is a little larger: at a 16px browser size they are 13, 15, 17, 21 and 25px (before: 14, 15, 16, 18 and 20px). A reader who chose a step keeps it. So that the largest step still fits, the desktop nav rail gets wider with the text, a post's action buttons and a profile's counts wrap to a second row when they run out of room, and the phone's bottom bar icons stop growing at 26px, so the bar keeps its height. On phones up to 480px wide a post's action buttons have a little less side padding, so a busy Bluesky post's buttons still fit one row at 360px with the larger default. On a wide window the account menu opens above its button at every text size, and the tablet rail's icons stop growing at 22px. In Settings, "Sign out of" and "Switch to" rows break inside a long handle instead of running off a small phone.
+
+### Patch Changes
+
+- Updated dependencies [[`723082b`](https://github.com/beatzball/caribou/commit/723082b9d8bb1a2408c720ea87871c0b89af7066)]:
+  - @beatzball/caribou-design-tokens@0.4.0
+
 ## 0.16.0
 
 ### Minor Changes
