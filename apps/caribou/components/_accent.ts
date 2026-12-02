@@ -45,14 +45,20 @@ export const ACCENT_LABELS: Readonly<Record<Accent, string>> = {
  * Dark values are light enough, and light values dark enough, that the
  * accent as text reaches 4.5:1 on `--bg-0`, `--bg-1` and `--bg-2`, and
  * `--accent-fg` (the page color) reaches 4.5:1 on the accent.
+ *
+ * Each value is also clearly another color than `--danger` (errors,
+ * Delete), `--success` (a boost) and every other accent: at least 15
+ * apart in CIEDE2000 (`__tests__/accent.test.ts`). So Red is a
+ * red-orange in the dark theme and a crimson in the light one, never the
+ * error red, and Green is a lime, not the boost's emerald.
  */
 export const ACCENT_COLORS: Readonly<Record<Accent, { dark: string; light: string }>> = {
   blue: { dark: '#60a5fa', light: '#1d5bd6' },
   purple: { dark: '#c084fc', light: '#862bd2' },
   pink: { dark: '#f472b6', light: '#be185d' },
-  red: { dark: '#f87171', light: '#c21f1f' },
-  orange: { dark: '#fb923c', light: '#b03c0a' },
-  green: { dark: '#4ade80', light: '#126f35' },
+  red: { dark: '#f54d12', light: '#8a0f1e' },
+  orange: { dark: '#fb923c', light: '#9a4a00' },
+  green: { dark: '#84cc16', light: '#466c01' },
 }
 
 /**

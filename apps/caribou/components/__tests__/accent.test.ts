@@ -154,8 +154,8 @@ describe('the accent tokens', () => {
     const css = accentRules('a', 'color')
     expect(css).toContain(':root a{color:#60a5fa}')
     expect(css).toContain(':root[data-theme="light"] a{color:#1d5bd6}')
-    expect(css).toContain(':root[data-accent="green"] a{color:#4ade80}')
-    expect(css).toContain(':root[data-theme="light"][data-accent="green"] a{color:#126f35}')
+    expect(css).toContain(`:root[data-accent="green"] a{color:${ACCENT_COLORS.green.dark}}`)
+    expect(css).toContain(`:root[data-theme="light"][data-accent="green"] a{color:${ACCENT_COLORS.green.light}}`)
   })
 })
 
@@ -207,6 +207,81 @@ describe('every accent passes WCAG AA', () => {
     // The primary button under the pointer: 85% accent, 15% --fg-0.
     need('--accent-fg on the hover fill', contrast(fg, mix(accentColor, rgb(t['--fg-0']!), 0.85)), 4.5)
     expect(failures).toEqual([])
+  })
+})
+
+// ---- Clearly another color --------------------------------------------------
+
+// CIE L*a*b* (D65) of a #rrggbb color.
+const lab = (hex: string): [number, number, number] => {
+  const lin = (c: number) => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+  const [r, g, b] = rgb(hex).map(lin) as RGB
+  const x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047
+  const y = 0.2126729 * r + 0.7151522 * g + 0.072175 * b
+  const z = (0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116)
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))]
+}
+
+// CIEDE2000 color difference (Sharma, Wu and Dalal, 2005). About 2 is
+// the smallest difference people see; colors read as different hues from
+// about 15 (Purple and Pink are 18 apart in the dark theme).
+type Lab = readonly [number, number, number]
+function deltaE2000Lab([L1, a1, b1]: Lab, [L2, a2, b2]: Lab): number {
+  const rad = Math.PI / 180
+  const cBar = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2
+  const g = 0.5 * (1 - Math.sqrt(cBar ** 7 / (cBar ** 7 + 25 ** 7)))
+  const [a1p, a2p] = [(1 + g) * a1, (1 + g) * a2]
+  const [c1p, c2p] = [Math.hypot(a1p, b1), Math.hypot(a2p, b2)]
+  const hue = (a: number, b: number) => { if (a === 0 && b === 0) return 0; const h = Math.atan2(b, a) / rad; return h < 0 ? h + 360 : h }
+  const [h1p, h2p] = [hue(a1p, b1), hue(a2p, b2)]
+  let dh = 0
+  if (c1p * c2p !== 0) { dh = h2p - h1p; if (dh > 180) dh -= 360; else if (dh < -180) dh += 360 }
+  const dL = L2 - L1
+  const dC = c2p - c1p
+  const dH = 2 * Math.sqrt(c1p * c2p) * Math.sin((dh * rad) / 2)
+  const lBar = (L1 + L2) / 2
+  const cBarP = (c1p + c2p) / 2
+  let hBar = h1p + h2p
+  if (c1p * c2p !== 0) { if (Math.abs(h1p - h2p) > 180) hBar += hBar < 360 ? 360 : -360; hBar /= 2 }
+  const t = 1 - 0.17 * Math.cos((hBar - 30) * rad) + 0.24 * Math.cos(2 * hBar * rad)
+    + 0.32 * Math.cos((3 * hBar + 6) * rad) - 0.2 * Math.cos((4 * hBar - 63) * rad)
+  const rc = 2 * Math.sqrt(cBarP ** 7 / (cBarP ** 7 + 25 ** 7))
+  const sl = 1 + (0.015 * (lBar - 50) ** 2) / Math.sqrt(20 + (lBar - 50) ** 2)
+  const sc = 1 + 0.045 * cBarP
+  const sh = 1 + 0.015 * cBarP * t
+  const rt = -Math.sin(2 * 30 * Math.exp(-(((hBar - 275) / 25) ** 2)) * rad) * rc
+  return Math.sqrt((dL / sl) ** 2 + (dC / sc) ** 2 + (dH / sh) ** 2 + rt * (dC / sc) * (dH / sh))
+}
+const deltaE2000 = (hex1: string, hex2: string) => deltaE2000Lab(lab(hex1), lab(hex2))
+
+/** The least CIEDE2000 difference between an accent and a color it must not look like. */
+const MIN_COLOR_DISTANCE = 15
+
+describe('every accent is clearly another color', () => {
+  // The worked examples of the CIEDE2000 paper, so the measure itself is right.
+  it.each([
+    [[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425],
+    [[50, -1.3802, -84.2814], [50, 0, -82.7485], 1.0],
+    [[50, 2.5, 0], [73, 25, -18], 27.1492],
+    [[50, 2.5, 0], [50, 0, -2.5], 4.3065],
+  ] as const)('the measure gives the published value: %j to %j', (lab1, lab2, expected) => {
+    expect(deltaE2000Lab(lab1, lab2)).toBeCloseTo(expected, 3)
+  })
+
+  it.each(['dark', 'light'] as const)('%s theme: far from --danger, --success and each other', (theme) => {
+    const t = THEMES[theme]
+    const colors: Array<[string, string]> = ACCENTS.map((id) => [`--accent-${id}`, t[`--accent-${id}`]!])
+    const others: Array<[string, string]> = [['--danger', t['--danger']!], ['--success', t['--success']!], ...colors]
+    const close: string[] = []
+    for (const [name, value] of colors) {
+      for (const [other, otherValue] of others) {
+        if (other === name) continue
+        const de = deltaE2000(value, otherValue)
+        if (de < MIN_COLOR_DISTANCE) close.push(`${name} ${value} and ${other} ${otherValue}: ${de.toFixed(1)}`)
+      }
+    }
+    expect(close).toEqual([])
   })
 })
 
