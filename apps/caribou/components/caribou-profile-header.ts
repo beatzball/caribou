@@ -55,7 +55,14 @@ export class CaribouProfileHeader extends LitElement {
     .name   { margin: 0; color: var(--fg-0); font-weight: 600; font-size: 1.25rem; }
     .handle { color: var(--fg-muted); }
     .bio    { color: var(--fg-1); padding: 0 var(--space-3) var(--space-3); }
-    .counts { display: flex; gap: var(--space-4); padding: 0 var(--space-3) var(--space-3); color: var(--fg-1); }
+    /* Wraps: three seven-digit counts do not fit one row of a 320px phone
+       at the largest text size. Each count keeps its number and its word
+       together. */
+    .counts {
+      display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4);
+      padding: 0 var(--space-3) var(--space-3); color: var(--fg-1);
+    }
+    .counts > span { white-space: nowrap; }
     .badges { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
     .badge {
       display: inline-block; padding: 0 var(--space-2);

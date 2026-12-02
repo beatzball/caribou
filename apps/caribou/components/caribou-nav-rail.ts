@@ -238,6 +238,12 @@ export class CaribouNavRail extends LitElement {
       }
       /* One item among the others in the bar, not a full-width row. */
       .compose-btn { width: auto; }
+      /* The icons stop growing at 26px, so every item stays 44px at every
+         text size (26px, the 8px padding and New post's 1px border) and the
+         bar stays 61px: the page's bottom padding, scroll-padding-bottom
+         (base-head.ts) and the More menu's place count on it. The bar shows
+         no text, so nothing to read gets smaller. */
+      .icon, .more::part(icon) { font-size: min(1.25rem, 26px); }
     }
 
     /* The phone bar holds five items and More; the rest move into the

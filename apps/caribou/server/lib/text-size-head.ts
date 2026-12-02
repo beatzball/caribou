@@ -13,7 +13,7 @@
 //
 // - The size is per device: it reads `caribou.textSize` and nothing about
 //   the accounts.
-// - The default step sets no attribute, so the root keeps the browser's size.
+// - The default step sets no attribute: tokens.css sizes a plain `html`.
 // - Everything is in try/catch: blocked storage leaves the default.
 // - Without JavaScript nothing runs, and the page is the default size.
 // - It changes only `<html>`, which is outside every Lit template, so it does

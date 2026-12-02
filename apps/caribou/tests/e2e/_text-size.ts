@@ -242,6 +242,30 @@ export async function expectNoSidewaysScroll(page: Page, what: string) {
 }
 
 /**
+ * Every post's action controls (Reply, Boost, ..., More) stay inside the
+ * post. Overflow there does not make the page scroll sideways at desktop
+ * widths: it runs into the right rail.
+ */
+export async function expectPostActionsFit(page: Page) {
+  const problems = await livePage(page).locator('caribou-status-card').evaluateAll((cards) => {
+    const out: string[] = []
+    for (const card of cards) {
+      const box = card.getBoundingClientRect()
+      if (box.width === 0) continue
+      for (const el of card.shadowRoot!.querySelectorAll<HTMLElement>('.actions > *')) {
+        const r = el.getBoundingClientRect()
+        if (r.width === 0) continue
+        if (r.left < box.left - 0.5 || r.right > box.right + 0.5) {
+          out.push(`${el.className || el.localName}: ${Math.round(r.left)}-${Math.round(r.right)} outside ${Math.round(box.left)}-${Math.round(box.right)}`)
+        }
+      }
+    }
+    return out
+  })
+  expect(problems).toEqual([])
+}
+
+/**
  * Every shown item of the nav rail (links and buttons) holds its content:
  * nothing inside is wider or taller than the item, and no item leaves the
  * bar. Clipped labels (the screen-reader-only text) are left out.

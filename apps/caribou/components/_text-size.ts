@@ -1,14 +1,14 @@
-// The text size: five steps, the middle one (`md`) the default and exactly
-// the size the app had before the setting existed (issue 309). It is per
-// device, not per account: one localStorage key, `caribou.textSize`, that
-// holds a step id as plain text. It applies to every account and when no one
-// is signed in.
+// The text size: five steps, the middle one (`md`) the default (issue 309).
+// It is per device, not per account: one localStorage key,
+// `caribou.textSize`, that holds a step id as plain text. It applies to every
+// account and when no one is signed in.
 //
 // The step is `data-text-size` on `<html>`, and tokens.css maps each id to a
 // percentage root `font-size`. Percent, not px: it scales the reader's own
 // browser or system text size, and browser zoom still works. The default
-// step has no attribute, so the root keeps the browser's size. Text is in
-// rem, so one root value changes posts, names, the UI and the compose box.
+// step has no attribute: tokens.css gives a plain `html` its size, so a page
+// without JavaScript has it too. Text is in rem, so one root value changes
+// posts, names, the UI and the compose box.
 //
 // Two places apply it, with the same rules. On a full page load the inline
 // script in the head (`server/lib/text-size-head.ts`) sets the attribute
@@ -30,17 +30,21 @@ export const TEXT_SIZE_KEY = 'caribou.textSize'
 export const TEXT_SIZE_ATTR = 'data-text-size'
 
 /**
- * The root font size of each step but the default, in percent of the
- * browser's own size. tokens.css holds the same rules (a unit test compares
- * them); `TEXT_SIZE_CSS` gives them to a page without the tokens.
+ * The root font size of each step, in percent of the browser's own size:
+ * 13, 15, 17, 21 and 25px when the browser's is 16px. tokens.css holds the
+ * same rules (a unit test compares them); `TEXT_SIZE_CSS` gives them to a
+ * page without the tokens.
  */
-export const TEXT_SIZE_PERCENT: Readonly<Record<Exclude<TextSize, 'md'>, number>> = {
-  xs: 87.5, sm: 93.75, lg: 112.5, xl: 125,
+export const TEXT_SIZE_PERCENT: Readonly<Record<TextSize, number>> = {
+  xs: 81.25, sm: 93.75, md: 106.25, lg: 131.25, xl: 156.25,
 }
 
-/** The tokens.css rules for `TEXT_SIZE_PERCENT`, one per line. */
-export const TEXT_SIZE_CSS = Object.entries(TEXT_SIZE_PERCENT)
-  .map(([id, pct]) => `html[${TEXT_SIZE_ATTR}="${id}"] { font-size: ${pct}%; }`)
+/**
+ * The tokens.css rules for `TEXT_SIZE_PERCENT`, one per line. The default
+ * is the plain `html` rule, since it has no attribute.
+ */
+export const TEXT_SIZE_CSS = TEXT_SIZES
+  .map((id) => `html${id === DEFAULT_TEXT_SIZE ? '' : `[${TEXT_SIZE_ATTR}="${id}"]`} { font-size: ${TEXT_SIZE_PERCENT[id]}%; }`)
   .join('\n')
 
 /** The step for a stored value. The default for anything else. */

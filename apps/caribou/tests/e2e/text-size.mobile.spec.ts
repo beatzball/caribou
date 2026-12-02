@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './_fixtures.js'
 import {
-  PAGES, expectNavItemsFit, expectNoSidewaysScroll, fieldFontSizes, gotoSettled, openCompose, openMutedWords,
-  openPage, openSignin, signIn, storeTextSize,
+  PAGES, expectNavItemsFit, expectNoSidewaysScroll, expectPostActionsFit, fieldFontSizes, gotoSettled, openCompose,
+  openMutedWords, openPage, openSignin, signIn, storeTextSize,
 } from './_text-size.js'
 import { livePage } from './_server-page.js'
 
@@ -31,19 +31,20 @@ test('the checked pages fit at the largest step', async ({ page }) => {
     await open(page)
     await expect(page.locator('html')).toHaveAttribute('data-text-size', 'xl')
     await expectNoSidewaysScroll(page, name)
+    await expectPostActionsFit(page)
     // The sign-in page has no nav rail.
     if (await livePage(page).locator('caribou-nav-rail').count()) await expectNavItemsFit(page)
   }
 })
 
 // iOS Safari zooms the page when a focused field's text is under 16px. At
-// Smallest the root is 14px, so every text field keeps 16px at least; at
-// Default it is the root size, as before.
+// Smallest the root is 13px, so every text field keeps 16px at least; at
+// Default (17px) it is the root size.
 for (const [size, check] of [
   ['xs', (px: number) => expect(px).toBeGreaterThanOrEqual(16)],
-  ['md', (px: number) => expect(px).toBe(16)],
+  ['md', (px: number) => expect(px).toBe(17)],
 ] as const) {
-  test(`at ${size}, every text field is ${size === 'xs' ? 'at least' : 'exactly'} 16px`, async ({ page }) => {
+  test(`at ${size}, every text field is ${size === 'xs' ? 'at least 16px' : 'the root size, 17px'}`, async ({ page }) => {
     await storeTextSize(page, size)
     await signIn(page)
     const seen: string[] = []

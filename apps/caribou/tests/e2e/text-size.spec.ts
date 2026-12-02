@@ -1,12 +1,19 @@
 import { COMPLETE_PAGE_CSP, completeSigninPage } from '../../server/lib/signin-complete-page.js'
 import { expect, test, type Page } from './_fixtures.js'
+import { livePage } from './_server-page.js'
 import {
-  INSTANCE, expectNavItemsFit, expectNoSidewaysScroll, fieldFontSizes, gotoSettled, openPage, signIn, storeTextSize,
+  INSTANCE, expectNavItemsFit, expectNoSidewaysScroll, expectPostActionsFit, fieldFontSizes, gotoSettled, openPage,
+  signIn, storeTextSize,
 } from './_text-size.js'
 
 // The text size setting (issue 309): five steps, per device, applied before
 // the first paint. The phone layout at the largest step is in
 // text-size.mobile.spec.ts.
+
+// Each step's root size, as a share of the browser's own: 13, 15, 17, 21
+// and 25px at 16px. The default, `md`, has no attribute.
+const RATIO = { xs: 0.8125, sm: 0.9375, md: 1.0625, lg: 1.3125, xl: 1.5625 } as const
+const NAMES = ['Smallest', 'Smaller', 'Default', 'Larger', 'Largest']
 
 interface FirstPaint { size: string | null; font: string }
 
@@ -59,53 +66,111 @@ test('Largest, picked with the keyboard, applies at once and paints from the fir
   const errors: string[] = []
   page.on('pageerror', (e) => { errors.push(e.message) })
   await openPage(page, '/settings', 'caribou-settings-appearance')
-  const base = await rootFont(page)
-  expect(base).toBe(await browserDefault(page))
+  const base = await browserDefault(page)
+  expect(await rootFont(page)).toBeCloseTo(base * RATIO.md, 1)
   expect(await attr(page)).toBeNull()
 
   const group = page.getByRole('group', { name: 'Text size' })
-  const names = await group.getByRole('radio').evaluateAll((list) =>
-    list.map((r) => (r as HTMLInputElement).closest('label')!.textContent!.trim()))
-  expect(names).toEqual(['Smallest', 'Smaller', 'Default', 'Larger', 'Largest'])
+  const radios = group.getByRole('radio')
+  await expect(radios).toHaveCount(5)
+  for (const [i, name] of NAMES.entries()) await expect(radios.nth(i)).toHaveAccessibleName(name)
   await expect(group.getByRole('radio', { name: 'Default' })).toBeChecked()
 
   // Native radios: focus the checked one, then the arrow keys move and check.
   await group.getByRole('radio', { name: 'Default' }).focus()
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowRight')
   await expect(group.getByRole('radio', { name: 'Larger' })).toBeChecked()
+  await expect(group.getByRole('radio', { name: 'Larger' })).toBeFocused()
   await expect.poll(() => attr(page)).toBe('lg')
-  expect(await rootFont(page)).toBeCloseTo(base * 1.125, 1)
-  await page.keyboard.press('ArrowDown')
+  expect(await rootFont(page)).toBeCloseTo(base * RATIO.lg, 1)
+  await page.keyboard.press('ArrowLeft')
+  await expect(group.getByRole('radio', { name: 'Default' })).toBeChecked()
+  await expect.poll(() => attr(page)).toBeNull()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
   await expect(group.getByRole('radio', { name: 'Largest' })).toBeChecked()
   await expect.poll(() => attr(page)).toBe('xl')
-  expect(await rootFont(page)).toBeCloseTo(base * 1.25, 1)
+  expect(await rootFont(page)).toBeCloseTo(base * RATIO.xl, 1)
   expect(await page.evaluate(() => localStorage.getItem('caribou.textSize'))).toBe('xl')
 
   await page.reload()
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   const seen = await firstPaint(page)
   expect(seen.size).toBe('xl')
-  expect(parseFloat(seen.font)).toBeCloseTo(base * 1.25, 1)
+  expect(parseFloat(seen.font)).toBeCloseTo(base * RATIO.xl, 1)
   await expect(page.getByRole('group', { name: 'Text size' }).getByRole('radio', { name: 'Largest' })).toBeChecked()
   expect(errors).toEqual([])
 })
 
-test('the default step leaves the root font size as the browser has it', async ({ page }) => {
+// The picker is one row, smallest on the left. Each step shows "Aa" at the
+// size it gives the page, in the browser's own size, so the row looks the
+// same at every step. The checked step is the one in the accent color.
+test('the picker is one row of five "Aa", each at its step\'s size', async ({ page }) => {
+  await signIn(page)
+  const base = await browserDefault(page)
+  for (const size of ['md', 'xl'] as const) {
+    await gotoSettled(page, '/about')
+    await page.evaluate((s) => { localStorage.setItem('caribou.textSize', s) }, size)
+    await openPage(page, '/settings', 'caribou-settings-appearance')
+    const steps = await livePage(page).locator('caribou-settings-appearance').evaluate((host) =>
+      [...host.shadowRoot!.querySelectorAll<HTMLElement>('.step')].map((step) => {
+        const box = step.getBoundingClientRect()
+        const aa = step.querySelector<HTMLElement>('.aa')!
+        const face = step.querySelector<HTMLElement>('.face')!
+        // An empty inline-block sits on the baseline of its line.
+        const probe = document.createElement('span')
+        probe.style.display = 'inline-block'
+        aa.append(probe)
+        const baseline = Math.round(probe.getBoundingClientRect().bottom)
+        probe.remove()
+        return {
+          top: Math.round(box.top), left: box.left, right: box.right, height: box.height,
+          aa: parseFloat(getComputedStyle(aa).fontSize), baseline,
+          checked: step.querySelector('input')!.checked,
+          bg: getComputedStyle(face).backgroundColor,
+        }
+      }))
+    expect(steps).toHaveLength(5)
+    expect(new Set(steps.map((s) => s.top)).size, 'one row').toBe(1)
+    expect(new Set(steps.map((s) => s.baseline)).size, 'one baseline').toBe(1)
+    for (let i = 1; i < 5; i++) expect(steps[i]!.left).toBeGreaterThan(steps[i - 1]!.right)
+    expect(steps.map((s) => s.aa)).toEqual(Object.values(RATIO).map((r) => base * r))
+    for (const s of steps) expect(s.height).toBeGreaterThanOrEqual(44)
+    expect(steps.map((s) => s.checked)).toEqual(['xs', 'sm', 'md', 'lg', 'xl'].map((id) => id === size))
+    const checked = steps.find((s) => s.checked)!
+    expect(steps.filter((s) => s.bg === checked.bg)).toHaveLength(1)
+    await expect(livePage(page).locator('caribou-settings-appearance .step-name'))
+      .toHaveText(NAMES[['xs', 'sm', 'md', 'lg', 'xl'].indexOf(size)]!)
+  }
+})
+
+test('the default step is 106.25% of the browser size, with no attribute', async ({ page }) => {
   const base = await browserDefault(page)
   await gotoSettled(page, '/about')
   expect(await attr(page)).toBeNull()
-  expect(await rootFont(page)).toBe(base)
+  expect(await rootFont(page)).toBeCloseTo(base * RATIO.md, 1)
 
   await page.evaluate(() => { localStorage.setItem('caribou.textSize', 'md') })
   await page.reload()
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   expect(await attr(page)).toBeNull()
-  expect(await rootFont(page)).toBe(base)
+  expect(await rootFont(page)).toBeCloseTo(base * RATIO.md, 1)
+})
+
+// Without JavaScript the head script does not run: the page is the default
+// step, from tokens.css alone.
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
+  test('the page is the default step', async ({ page }) => {
+    const base = await browserDefault(page)
+    await page.goto('/about')
+    expect(await rootFont(page)).toBeCloseTo(base * RATIO.md, 1)
+  })
 })
 
 test('each step scales the root by its percentage, signed out too', async ({ page }) => {
   const base = await browserDefault(page)
-  for (const [size, ratio] of [['xs', 0.875], ['sm', 0.9375], ['lg', 1.125], ['xl', 1.25]] as const) {
+  for (const [size, ratio] of [['xs', RATIO.xs], ['sm', RATIO.sm], ['lg', RATIO.lg], ['xl', RATIO.xl]] as const) {
     await page.goto('/about')
     await page.evaluate((s) => { localStorage.setItem('caribou.textSize', s) }, size)
     await page.reload()
@@ -136,10 +201,10 @@ test('pages outside the app shell paint the stored size too', async ({ page }) =
 
   const notFound = await page.goto('/no-such-page')
   expect(notFound?.status()).toBe(404)
-  expect(await firstPaint(page)).toEqual({ size: 'xl', font: `${base * 1.25}px` })
+  expect(await firstPaint(page)).toEqual({ size: 'xl', font: `${base * RATIO.xl}px` })
 
   await page.goto('/signin/done')
-  expect(await firstPaint(page)).toEqual({ size: 'xl', font: `${base * 1.25}px` })
+  expect(await firstPaint(page)).toEqual({ size: 'xl', font: `${base * RATIO.xl}px` })
 
   // The sign-in completion page, under its own strict CSP: the text size
   // script runs by its hash.
@@ -153,7 +218,7 @@ test('pages outside the app shell paint the stored size too', async ({ page }) =
   }))
   await page.goto('/api/signin/callback?code=E2E-OK&state=S')
   await expect(page.getByText('Something went wrong completing sign-in.')).toBeVisible()
-  expect(await firstPaint(page)).toEqual({ size: 'xl', font: `${base * 1.25}px` })
+  expect(await firstPaint(page)).toEqual({ size: 'xl', font: `${base * RATIO.xl}px` })
   expect(errors.filter((e) => /Content Security Policy/i.test(e))).toEqual([])
 })
 
@@ -175,9 +240,10 @@ test('a refused save puts the text size back and says so', async ({ page }) => {
 test('at Smallest the search fields stay 16px; at Default they are the root size', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await signIn(page)
+  const base = await browserDefault(page)
   for (const [size, check] of [
     ['xs', (px: number) => expect(px).toBeGreaterThanOrEqual(16)],
-    ['md', (px: number) => expect(px).toBe(16)],
+    ['md', (px: number) => expect(px).toBeCloseTo(base * RATIO.md, 1)],
   ] as const) {
     await gotoSettled(page, '/about')
     await page.evaluate((s) => { localStorage.setItem('caribou.textSize', s) }, size)
@@ -202,6 +268,7 @@ for (const width of [768, 1024, 1280]) {
       expect(await attr(page)).toBe('xl')
       await expectNoSidewaysScroll(page, `${path} at ${width}px`)
       await expectNavItemsFit(page)
+      if (path === '/home') await expectPostActionsFit(page)
     }
   })
 }

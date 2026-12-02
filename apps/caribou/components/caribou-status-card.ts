@@ -311,8 +311,10 @@ export class CaribouStatusCard extends LitElement {
       color: inherit; text-decoration: none;
     }
     .permalink:hover time { text-decoration: underline; }
+    /* Wraps only as a last resort: at the largest text size a 1024px
+       window leaves the timeline too narrow for one row. */
     .actions {
-      display: flex; gap: var(--space-4); margin-top: var(--space-3);
+      display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-top: var(--space-3);
       margin-inline-start: calc(-1 * var(--space-2));
     }
     .actions caribou-icon-button { font-size: 0.875rem; }
