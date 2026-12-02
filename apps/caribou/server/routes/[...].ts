@@ -13,6 +13,7 @@ import { THEME_HEAD } from '../lib/theme-head.js';
 import { TEXT_SIZE_HEAD } from '../lib/text-size-head.js';
 import { ACCENT_HEAD } from '../lib/accent-head.js';
 import { PRESS_HEAD } from '../lib/press-head.js';
+import { NETWORK_HEAD } from '../lib/network-head.js';
 import { TIMELINE_SPLASH_HEAD } from '../lib/timeline-splash-head.js';
 import { routeTitle } from '../../components/_route-title.js';
 import { escapeTitle, withRouteTitle } from '../lib/route-title.js';
@@ -81,10 +82,13 @@ export default defineEventHandler(async (event) => {
     // PRESS_HEAD keeps the pointers that are down before the app runs, so
     // the router's first swap can wait for their release
     // (`server/lib/press-head.ts`).
+    // NETWORK_HEAD puts the active account's network on <html> before the
+    // first paint, for the nav's Home icon (`server/lib/network-head.ts`).
     routeMeta: {
       title: escapeTitle(routeTitle(url)),
       head: (matched.path === '/' ? THEME_HEAD + ACCENT_HEAD + ROOT_FORWARD_HEAD
-        : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + brandHead(resolveOrigin(event)) + THEME_HEAD + TEXT_SIZE_HEAD + ACCENT_HEAD + PRESS_HEAD,
+        : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + brandHead(resolveOrigin(event)) + THEME_HEAD + TEXT_SIZE_HEAD + ACCENT_HEAD + PRESS_HEAD
+        + NETWORK_HEAD,
     },
     appScriptUrl: APP_SCRIPT_URL,
     skipLinks: [{ label: 'Skip to content', href: '#caribou-main' }],

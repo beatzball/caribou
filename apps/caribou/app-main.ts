@@ -22,6 +22,7 @@ import { earlyPresses, holdFirstSwapWhilePressed, type UpdateCompletePrototype }
 import { startTheme } from './components/_theme.js'
 import { startTextSize } from './components/_text-size.js'
 import { startAccent } from './components/_accent.js'
+import { startNetwork } from './components/_network.js'
 import { startChangelogSeen } from './components/_changelog-seen.js'
 import { startShortcuts } from './components/_shortcuts.js'
 import { installBlueskyDriver, loadsAccountOn } from './components/_bluesky-session.js'
@@ -52,6 +53,9 @@ if (typeof window !== 'undefined') {
   startTextSize(window, document)
   // And for the accent color, also per device.
   startAccent(window, document)
+  // The head script put the active account's network on <html> for the
+  // Home icon; this keeps it in step with a switch, sign-in or sign-out.
+  startNetwork(document)
   // A session from sign-in has no account yet. Load it in the background,
   // now and whenever the active user changes.
   // Not on the Bluesky callback page, which leaves for /home at once.

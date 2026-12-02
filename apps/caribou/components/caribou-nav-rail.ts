@@ -22,8 +22,11 @@ import './caribou-signout-form.js'
 // feature not built for it yet (no item uses it now).
 // `onlyOn`: the item shows only while an account on that network is active,
 // and so never before mount (Feeds, #194).
+// `network`: the item's icon is the active account's network, and `icon`
+// with no account (Home).
 interface NavItem {
   label: string; icon: IconName; href: string; more?: boolean; dot?: boolean; signedIn?: boolean
+  network?: boolean
   needs?: 'localTimeline' | 'publicTimeline'
   notOn?: Network
   onlyOn?: Network
@@ -33,7 +36,7 @@ interface NavItem {
 // so Tab and the picture agree: the phone bar reads Home, Local, …, New
 // post, Profile, More once the `more` items are hidden.
 const ITEMS: NavItem[] = [
-  { label: 'Home',    icon: 'home',  href: '/home' },
+  { label: 'Home',    icon: 'home',  href: '/home', network: true },
   { label: 'Local',   icon: 'users', href: '/local', needs: 'localTimeline' },
   { label: 'Notifications', icon: 'bell', href: '/notifications' },
   { label: 'Search',  icon: 'search', href: '/search', more: true },
@@ -125,6 +128,12 @@ export class CaribouNavRail extends LitElement {
     :host([signed-out]) caribou-signout-form,
     :host([signed-out]) .signed-in-only { display: none; }
     .icon { font-size: 1.25rem; flex-shrink: 0; }
+    /* A network item has three icons, and the custom properties that
+       server/lib/network-head.ts sets from <html> show one, from the first
+       paint: the active account's network, or with none the item's own. */
+    .net-none { display: var(--caribou-net-none, inline-flex); }
+    .net-mastodon { display: var(--caribou-net-mastodon, none); }
+    .net-bluesky { display: var(--caribou-net-bluesky, none); }
     /* The icon and the count share one box, so the badge can sit on the
        icon's corner when the label is hidden. */
     .icon-wrap { position: relative; display: inline-flex; }
@@ -365,10 +374,19 @@ export class CaribouNavRail extends LitElement {
   // The count is shown on the icon and read after the label, so the link's
   // name stays its label: "Notifications, 3 unread".
   private renderIcon(it: NavItem) {
+    if (it.network) return this.renderNetworkIcons(it)
     const icon = html`<caribou-icon class="icon" name=${it.icon}></caribou-icon>`
     if (it.dot) return this.withDot(icon)
     if (it.href !== '/notifications' || this.unread === 0) return icon
     return html`<span class="icon-wrap">${icon}<span class="badge" aria-hidden="true">${this.unreadLabel()}</span></span>`
+  }
+
+  // All three, on the server and the client alike: the server does not know
+  // the account. The page's style shows one (see .net-none above).
+  private renderNetworkIcons(it: NavItem) {
+    return html`<caribou-icon class="icon net-none" name=${it.icon}></caribou-icon><caribou-icon
+      class="icon net-mastodon" name="brandMastodon"></caribou-icon><caribou-icon
+      class="icon net-bluesky" name="brandBluesky"></caribou-icon>`
   }
 
   private renderUnreadText(it: NavItem) {
