@@ -135,7 +135,9 @@ export function layoutAccessibilityTests() {
         await expect(links).toHaveCount(3)
         for (const link of await links.all()) {
           await insideViewport(link)
-          expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+          // A hair of float error: at the 17px default text size a link's
+          // top is fractional, and Firefox reads 44px as 43.99998.
+          expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44 - 0.01)
         }
       }
       await page.getByRole('link', { name: 'Hello World', exact: true }).click()

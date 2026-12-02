@@ -311,8 +311,10 @@ export class CaribouStatusCard extends LitElement {
       color: inherit; text-decoration: none;
     }
     .permalink:hover time { text-decoration: underline; }
+    /* Wraps only as a last resort: at the largest text size a 1024px
+       window leaves the timeline too narrow for one row. */
     .actions {
-      display: flex; gap: var(--space-4); margin-top: var(--space-3);
+      display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-top: var(--space-3);
       margin-inline-start: calc(-1 * var(--space-2));
     }
     .actions caribou-icon-button { font-size: 0.875rem; }
@@ -371,8 +373,10 @@ export class CaribouStatusCard extends LitElement {
         flex-wrap: wrap;
       }
       .actions caribou-menu.more { margin-inline-start: 0; }
-      /* Less side padding: a count still has room, the target stays 44 px. */
-      .actions caribou-icon-button::part(button) { padding-inline: var(--space-1); }
+      /* Less side padding: a count still has room, the target stays 44 px.
+         2px, not 4px: at the default text size (17px) a busy Bluesky bar
+         is then one row at 360 px. */
+      .actions caribou-icon-button::part(button) { padding-inline: 2px; }
     }
     .actions caribou-menu.more::part(trigger) { color: var(--fg-muted); }
     @media (pointer: fine) {

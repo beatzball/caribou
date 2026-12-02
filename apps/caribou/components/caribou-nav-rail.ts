@@ -200,6 +200,10 @@ export class CaribouNavRail extends LitElement {
       nav { padding: var(--space-2); }
       a, .signout-btn, .compose-btn::part(button) { justify-content: center; padding: var(--space-2); }
       .account::part(trigger) { justify-content: center; padding: var(--space-2); }
+      /* The column is 56px, so an item is 40px wide: the icons stop growing
+         at 22px (with the 8px padding and New post's 1px border). They are
+         21.25px at the default text size. */
+      .icon { font-size: min(1.25rem, 22px); }
     }
 
     /* Beside the page, the rail stays in view, so the account button is at
@@ -213,10 +217,14 @@ export class CaribouNavRail extends LitElement {
         height: 100vh; height: 100dvh;
         overflow-y: auto;
       }
+      /* Above the button: the nav's padding, the button, then a gap. The
+         button is its 8px padding around the taller of the 32px avatar and
+         the two text lines (line-height 1.25 at 1rem and at 0.875rem), so
+         the menu moves up as the text size grows. */
       .account {
         --caribou-menu-right: auto;
         --caribou-menu-left: var(--space-3);
-        --caribou-menu-bottom: calc(var(--space-3) + 54px + var(--space-2));
+        --caribou-menu-bottom: calc(var(--space-3) + max(32px, 1.25rem + 1.09375rem) + 2 * var(--space-2) + var(--space-2));
       }
     }
     /* After the block above, so the narrow rail's offsets win there. */
@@ -247,6 +255,12 @@ export class CaribouNavRail extends LitElement {
       }
       /* One item among the others in the bar, not a full-width row. */
       .compose-btn { width: auto; }
+      /* The icons stop growing at 26px, so every item stays 44px at every
+         text size (26px, the 8px padding and New post's 1px border) and the
+         bar stays 61px: the page's bottom padding, scroll-padding-bottom
+         (base-head.ts) and the More menu's place count on it. The bar shows
+         no text, so nothing to read gets smaller. */
+      .icon, .more::part(icon) { font-size: min(1.25rem, 26px); }
     }
 
     /* The phone bar holds five items and More; the rest move into the

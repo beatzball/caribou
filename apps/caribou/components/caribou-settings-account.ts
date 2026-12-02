@@ -39,6 +39,10 @@ export class CaribouSettingsAccount extends LitElement {
       width: 100%; min-height: 44px; padding: 0 var(--space-3); box-sizing: border-box;
       color: var(--fg-1); text-decoration: none; border-radius: var(--radius-md);
       background: transparent; border: 0; cursor: pointer; font: inherit; text-align: left;
+      /* A handle is one long word: at the largest text size "Sign out of
+         @alice@example.social" is wider than a 320px phone. It breaks
+         inside the handle instead. */
+      overflow-wrap: anywhere;
     }
     a:hover, button:hover { background: var(--bg-1); color: var(--fg-0); }
     .signout { color: var(--danger); }
@@ -49,7 +53,7 @@ export class CaribouSettingsAccount extends LitElement {
     }
     caribou-button.switch::part(button) {
       justify-content: flex-start; gap: var(--space-2);
-      padding: 0 var(--space-3); border: 0; text-align: left;
+      padding: 0 var(--space-3); border: 0; text-align: left; overflow-wrap: anywhere;
     }
     caribou-button.switch::part(button):hover { background: var(--bg-1); color: var(--fg-0); }
     form { display: contents; }

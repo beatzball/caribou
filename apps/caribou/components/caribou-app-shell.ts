@@ -34,8 +34,12 @@ export class CaribouAppShell extends LitElement {
     @media (min-width: 768px) {
       .shell-grid { grid-template-columns: 56px minmax(0, 1fr); grid-template-areas: "nav main"; }
     }
+    /* The rail's longest row, Notifications, is the padding (48px), the
+       icon (1.25rem), the gap (8px) and its label (up to 6.5em in the usual
+       system fonts). So the column is 200px up to the default text size
+       and grows with the larger ones: 250px at Largest (25px). */
     @media (min-width: 1024px) {
-      .shell-grid { grid-template-columns: 200px minmax(0, 1fr) 280px; grid-template-areas: "nav main right"; }
+      .shell-grid { grid-template-columns: max(200px, 56px + 7.75rem) minmax(0, 1fr) 280px; grid-template-areas: "nav main right"; }
       caribou-right-rail { display: block; }
     }
   `

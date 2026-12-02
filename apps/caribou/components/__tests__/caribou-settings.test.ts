@@ -163,13 +163,20 @@ describe('caribou-settings', () => {
       input.checked = true
       input.dispatchEvent(new Event('change', { bubbles: true }))
     }
+    // A radio's name: its label's text, without what is hidden from
+    // assistive technology.
+    const nameOf = (input: HTMLInputElement) => {
+      const label = input.closest('label')!.cloneNode(true) as HTMLElement
+      for (const el of label.querySelectorAll('[aria-hidden="true"]')) el.remove()
+      return label.textContent!.trim()
+    }
+    const stepName = (root: ShadowRoot) => appearance(root).querySelector('.step-name')!
 
     it('offers five steps in a labelled group, with the default checked', async () => {
       const root = await mount()
       const list = radios(root)
       expect(list.map((r) => r.value)).toEqual(['xs', 'sm', 'md', 'lg', 'xl'])
-      expect(list.map((r) => r.closest('label')!.textContent!.trim()))
-        .toEqual(['Smallest', 'Smaller', 'Default', 'Larger', 'Largest'])
+      expect(list.map(nameOf)).toEqual(['Smallest', 'Smaller', 'Default', 'Larger', 'Largest'])
       expect(list.find((r) => r.checked)?.value).toBe('md')
       const group = list[0]!.closest('fieldset')!
       expect(group.querySelector('legend')?.textContent).toBe('Text size')
@@ -177,6 +184,26 @@ describe('caribou-settings', () => {
       expect(about?.textContent).toMatch(/this device, for every account/)
       // Outside the group, so it is read once, as the description.
       expect(group.contains(about)).toBe(false)
+    })
+
+    it('shows the steps in one row, smallest on the left, each an "Aa" hidden from assistive technology', async () => {
+      const root = await mount()
+      const row = appearance(root).querySelector('.steps')!
+      const list = radios(root)
+      expect(list.every((r) => row.contains(r))).toBe(true)
+      const faces = list.map((r) => r.closest('label')!.querySelector('.face')!)
+      expect(faces.map((f) => f.getAttribute('aria-hidden'))).toEqual(Array(5).fill('true'))
+      expect(faces.map((f) => f.textContent)).toEqual(Array(5).fill('Aa'))
+      expect(faces.map((f) => f.querySelector('.aa')!.getAttribute('data-step'))).toEqual(['xs', 'sm', 'md', 'lg', 'xl'])
+    })
+
+    it('shows the checked step\'s name under the row, for the eye only', async () => {
+      const root = await mount()
+      expect(stepName(root).textContent).toBe('Default')
+      expect(stepName(root).getAttribute('aria-hidden')).toBe('true')
+      pick(radios(root)[3]!)
+      await settle(root.host.shadowRoot!.querySelector('caribou-settings-appearance') as LitElement)
+      expect(stepName(root).textContent).toBe('Larger')
     })
 
     it('shows a sample post, hidden from assistive technology', async () => {
@@ -228,6 +255,7 @@ describe('caribou-settings', () => {
         spy.mockRestore()
       }
       expect(list.find((r) => r.checked)?.value).toBe('lg')
+      expect(stepName(root).textContent).toBe('Larger')
       expect(localStorage.getItem('caribou.textSize')).toBe('lg')
       expect(document.documentElement.getAttribute('data-text-size')).not.toBe('xs')
       expect(appearance(root).querySelector('[role="status"]')!.textContent).toMatch(/not saved/i)

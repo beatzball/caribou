@@ -91,25 +91,34 @@ describe('textSizeOf', () => {
   })
 })
 
-// The `html[data-text-size]` rules in a stylesheet, as [id, percent].
+// The root font size rules in a stylesheet, as [id, percent]: the plain
+// `html` rule is the default step, `md`.
 const sizeRules = (css: string) =>
-  [...css.matchAll(/html\[data-text-size="(\w+)"\]\s*\{\s*font-size:\s*([\d.]+)%;\s*\}/g)]
-    .map((m) => [m[1], Number(m[2])])
+  [...css.matchAll(/(?:^|[\s}])html(?:\[data-text-size="(\w+)"\])?\s*\{\s*font-size:\s*([\d.]+)%;\s*\}/g)]
+    .map((m) => [m[1] ?? 'md', Number(m[2])])
 
 describe('the step percentages', () => {
-  // Smaller to larger, in percent of the browser's own size; the default
-  // has no rule at all, so the root keeps the browser's size.
-  it('tokens.css maps each step but the default to its percentage', () => {
-    expect(sizeRules(TOKENS_CSS)).toEqual([['xs', 87.5], ['sm', 93.75], ['lg', 112.5], ['xl', 125]])
-    expect(sizeRules(TOKENS_CSS)).toEqual(Object.entries(TEXT_SIZE_PERCENT))
+  // Smaller to larger, in percent of the browser's own size: 13, 15, 17,
+  // 21 and 25px at 16px. The default has no attribute, so its size is the
+  // plain `html` rule, and a page without JavaScript has it too.
+  it('tokens.css maps each step to its percentage', () => {
+    expect(sizeRules(TOKENS_CSS)).toEqual([['md', 106.25], ['xs', 81.25], ['sm', 93.75], ['lg', 131.25], ['xl', 156.25]])
+    expect(Object.fromEntries(sizeRules(TOKENS_CSS))).toEqual(TEXT_SIZE_PERCENT)
     expect(TOKENS_CSS).not.toMatch(/data-text-size="md"/)
     expect(TOKENS_CSS).not.toMatch(/text-size-adjust/)
   })
 
+  it('each step is twice the old gap from the next: 2, 2, 4 and 4px at 16px', () => {
+    const px = TEXT_SIZES.map((id) => TEXT_SIZE_PERCENT[id] * 16 / 100)
+    expect(px).toEqual([13, 15, 17, 21, 25])
+  })
+
   // The sign-in pages have no tokens; they carry their own copy.
   it('the sign-in pages have the same rules as tokens.css', () => {
-    expect(sizeRules(SIGNIN_FALLBACK_PAGE)).toEqual(sizeRules(TOKENS_CSS))
-    expect(sizeRules(TEXT_SIZE_CSS)).toEqual(sizeRules(TOKENS_CSS))
+    const sorted = (css: string) => Object.fromEntries(sizeRules(css))
+    expect(sorted(SIGNIN_FALLBACK_PAGE)).toEqual(sorted(TOKENS_CSS))
+    expect(sorted(TEXT_SIZE_CSS)).toEqual(sorted(TOKENS_CSS))
+    expect(sizeRules(TEXT_SIZE_CSS)).toHaveLength(5)
   })
 })
 
