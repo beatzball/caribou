@@ -114,6 +114,28 @@ index 4855e98600a281374b0f4d4a292d4d80b6171406..0c9273fed6998fd4c6853756dec5d400
              // Carry vary header through the fallback path too — the URL can still
              // be hit with Accept: application/json on retries.
              setResponseHeader(event, 'vary', 'Accept');
+diff --git a/dist/runtime/shell.js b/dist/runtime/shell.js
+index bb3c928fdda3582bb233def8a83bfcc630bd49e7..03223da01b4f89b7befe903bf82de6a28c746b76 100644
+--- a/dist/runtime/shell.js
++++ b/dist/runtime/shell.js
+@@ -102,12 +102,11 @@ export function buildShell(_componentTag, _ssrContent, options) {
+     const title = options?.title ?? 'Litro';
+     const extraHead = options?.head ?? '';
+     const bodyAttrs = options?.bodyAttrs ? ` ${options.bodyAttrs}` : '';
+-    // Escape </script sequences so the HTML parser does not terminate the
+-    // <script type="application/json"> element early. This happens when page
+-    // data includes rendered HTML (e.g. CHANGELOG entries mentioning </script>
+-    // in code spans). JSON parsers treat \/ as /, so the data round-trips
+-    // correctly: JSON.parse('<\/script>') === '</script>'.
+-    const safeJson = options?.serverDataJson?.replace(/<\/script/gi, '<\\/script') ?? '';
++    // Escape every `<` in the page data. The HTML parser gives some text that
++    // starts with `<` a meaning inside a script element; without `<` the element
++    // always ends at its own closing tag. `<` occurs in JSON only inside strings,
++    // where JSON.parse reads \u003c as `<`, so the data round-trips unchanged.
++    const safeJson = options?.serverDataJson?.replace(/</g, '\\u003c') ?? '';
+     const serverDataScript = options?.serverDataJson
+         ? `\n  <script type="application/json" id="__litro_data__">${safeJson}</script>`
+         : '';
 diff --git a/src/plugins/path-to-route.ts b/src/plugins/path-to-route.ts
 index d97adb8200d50c14c89dbe8b7c450f16d329009d..426cd8c408076fa3b256aa86f5e02ae50c7fd7b9 100644
 --- a/src/plugins/path-to-route.ts
@@ -194,3 +216,25 @@ index b28f3c44185c23d20115037fc7feabb93af6b15d..abe54ef8ec825635314eff91a40146ba
        // Carry vary header through the fallback path too — the URL can still
        // be hit with Accept: application/json on retries.
        setResponseHeader(event, 'vary', 'Accept');
+diff --git a/src/runtime/shell.ts b/src/runtime/shell.ts
+index 4ca871acc6d65b2a1d3194f39bb43077a5e75669..351cc3330d63026ef67da7dbdebc251ecdcdc4e4 100644
+--- a/src/runtime/shell.ts
++++ b/src/runtime/shell.ts
+@@ -193,12 +193,11 @@ export function buildShell(
+   const title = options?.title ?? 'Litro';
+   const extraHead = options?.head ?? '';
+   const bodyAttrs = options?.bodyAttrs ? ` ${options.bodyAttrs}` : '';
+-  // Escape </script sequences so the HTML parser does not terminate the
+-  // <script type="application/json"> element early. This happens when page
+-  // data includes rendered HTML (e.g. CHANGELOG entries mentioning </script>
+-  // in code spans). JSON parsers treat \/ as /, so the data round-trips
+-  // correctly: JSON.parse('<\/script>') === '</script>'.
+-  const safeJson = options?.serverDataJson?.replace(/<\/script/gi, '<\\/script') ?? '';
++  // Escape every `<` in the page data. The HTML parser gives some text that
++  // starts with `<` a meaning inside a script element; without `<` the element
++  // always ends at its own closing tag. `<` occurs in JSON only inside strings,
++  // where JSON.parse reads \u003c as `<`, so the data round-trips unchanged.
++  const safeJson = options?.serverDataJson?.replace(/</g, '\\u003c') ?? '';
+   const serverDataScript = options?.serverDataJson
+     ? `\n  <script type="application/json" id="__litro_data__">${safeJson}</script>`
+     : '';

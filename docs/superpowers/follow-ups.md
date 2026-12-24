@@ -125,6 +125,10 @@ error. When a Litro release changes the root tag: bump
 `apps/caribou/package.json`, drop the patch from `pnpm-workspace.yaml`
 and `patches/`, and check `/` and `/home` in `routes.generated.ts`.
 
+The patch also makes `src/runtime/shell.ts` escape every `<` in the page
+data. Keep that hunk until a Litro release does the same;
+`tests/unit/page-data-shell.test.ts` fails without it.
+
 The prefix-route hunk (`pages/@[handle].ts` → `/@:handle`) shipped
 upstream in Litro 0.17.4 and is gone from the patch.
 
