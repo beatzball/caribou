@@ -8,6 +8,7 @@ import { resolveInstanceForRoute } from '../server/lib/resolve-instance.js'
 import { shellInfo } from '../server/lib/shell-info.js'
 import { fetchPublicTimeline } from '../server/lib/mastodon-public.js'
 import { getStorage } from '../server/lib/storage.js'
+import { pageError } from '../server/lib/page-error.js'
 import type { TimelinePageData, ShellInfo } from '../server/lib/page-data-types.js'
 import '../components/caribou-app-shell.js'
 import '../components/caribou-timeline.js'
@@ -38,7 +39,7 @@ export const pageData = definePageData<LocalPageData>(async (event) => {
     const nextCursor = statuses.length > 0 ? statuses[statuses.length - 1]!.id : null
     return { kind: 'ok', statuses, nextCursor, shell }
   } catch (err) {
-    return { kind: 'error', message: String(err), shell }
+    return { ...pageError('/local', resolution.instance, err), shell }
   }
 })
 

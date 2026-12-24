@@ -41,8 +41,8 @@ describe('startSignin', () => {
 
   it('reuses a cached app entry within TTL', async () => {
     const d = deps()
-    const first = await startSignin({ server: 's', origin: 'https://c' }, d)
-    const second = await startSignin({ server: 's', origin: 'https://c' }, d)
+    const first = await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
+    const second = await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
     expect(d.registerApp).toHaveBeenCalledTimes(1)
     expect(second.authorizeUrl).toContain('client_id=CID')
     expect(second.authorizeUrl).toBe(first.authorizeUrl)
@@ -52,8 +52,8 @@ describe('startSignin', () => {
     const d = deps({
       now: (() => { let t = 0; return () => (t += 8 * 24 * 60 * 60 * 1000) })(),
     })
-    await startSignin({ server: 's', origin: 'https://c' }, d)
-    await startSignin({ server: 's', origin: 'https://c' }, d)
+    await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
+    await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
     expect(d.registerApp).toHaveBeenCalledTimes(2)
   })
 
@@ -77,19 +77,19 @@ describe('startSignin', () => {
 
   it('marks the state of an add, and only of an add', async () => {
     const d = deps()
-    await startSignin({ server: 's', origin: 'https://c', add: true }, d)
+    await startSignin({ server: 's.example.com', origin: 'https://c', add: true }, d)
     expect(await d.storage.getItem('state:STATE-TOKEN')).toEqual({
-      server: 's', origin: 'https://c', createdAt: 1_700_000_000_000, add: true, nonceHash: hashNonce('NONCE'),
+      server: 's.example.com', origin: 'https://c', createdAt: 1_700_000_000_000, add: true, nonceHash: hashNonce('NONCE'),
     })
-    await startSignin({ server: 's', origin: 'https://c', add: false }, d)
+    await startSignin({ server: 's.example.com', origin: 'https://c', add: false }, d)
     expect(await d.storage.getItem('state:STATE-TOKEN')).toEqual({
-      server: 's', origin: 'https://c', createdAt: 1_700_000_000_000, nonceHash: hashNonce('NONCE'),
+      server: 's.example.com', origin: 'https://c', createdAt: 1_700_000_000_000, nonceHash: hashNonce('NONCE'),
     })
   })
 
   it('returns a nonce for the cookie and stores only its hash', async () => {
     const d = deps({ generateNonce: undefined })
-    const res = await startSignin({ server: 's', origin: 'https://c' }, d)
+    const res = await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
     expect(res.nonce).toMatch(/^[A-Za-z0-9_-]{43}$/)
     const entry = await d.storage.getItem<{ nonceHash: string }>('state:STATE-TOKEN')
     expect(JSON.stringify(entry)).not.toContain(res.nonce)

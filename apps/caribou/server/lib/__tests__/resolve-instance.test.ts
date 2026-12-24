@@ -27,9 +27,23 @@ describe('resolveInstanceForRoute', () => {
 
   it('host-qualified handle bypasses registry check', async () => {
     const e = mkEvent({})
-    const r = await resolveInstanceForRoute(e, { handle: '@alice@unregistered.example' }, deps)
-    expect(r).toEqual({ instance: 'unregistered.example', source: 'path' })
+    const r = await resolveInstanceForRoute(e, { handle: '@alice@unregistered.example.com' }, deps)
+    expect(r).toEqual({ instance: 'unregistered.example.com', source: 'path' })
   })
+
+  it.each([
+    ['@alice@Fosstodon.ORG', 'fosstodon.org'],
+    ['@alice@fosstodon.org.', 'fosstodon.org'],
+    ['@alice@münchen.social', 'xn--mnchen-3ya.social'],
+  ])('%s asks %s', async (handle, instance) => {
+    expect(await resolveInstanceForRoute(mkEvent({}), { handle }, deps)).toEqual({ instance, source: 'path' })
+  })
+
+  it.each(['127.0.0.1', '127.0.0.1:8443', 'localhost', 'db.internal', '[::1]'])(
+    'a path host that cannot be a public server is a bad host: %s', async (host) => {
+      const e = mkEvent({ 'caribou.instance': 'mastodon.social' })
+      expect(await resolveInstanceForRoute(e, { handle: `@alice@${host}` }, deps)).toEqual({ instance: null, badHost: true })
+    })
 
   it('bare handle uses cookie when registered', async () => {
     const e = mkEvent({ 'caribou.instance': 'mastodon.social' })

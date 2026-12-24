@@ -1,5 +1,6 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { startSignin, registerMastodonApp } from '../../../lib/signin-start.js'
+import { InvalidServer, startSignin, registerMastodonApp } from '../../../lib/signin-start.js'
+import { describeError } from '../../../lib/page-error.js'
 import { getStorage } from '../../../lib/storage.js'
 import { resolveOrigin } from '../../../lib/public-origin.js'
 import { setSigninCookie } from '../../../lib/signin-binding.js'
@@ -24,9 +25,9 @@ export default defineEventHandler(async (event) => {
     setSigninCookie(event, nonce)
     return { authorizeUrl }
   } catch (err) {
-    throw createError({
-      statusCode: 502,
-      statusMessage: `instance unreachable: ${(err as Error).message}`,
-    })
+    if (err instanceof InvalidServer) throw createError({ statusCode: 400, statusMessage: 'not a server name' })
+    // The reason goes to the log only.
+    console.warn(`[caribou] sign-in: could not start: ${describeError(err)}`)
+    throw createError({ statusCode: 502, statusMessage: 'instance unreachable' })
   }
 })

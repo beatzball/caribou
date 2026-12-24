@@ -9,6 +9,7 @@ import {
   fetchStatus, fetchThreadContext,
 } from '../../server/lib/mastodon-public.js'
 import { getStorage } from '../../server/lib/storage.js'
+import { pageError } from '../../server/lib/page-error.js'
 import { blueskySsrEnabled } from '../../server/lib/bluesky-flag.js'
 import type { ThreadPageData, ShellInfo } from '../../server/lib/page-data-types.js'
 import '../../components/caribou-app-shell.js'
@@ -72,7 +73,7 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
       return { kind: 'ok', ...thread, shell, statusId, handle: shown }
     } catch (err) {
       if (bsky.isRateLimited(err)) return { kind: 'deferred', appview: bsky.publicAppView(), shell, statusId: '', handle: '' }
-      return { kind: 'error', message: String(err), shell, statusId, handle } as StatusPageData
+      return { ...pageError('/@:handle/:statusId', 'the AppView', err), shell, statusId, handle } as StatusPageData
     }
   }
   if (!cookieHost) {
@@ -83,7 +84,7 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
     fetchThreadContext(statusId, { instance: cookieHost }),
   ])
   if (focusedR.status === 'rejected') {
-    return { kind: 'error', message: String(focusedR.reason), shell, statusId, handle } as StatusPageData
+    return { ...pageError('/@:handle/:statusId', cookieHost, focusedR.reason), shell, statusId, handle } as StatusPageData
   }
   const ancestors = contextR.status === 'fulfilled' ? contextR.value.ancestors : []
   const descendants = contextR.status === 'fulfilled' ? contextR.value.descendants : []

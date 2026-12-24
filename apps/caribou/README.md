@@ -2096,6 +2096,42 @@ The rules, in order. Each one has a test in
     each phase (TXT, then the address lookup, then each connection), so no
     phase starts after the deadline.
 
+## Requests to other servers
+
+The server asks other servers for page data and for sign-in. A visitor picks
+most of those servers, in an address (`/@name@host`) or in the sign-in form.
+So every request goes through `server/lib/upstream-fetch.ts`; never call
+`fetch` on a host that a visitor can name.
+
+1. **The name first.** `normalizeHost` gives one spelling (lower case,
+   punycode for an IDN, no dot at the end) and refuses anything that is not a
+   public host name (rule 1 of "Bluesky sign-in endpoints"): an IP address, a
+   port, a reserved TLD. A profile address with such a host is a 404. The
+   sign-in form gets a 400, and nothing is stored.
+2. **Then the address.** `fetchUpstream` connects through
+   `server/lib/ssrf-guard.ts`: rules 4 to 7 of "Bluesky sign-in endpoints"
+   (HTTPS on port 443, one lookup, public addresses only, every redirect
+   checked the same way).
+3. **Redirects.** Page data follows at most 3, so an account domain can send
+   the server on to its real host. A request that carries a body or a
+   credential (all of sign-in) follows **none**, not even on the same host:
+   `guardedRequest` decides that by itself, so a client secret, a code or a
+   token goes only to the host it is for. A redirect there is a failure.
+4. **Limits.** 5 s for each page data request and 10 s for each sign-in
+   request, from the DNS lookup to the last byte. 2 MB of body after
+   decompression; more is a failure, not a cut.
+5. **Errors stay here.** `pageError` logs the reason (no query string, no
+   answer text) and gives the page a fixed message. Sign-in answers a plain
+   502. A 401 or a 403 keeps its own path ("A refused remote profile").
+6. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
+   `fetchFixedHost` has no address check. It has the same limits and takes a
+   redirect as an error. Use it for nothing else.
+
+No setting turns the check off. Unit tests replace the two network ends
+(`tests/unit/_guard-over-fetch.ts`). A spec's own server gets
+`tests/e2e/fixtures/_fake-hosts.mjs`, which replaces Node's DNS and HTTPS for
+named hosts.
+
 ## Tests
 
 - Component: happy-dom. Create the element, append it, `await el.updateComplete`,

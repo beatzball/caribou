@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as H3 from 'h3'
+import { setResponseStatus } from 'h3'
+import type * as Guard from '../../server/lib/ssrf-guard.js'
+import { guardOverFetch } from './_guard-over-fetch.js'
 import { activeUserKey, clearKeptAlive, statusCache, users } from '@beatzball/caribou-state'
 
 // A remote profile whose own server refuses Caribou's server (a 401 or a
@@ -10,6 +13,7 @@ import { activeUserKey, clearKeptAlive, statusCache, users } from '@beatzball/ca
 
 let cookie: string | null = null
 vi.mock('../../server/lib/instance-cookie.js', () => ({ getInstance: vi.fn(async () => cookie) }))
+vi.mock('../../server/lib/ssrf-guard.js', async (original) => guardOverFetch(await original<typeof Guard>()))
 vi.mock('../../server/lib/storage.js', () => ({ getStorage: () => ({ getItem: async () => null }) }))
 vi.mock('h3', async () => {
   const actual = await vi.importActual<typeof H3>('h3')
@@ -118,7 +122,7 @@ beforeEach(() => {
   rejections = []
   cookie = null
   // A new host per test: the upstream cache keeps answers by URL.
-  host = `refuses-${++seq}.example`
+  host = `refuses-${++seq}.example.com`
   document.body.replaceChildren()
   clearKeptAlive()
   statusCache.value = new Map()
@@ -148,6 +152,35 @@ describe('pageData: the path host refuses the server', () => {
     const { el } = mount(data, `/@carol@${host}`)
     await settle(el, () => shownText(el).includes('Couldn'))
     expect(shownText(el)).toContain(`Couldn't load profile @carol@${host}.`)
+  })
+
+  it('an error page says nothing of the reason; the log has it, with no query string', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('PRIVATE-TEXT', { status: 200 })))
+    const broken = await pageData.fetcher(event(`carol@${host}`))
+    expect(broken).toMatchObject({ kind: 'error', message: 'Could not load this page.' })
+    pathHostAnswers(500)
+    const failed = await pageData.fetcher(event(`dave@${host}`))
+    expect(failed).toMatchObject({ kind: 'error', message: 'Could not load this page.' })
+    const log = warn.mock.calls.flat().join('\n')
+    expect(log).toContain(`could not read ${host}: status 500`)
+    expect(log).not.toMatch(/PRIVATE|acct=/)
+    warn.mockRestore()
+  })
+
+  it.each(['127.0.0.1', 'localhost:8443', 'db.internal'])('a path host that cannot be a server (%s) is a 404 with no request', async (bad) => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+    const data = await pageData.fetcher(event(`carol@${bad}`))
+    expect(data).toMatchObject({ kind: 'error', shell: { instance: null } })
+    expect(vi.mocked(setResponseStatus)).toHaveBeenLastCalledWith(expect.anything(), 404)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('asks the path host for the account by the host\'s plain name', async () => {
+    pathHostAnswers(500)
+    await pageData.fetcher(event(`carol@${host.toUpperCase()}.`))
+    expect(new URL(calls[0]!).searchParams.get('acct')).toBe(`carol@${host}`)
   })
 
   it('a 401 on the lookup itself is refused too', async () => {

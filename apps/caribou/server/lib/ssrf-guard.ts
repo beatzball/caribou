@@ -1,12 +1,14 @@
 import { promises as dns } from 'node:dns'
 import { request } from 'node:https'
 import { isIP } from 'node:net'
-import type { Readable } from 'node:stream'
+import { pipeline, type Readable } from 'node:stream'
+import { createGunzip } from 'node:zlib'
 
-// An HTTPS GET to a host someone else picked, bound to the connection:
+// An HTTPS request to a host someone else picked, bound to the connection:
 // look the host up once, refuse it if any address is special, and connect to
 // that vetted address only. The rules, and the tests for each, are in
-// apps/caribou/README.md, "Bluesky sign-in endpoints" (rules 4–8).
+// apps/caribou/README.md, "Bluesky sign-in endpoints" (rules 4–8) and
+// "Requests to other servers".
 
 /** Looks a host up once. Must stop (reject) soon after `signal` aborts. */
 export type LookupFn = (host: string, signal: AbortSignal) => Promise<Array<{ address: string; family: number }>>
@@ -25,11 +27,18 @@ export interface TransportRequest {
   path: string
   signal: AbortSignal
   maxBytes: number
+  /** GET when missing. */
+  method?: 'GET' | 'POST'
+  /** In place of the handle resolver's own headers. `host` is always set here. */
+  headers?: Record<string, string>
+  body?: string
 }
 
 export interface TransportResponse {
   status: number
   location: string | undefined
+  /** The raw `Retry-After` header. */
+  retryAfter?: string | undefined
   body: string
 }
 
@@ -208,15 +217,36 @@ const CONNECT_ERRORS = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', '
 
 const REDIRECT = new Set([301, 302, 303, 307, 308])
 
+interface GuardOptions {
+  lookup: LookupFn
+  transport: Transport
+  signal: AbortSignal
+  maxRedirects?: number
+  maxBytes?: number
+}
+
 /**
  * GET `url` under rules 4–8. Throws on any refusal, on too many redirects,
  * and when `signal` aborts. Returns the final status and body.
  */
-export async function guardedGet(
+export async function guardedGet(url: string, opts: GuardOptions): Promise<{ status: number; body: string }> {
+  const { status, body } = await guardedRequest(url, opts)
+  return { status, body }
+}
+
+/**
+ * `guardedGet` with a method, headers and a body. A request that carries a
+ * body or a credential follows no redirect at all: it is for the host it
+ * names, and no other.
+ */
+export async function guardedRequest(
   url: string,
-  opts: { lookup: LookupFn; transport: Transport; signal: AbortSignal; maxRedirects?: number; maxBytes?: number },
-): Promise<{ status: number; body: string }> {
-  const maxRedirects = opts.maxRedirects ?? MAX_REDIRECTS
+  opts: GuardOptions & Pick<TransportRequest, 'method' | 'headers' | 'body'>,
+): Promise<TransportResponse> {
+  const { method, headers, body } = opts
+  const bound = body !== undefined || (method ?? 'GET') !== 'GET'
+    || Object.keys(headers ?? {}).some((h) => /^(authorization|cookie)$/i.test(h))
+  const maxRedirects = bound ? 0 : opts.maxRedirects ?? MAX_REDIRECTS
   let current = url
   for (let hop = 0; ; hop++) {
     const u = new URL(current)
@@ -237,13 +267,16 @@ export async function guardedGet(
           path: `${u.pathname}${u.search}`,
           signal: opts.signal,
           maxBytes: opts.maxBytes ?? MAX_BODY_BYTES,
+          ...(method ? { method } : {}),
+          ...(headers ? { headers } : {}),
+          ...(body === undefined ? {} : { body }),
         })
       } catch (err) {
         const code = (err as { code?: string }).code ?? ''
         if (i === ips.length - 1 || opts.signal.aborted || !CONNECT_ERRORS.has(code)) throw err
       }
     }
-    if (!REDIRECT.has(res!.status)) return { status: res!.status, body: res!.body }
+    if (!REDIRECT.has(res!.status)) return res!
     if (!res!.location) throw new GuardRefusal('redirect without a location')
     if (hop >= maxRedirects) throw new GuardRefusal(`more than ${maxRedirects} redirects`)
     current = new URL(res!.location, u).toString()
@@ -274,7 +307,7 @@ function noLookup(): never {
 }
 
 /**
- * The real transport: one HTTPS GET to the IP literal `ip`. The host name is
+ * The real transport: one HTTPS request to the IP literal `ip`. The host name is
  * the TLS server name (SNI and the certificate check) and the Host header.
  * Node does not look up an IP literal; `lookup` throws in case it ever does.
  * `ca` replaces the trusted roots; only tests pass it.
@@ -288,12 +321,11 @@ export function createHttpsTransport(opts: { ca?: string } = {}): Transport {
           host: req.ip,
           port: req.port,
           path: req.path,
-          method: 'GET',
+          method: req.method ?? 'GET',
           servername: family ? undefined : req.host,
           headers: {
+            ...(req.headers ?? { accept: 'text/plain', 'user-agent': 'Caribou handle resolver' }),
             host: family === 6 ? `[${req.host}]` : req.host,
-            accept: 'text/plain',
-            'user-agent': 'Caribou handle resolver',
           },
           agent: false,
           lookup: noLookup as never,
@@ -308,11 +340,18 @@ export function createHttpsTransport(opts: { ca?: string } = {}): Transport {
             return
           }
           const location = typeof res.headers.location === 'string' ? res.headers.location : undefined
-          readCapped(res, req.maxBytes).then((body) => resolve({ status: res.statusCode ?? 0, location, body }), reject)
+          // The cap counts the bytes that come out.
+          let stream: Readable = res
+          if (req.headers?.['accept-encoding'] === 'gzip' && res.headers['content-encoding']?.toLowerCase() === 'gzip') {
+            stream = pipeline(res, createGunzip(), () => { /* readCapped reports it */ })
+          }
+          readCapped(stream, req.maxBytes).then((body) => resolve({
+            status: res.statusCode ?? 0, location, retryAfter: res.headers['retry-after'], body,
+          }), reject)
         },
       )
       r.on('error', reject)
-      r.end()
+      r.end(req.body)
     })
 }
 

@@ -19,6 +19,9 @@ import { defineConfig, type Plugin } from 'vite';
 //   chunk, `dist/client/assets/sanitize-*.js`, 2.7 MB of jsdom that ships
 //   in the image for nothing and prints a page of "externalized for browser
 //   compatibility" warnings on every build.
+// - `server/lib/upstream-fetch.ts` (requests to other servers, over
+//   `node:dns`, `node:https` and `node:net`), for the same reason as the
+//   first one.
 //
 // Each stub satisfies the static analyzer with the module's export surface
 // and throws loudly at runtime if any client code path somehow reaches it.
@@ -67,6 +70,19 @@ export default fsDriver;
 export function sanitize() { return notInBrowser(); }
 export function sanitizeStatus() { return notInBrowser(); }
 export function sanitizeAccount() { return notInBrowser(); }
+`,
+  },
+  {
+    matches: (id) => /(^|\/)upstream-fetch\.(js|ts)$/.test(id),
+    virtualId: '\0caribou:upstream-fetch-client-stub',
+    source: `${NOT_IN_BROWSER('upstream-fetch')}
+export const PAGE_TIMEOUT_MS = 0;
+export const SIGNIN_TIMEOUT_MS = 0;
+export const MAX_UPSTREAM_BYTES = 0;
+export function normalizeHost() { return notInBrowser(); }
+export function fetchUpstream() { return notInBrowser(); }
+export function fetchFixedHost() { return notInBrowser(); }
+export function parseJson() { return notInBrowser(); }
 `,
   },
 ];

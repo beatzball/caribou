@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
+import { gzipSync } from 'node:zlib'
 import type { TLSSocket } from 'node:tls'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -356,6 +357,20 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
         res.end(Buffer.alloc(1500, 'a'))
         return
       }
+      if (req.url?.startsWith('/gzip')) {
+        res.writeHead(200, { 'content-encoding': 'gzip' })
+        res.end(gzipSync(req.url === '/gzip-big' ? Buffer.alloc(50_000, 'a') : 'small'))
+        return
+      }
+      if (req.url === '/echo') {
+        const chunks: Buffer[] = []
+        req.on('data', (c: Buffer) => chunks.push(c))
+        req.on('end', () => {
+          res.writeHead(429, { 'retry-after': '7' })
+          res.end(`${req.method} ${req.headers['content-type']} ${Buffer.concat(chunks).toString()}`)
+        })
+        return
+      }
       if (req.url === '/exact') {
         res.end(Buffer.alloc(2048, 'a'))
         return
@@ -388,6 +403,32 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
   it('fails when the certificate does not name the host', async () => {
     await expect(call(createHttpsTransport({ ca }), 'rebind.example.com')).rejects.toMatchObject({
       code: 'ERR_TLS_CERT_ALTNAME_INVALID',
+    })
+  })
+
+  it('sends a method, headers and a body, and answers with Retry-After', async () => {
+    const res = await createHttpsTransport({ ca })({
+      ip: '127.0.0.1', port, host: 'alice.example.com', path: '/echo', signal: AbortSignal.timeout(3000), maxBytes: 2048,
+      method: 'POST', headers: { 'content-type': 'text/x', host: 'other.example.com' }, body: 'a=1',
+    })
+    expect(res).toMatchObject({ status: 429, retryAfter: '7', body: 'POST text/x a=1' })
+    expect(seen.at(-1)!.host).toBe('alice.example.com')
+  })
+
+  describe('gzip', () => {
+    const get = (path: string, headers?: Record<string, string>) => createHttpsTransport({ ca })({
+      ip: '127.0.0.1', port, host: 'alice.example.com', path, signal: AbortSignal.timeout(3000), maxBytes: 2048,
+      ...(headers ? { headers } : {}),
+    })
+    it('is read when the request asked for it', async () => {
+      expect((await get('/gzip', { 'accept-encoding': 'gzip' })).body).toBe('small')
+    })
+    it('counts against the cap after decompression', async () => {
+      expect(gzipSync(Buffer.alloc(50_000, 'a')).length).toBeLessThan(2048)
+      await expect(get('/gzip-big', { 'accept-encoding': 'gzip' })).rejects.toThrow(/2048/)
+    })
+    it('is not read for a request that did not ask', async () => {
+      expect((await get('/gzip')).body).not.toBe('small')
     })
   })
 
