@@ -94,10 +94,10 @@ export async function fetchFixedHost(url: string): Promise<UpstreamAnswer> {
   return { ...answer, body: Buffer.concat(chunks).toString('utf8') }
 }
 
-/** The JSON of an answer. The parser's own error quotes the body, so it goes no further. */
+/** The JSON of an answer, without a byte order mark. The parser's own error quotes the body, so it goes no further. */
 export function parseJson<T>(body: string): T {
   try {
-    return JSON.parse(body) as T
+    return JSON.parse(body.replace(/^\uFEFF/, '')) as T
   } catch {
     throw new Error('the answer is not JSON')
   }

@@ -22,8 +22,10 @@ test.skip(!!process.env.E2E_BASE_URL && !process.env.E2E_STORAGE_DIR,
   'Needs E2E_STORAGE_DIR to seed app registrations for an external server')
 test.describe.configure({ mode: 'serial' })
 
-const ONE = 'e2e-journey-one.example'
-const TWO = 'e2e-journey-two.example'
+// Two-letter `zz` is never given to a country, so these names pass the
+// server's host check and lead to no server.
+const ONE = 'e2e-journey-one.zz'
+const TWO = 'e2e-journey-two.zz'
 const ALICE = `alice@${ONE}`
 const CAROL = `carol@${ONE}`
 const BOB = `bob@${TWO}`

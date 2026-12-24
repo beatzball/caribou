@@ -17,8 +17,10 @@ test.skip(!!process.env.E2E_BASE_URL && !process.env.E2E_STORAGE_DIR,
 // The two tests share the seeded registrations; one worker runs them in turn.
 test.describe.configure({ mode: 'serial' })
 
-const ONE = 'e2e-one.example'
-const TWO = 'e2e-two.example'
+// Two-letter `zz` is never given to a country, so these names pass the
+// server's host check and lead to no server.
+const ONE = 'e2e-one.zz'
+const TWO = 'e2e-two.zz'
 const ALICE = `alice@${ONE}`
 const BOB = `bob@${TWO}`
 const STORAGE = resolve(process.env.E2E_STORAGE_DIR ?? process.env.STORAGE_DIR ?? './.data')

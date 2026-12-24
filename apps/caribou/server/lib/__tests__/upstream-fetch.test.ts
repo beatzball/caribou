@@ -13,7 +13,7 @@ vi.mock('../ssrf-guard.js', async (original) => ({
   httpsTransport: (req: TransportRequest) => transport(req),
 }))
 
-const { fetchFixedHost, fetchUpstream, normalizeHost, MAX_UPSTREAM_BYTES, PAGE_TIMEOUT_MS, SIGNIN_TIMEOUT_MS } =
+const { fetchFixedHost, fetchUpstream, normalizeHost, MAX_UPSTREAM_BYTES, PAGE_TIMEOUT_MS, SIGNIN_TIMEOUT_MS, parseJson } =
   await import('../upstream-fetch.js')
 const { cachedFetch, UpstreamError } = await import('../upstream-cache.js')
 const { registerMastodonApp, startSignin, InvalidServer } = await import('../signin-start.js')
@@ -203,4 +203,11 @@ describe('startSignin with a server name that cannot be one', () => {
       expect(registerApp).toHaveBeenCalledWith(expect.objectContaining({ server: host }))
       expect(new URL(authorizeUrl).host).toBe(host)
     })
+})
+
+describe('parseJson', () => {
+  it('skips one byte order mark at the start, and no more', () => {
+    expect(parseJson('\uFEFF{"a":1}')).toEqual({ a: 1 })
+    expect(() => parseJson('\uFEFF\uFEFF{"a":1}')).toThrow('the answer is not JSON')
+  })
 })

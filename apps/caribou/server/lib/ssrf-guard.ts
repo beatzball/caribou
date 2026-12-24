@@ -39,6 +39,7 @@ export interface TransportResponse {
   location: string | undefined
   /** The raw `Retry-After` header. */
   retryAfter?: string | undefined
+  /** Empty when the status is not 2xx: that body is not read. */
   body: string
 }
 
@@ -333,21 +334,28 @@ export function createHttpsTransport(opts: { ca?: string } = {}): Transport {
           ...(opts.ca ? { ca: opts.ca } : {}),
         },
         (res) => {
+          const status = res.statusCode ?? 0
+          const location = typeof res.headers.location === 'string' ? res.headers.location : undefined
+          const head = { status, location, retryAfter: res.headers['retry-after'] }
+          // No caller reads the body of a redirect or an error, so a large,
+          // slow or broken one must not hide the status.
+          if (status < 200 || status > 299) {
+            res.destroy()
+            resolve({ ...head, body: '' })
+            return
+          }
           const declared = Number(res.headers['content-length'])
           if (Number.isFinite(declared) && declared > req.maxBytes) {
             res.destroy()
             reject(new Error(`body over ${req.maxBytes} bytes`))
             return
           }
-          const location = typeof res.headers.location === 'string' ? res.headers.location : undefined
           // The cap counts the bytes that come out.
           let stream: Readable = res
           if (req.headers?.['accept-encoding'] === 'gzip' && res.headers['content-encoding']?.toLowerCase() === 'gzip') {
             stream = pipeline(res, createGunzip(), () => { /* readCapped reports it */ })
           }
-          readCapped(stream, req.maxBytes).then((body) => resolve({
-            status: res.statusCode ?? 0, location, retryAfter: res.headers['retry-after'], body,
-          }), reject)
+          readCapped(stream, req.maxBytes).then((body) => resolve({ ...head, body }), reject)
         },
       )
       r.on('error', reject)

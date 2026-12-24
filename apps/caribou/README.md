@@ -2119,7 +2119,8 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
    token goes only to the host it is for. A redirect there is a failure.
 4. **Limits.** 5 s for each page data request and 10 s for each sign-in
    request, from the DNS lookup to the last byte. 2 MB of body after
-   decompression; more is a failure, not a cut.
+   decompression; more is a failure, not a cut. The body of an answer that is
+   not a 2xx is not read, so it cannot hide a 401 or a redirect.
 5. **Errors stay here.** `pageError` logs the reason (no query string, no
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile").
