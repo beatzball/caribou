@@ -1,5 +1,13 @@
 # caribou-app
 
+## 0.17.2
+
+### Patch Changes
+
+- [#381](https://github.com/beatzball/caribou/pull/381) [`2b67073`](https://github.com/beatzball/caribou/commit/2b670738a90cdb9ae6ed7e5fa822f771057dd28f) Thanks [@beatzball](https://github.com/beatzball)! - Page data in the server's HTML escapes every `<`, so any text in a post or a name stays text while the page loads.
+
+- [#380](https://github.com/beatzball/caribou/pull/380) [`cec3872`](https://github.com/beatzball/caribou/commit/cec38729547f004a9bdfb3dcc9b81e3a3993fe17) Thanks [@beatzball](https://github.com/beatzball)! - Requests from the server to other servers now have time and size limits, and go only to public servers. A slow server no longer holds a page for minutes: the page shows its error message after a few seconds.
+
 ## 0.17.1
 
 ### Patch Changes
