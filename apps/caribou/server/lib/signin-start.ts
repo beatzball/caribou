@@ -1,5 +1,6 @@
 import { buildAuthorizeUrl, generateState as defaultGenerateState } from '@beatzball/caribou-auth'
 import { hashNonce, newNonce } from './signin-binding.js'
+import { SIGNIN_TIMEOUT_MS, fetchUpstream, normalizeHost, parseJson } from './upstream-fetch.js'
 import { APP_TTL_MS, STATE_TTL_MS, appKey, stateKey, type OAuthApp, type StateEntry } from './storage.js'
 
 export interface StartSigninDeps {
@@ -30,13 +31,20 @@ export interface StartSigninOutput {
   nonce: string
 }
 
+/** What the reader typed cannot be the name of a server. */
+export class InvalidServer extends Error {
+  override name = 'InvalidServer'
+}
+
 const SCOPES = 'read write follow push'
 
 export async function startSignin(input: StartSigninInput, deps: StartSigninDeps): Promise<StartSigninOutput> {
-  // Lower case: storage keys are case-sensitive on Linux, and
-  // `/api/instance` looks the app up by the lower-case name.
-  const server = input.server.trim().replace(/^https?:\/\//i, '').toLowerCase()
-  if (!server) throw new Error('startSignin: server is required')
+  // One spelling (`normalizeHost`): storage keys are case-sensitive on
+  // Linux, and `/api/instance` looks the app up by the lower-case name. A
+  // pasted address may have a scheme and a slash at the end. Checked before
+  // any request or storage key.
+  const server = normalizeHost(input.server.trim().replace(/^https?:\/\//i, '').replace(/\/$/, ''))
+  if (!server) throw new InvalidServer('startSignin: not a server name')
   const origin = input.origin
   if (!origin) throw new Error('startSignin: origin is required')
 
@@ -71,15 +79,15 @@ export async function startSignin(input: StartSigninInput, deps: StartSigninDeps
 
 export async function registerMastodonApp(input: { server: string; redirectUri: string }) {
   const url = `https://${input.server}/api/v1/apps`
-  const body = new URLSearchParams({
+  const form = new URLSearchParams({
     client_name: 'Caribou',
     redirect_uris: input.redirectUri,
     scopes: SCOPES,
     website: 'https://caribou.quest',
   })
-  const res = await fetch(url, { method: 'POST', body })
+  const res = await fetchUpstream(url, { timeoutMs: SIGNIN_TIMEOUT_MS, form })
   if (!res.ok) throw new Error(`register app failed: ${res.status}`)
-  const json = (await res.json()) as { client_id: string; client_secret: string; vapid_key?: string }
+  const json = parseJson<{ client_id: string; client_secret: string; vapid_key?: string }>(res.body)
   return {
     client_id: json.client_id,
     client_secret: json.client_secret,

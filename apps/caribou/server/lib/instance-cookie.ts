@@ -1,7 +1,6 @@
 import { getCookie, setCookie } from 'h3'
 import type { H3Event } from 'h3'
-
-const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i
+import { normalizeHost } from './upstream-fetch.js'
 
 export interface InstanceDeps {
   storage: { getKeys(prefix?: string): Promise<string[]> }
@@ -15,11 +14,12 @@ export async function getInstance(event: H3Event, deps: InstanceDeps): Promise<s
 
 /**
  * Whether `hostname` is a server this deployment has an app registered with.
- * The format check runs first so a bad value never reaches storage. Only such
- * a server may be named by the cookie, because SSR fetches from it.
+ * The format check runs first so a bad value never reaches storage: ASCII, in
+ * any case (an old key can have capitals). Only such a server may be named by
+ * the cookie, because SSR fetches from it.
  */
 export async function isRegisteredInstance(hostname: string, deps: InstanceDeps): Promise<boolean> {
-  if (!HOSTNAME_PATTERN.test(hostname)) return false
+  if (normalizeHost(hostname) !== hostname.toLowerCase()) return false
   const keys = await deps.storage.getKeys(`apps:${hostname}:`)
   return keys.length > 0
 }

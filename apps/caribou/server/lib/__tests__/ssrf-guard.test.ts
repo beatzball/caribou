@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
+import { gzipSync } from 'node:zlib'
 import type { TLSSocket } from 'node:tls'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -338,6 +339,7 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
   let tls: HttpsServer
   let port: number
   let ca: string
+  let trickleClosed = () => {}
   const seen: Array<{ host: string | undefined; sni: string | undefined }> = []
 
   beforeAll(async () => {
@@ -354,6 +356,38 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
         res.writeHead(200)
         res.write(Buffer.alloc(1500, 'a'))
         res.end(Buffer.alloc(1500, 'a'))
+        return
+      }
+      if (req.url?.startsWith('/gzip')) {
+        res.writeHead(200, { 'content-encoding': 'gzip' })
+        res.end(gzipSync(req.url === '/gzip-big' ? Buffer.alloc(50_000, 'a') : 'small'))
+        return
+      }
+      if (req.url === '/echo') {
+        const chunks: Buffer[] = []
+        req.on('data', (c: Buffer) => chunks.push(c))
+        req.on('end', () => {
+          res.writeHead(200, { 'retry-after': '7' })
+          res.end(`${req.method} ${req.headers['content-type']} ${Buffer.concat(chunks).toString()}`)
+        })
+        return
+      }
+      if (req.url?.startsWith('/unread-')) {
+        const [, status, kind] = req.url.slice(1).split('-')
+        res.writeHead(Number(status), {
+          location: 'https://bob.example.com/', 'retry-after': '7',
+          ...(kind === 'large' ? { 'content-length': '5000' } : {}),
+          ...(kind === 'broken' ? { 'content-encoding': 'gzip' } : {}),
+        })
+        res.write('not gzip, and it never ends')
+        return
+      }
+      if (req.url?.startsWith('/trickle')) {
+        res.writeHead(200, req.url === '/trickle-gzip' ? { 'content-encoding': 'gzip' } : {})
+        // A gzip header first, then a byte at a time.
+        res.write(gzipSync('small').subarray(0, 10))
+        const timer = setInterval(() => res.write(Buffer.alloc(1)), 20)
+        res.on('close', () => { clearInterval(timer); trickleClosed() })
         return
       }
       if (req.url === '/exact') {
@@ -389,6 +423,50 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
     await expect(call(createHttpsTransport({ ca }), 'rebind.example.com')).rejects.toMatchObject({
       code: 'ERR_TLS_CERT_ALTNAME_INVALID',
     })
+  })
+
+  it('sends a method, headers and a body, and answers with Retry-After', async () => {
+    const res = await createHttpsTransport({ ca })({
+      ip: '127.0.0.1', port, host: 'alice.example.com', path: '/echo', signal: AbortSignal.timeout(3000), maxBytes: 2048,
+      method: 'POST', headers: { 'content-type': 'text/x', host: 'other.example.com' }, body: 'a=1',
+    })
+    expect(res).toMatchObject({ status: 200, retryAfter: '7', body: 'POST text/x a=1' })
+    expect(seen.at(-1)!.host).toBe('alice.example.com')
+  })
+
+  describe('gzip', () => {
+    const get = (path: string, headers?: Record<string, string>) => createHttpsTransport({ ca })({
+      ip: '127.0.0.1', port, host: 'alice.example.com', path, signal: AbortSignal.timeout(3000), maxBytes: 2048,
+      ...(headers ? { headers } : {}),
+    })
+    it('is read when the request asked for it', async () => {
+      expect((await get('/gzip', { 'accept-encoding': 'gzip' })).body).toBe('small')
+    })
+    it('counts against the cap after decompression', async () => {
+      expect(gzipSync(Buffer.alloc(50_000, 'a')).length).toBeLessThan(2048)
+      await expect(get('/gzip-big', { 'accept-encoding': 'gzip' })).rejects.toThrow(/2048/)
+    })
+    it('is not read for a request that did not ask', async () => {
+      expect((await get('/gzip')).body).not.toBe('small')
+    })
+  })
+
+  it.each([401, 403, 302].flatMap((s) => ['large', 'slow', 'broken'].map((k) => [s, k] as const)))(
+    'a %i answers at once, whatever its body does (%s)', async (status, kind) => {
+      const res = await createHttpsTransport({ ca })({
+        ip: '127.0.0.1', port, host: 'alice.example.com', path: `/unread-${status}-${kind}`,
+        signal: AbortSignal.timeout(3000), maxBytes: 2048, headers: { 'accept-encoding': 'gzip' },
+      })
+      expect(res).toEqual({ status, location: 'https://bob.example.com/', retryAfter: '7', body: '' })
+    })
+
+  it.each(['/trickle', '/trickle-gzip'])('the deadline stops a body that trickles, and closes the socket (%s)', async (path) => {
+    const closed = new Promise<void>((r) => { trickleClosed = r })
+    await expect(createHttpsTransport({ ca })({
+      ip: '127.0.0.1', port, host: 'alice.example.com', path, signal: AbortSignal.timeout(300), maxBytes: 2048,
+      headers: { 'accept-encoding': 'gzip' },
+    })).rejects.toThrow()
+    await closed
   })
 
   it('reads a body of exactly 2 KB', async () => {

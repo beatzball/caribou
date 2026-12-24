@@ -13,9 +13,9 @@ vi.mock('../../server/lib/upstream-cache.js', async (importOriginal) => {
   const real = await importOriginal<typeof UpstreamCache>()
   return {
     ...real,
-    cachedFetch: (url: string, ttl: number, init?: Pick<RequestInit, 'redirect'>) => {
+    cachedFetch: (url: string, ttl: number, opts?: { fixedHost?: boolean }) => {
       ttls.push({ method: new URL(url).pathname.replace('/xrpc/', ''), ttl })
-      return real.cachedFetch(url, ttl, init)
+      return real.cachedFetch(url, ttl, opts)
     },
   }
 })

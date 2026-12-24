@@ -96,6 +96,9 @@ async function checkFeedRoute() {
 // Exercise the OAuth init endpoint with a guaranteed-unreachable instance.
 // Proves routing + body parsing + downstream fetch wiring without registering
 // a real OAuth app on a public Mastodon instance (no persistent side effects).
+// The name must look like a public server, or the route answers 400 before it
+// sends anything. `zz` is a country code kept for private use, so it is never a
+// real top-level domain: the lookup fails, and the route answers 502.
 async function checkSigninStart() {
   const res = await fetchWithTimeout(`${BASE}/api/signin/start`, {
     method: 'POST',
@@ -106,7 +109,7 @@ async function checkSigninStart() {
       origin: new URL(BASE).origin,
       'sec-fetch-site': 'same-origin',
     },
-    body: JSON.stringify({ server: 'caribou-probe-nonexistent.invalid' }),
+    body: JSON.stringify({ server: 'caribou-probe-nonexistent.zz' }),
   })
   if (res.status !== 502) {
     throw new Error(`expected 502 for unreachable instance, got ${res.status}`)

@@ -1,6 +1,8 @@
 import { toUserKey } from '@beatzball/caribou-auth'
 import { nonceMatches } from './signin-binding.js'
 import type { CompletedSession } from './signin-complete-page.js'
+import { describeError } from './page-error.js'
+import { SIGNIN_TIMEOUT_MS, fetchUpstream, parseJson } from './upstream-fetch.js'
 import { STATE_TTL_MS, appKey, stateKey, type OAuthApp, type StateEntry } from './storage.js'
 
 export interface CompleteSigninDeps {
@@ -73,14 +75,16 @@ export async function completeSignin(input: CompleteSigninInput, deps: CompleteS
       clientSecret: app.client_secret,
       redirectUri: `${origin}/api/signin/callback`,
     })
-  } catch {
+  } catch (err) {
+    console.warn(`[caribou] sign-in: no token from ${server}: ${describeError(err)}`)
     return fail(`exchange_failed&instance=${encodeURIComponent(server)}`)
   }
 
   let account: Awaited<ReturnType<CompleteSigninDeps['verifyCredentials']>>
   try {
     account = await deps.verifyCredentials({ server, token })
-  } catch {
+  } catch (err) {
+    console.warn(`[caribou] sign-in: no account from ${server}: ${describeError(err)}`)
     return fail('verify_failed')
   }
 
@@ -91,7 +95,7 @@ export async function completeSignin(input: CompleteSigninInput, deps: CompleteS
 export async function exchangeCodeForToken(input: {
   server: string; code: string; clientId: string; clientSecret: string; redirectUri: string;
 }): Promise<string> {
-  const body = new URLSearchParams({
+  const form = new URLSearchParams({
     grant_type: 'authorization_code',
     client_id: input.clientId,
     client_secret: input.clientSecret,
@@ -99,16 +103,15 @@ export async function exchangeCodeForToken(input: {
     code: input.code,
     scope: 'read write follow push',
   })
-  const res = await fetch(`https://${input.server}/oauth/token`, { method: 'POST', body })
+  const res = await fetchUpstream(`https://${input.server}/oauth/token`, { timeoutMs: SIGNIN_TIMEOUT_MS, form })
   if (!res.ok) throw new Error(`oauth/token ${res.status}`)
-  const json = (await res.json()) as { access_token: string }
-  return json.access_token
+  return parseJson<{ access_token: string }>(res.body).access_token
 }
 
 export async function verifyCredentialsFetch(input: { server: string; token: string }) {
-  const res = await fetch(`https://${input.server}/api/v1/accounts/verify_credentials`, {
-    headers: { Authorization: `Bearer ${input.token}` },
+  const res = await fetchUpstream(`https://${input.server}/api/v1/accounts/verify_credentials`, {
+    timeoutMs: SIGNIN_TIMEOUT_MS, token: input.token,
   })
   if (!res.ok) throw new Error(`verify_credentials ${res.status}`)
-  return (await res.json()) as { id: string; username: string; acct: string; [k: string]: unknown }
+  return parseJson<{ id: string; username: string; acct: string; [k: string]: unknown }>(res.body)
 }

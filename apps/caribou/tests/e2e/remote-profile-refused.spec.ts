@@ -8,14 +8,14 @@ import { expect, test, type Page } from './_fixtures.js'
 
 // A remote profile whose own server refuses Caribou's server (app README,
 // "A refused remote profile"). Own test server: `_refusing-host.mjs` is
-// loaded into it, so `refuses.example` answers the lookup and a 401 for the
+// loaded into it, so `refuses.example.com` answers the lookup and a 401 for the
 // posts, and the server never leaves the machine. The reader's home server
 // (`example.social`) is answered in the browser.
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const SERVER = resolve(__dirname, '../../dist/server/server/index.mjs')
 const REFUSING_HOST = resolve(__dirname, '_refusing-host.mjs')
-const PATH = '/@carol@refuses.example'
+const PATH = '/@carol@refuses.example.com'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -59,8 +59,8 @@ test.afterAll(async () => {
 
 // The same account as the reader's home server knows it, by its own id.
 const HOME_ACCOUNT = {
-  id: 'home-99', username: 'carol', acct: 'carol@refuses.example', display_name: 'Carol Home',
-  url: 'https://refuses.example/@carol', avatar: '', avatar_static: '', header: '', header_static: '',
+  id: 'home-99', username: 'carol', acct: 'carol@refuses.example.com', display_name: 'Carol Home',
+  url: 'https://refuses.example.com/@carol', avatar: '', avatar_static: '', header: '', header_static: '',
   note: '<p>bio of carol</p>', followers_count: 1, following_count: 1, statuses_count: 1,
   locked: true, bot: false, discoverable: true, created_at: '2024-01-01T00:00:00.000Z', fields: [], emojis: [],
 }
@@ -75,7 +75,7 @@ const RELATIONSHIP = {
 
 function homePost(id: string, content: string) {
   return {
-    id, uri: `https://refuses.example/@carol/${id}`, url: `https://refuses.example/@carol/${id}`,
+    id, uri: `https://refuses.example.com/@carol/${id}`, url: `https://refuses.example.com/@carol/${id}`,
     created_at: '2024-01-01T00:00:00.000Z', account: HOME_ACCOUNT, content,
     visibility: 'public', sensitive: false, spoiler_text: '', media_attachments: [], mentions: [], tags: [], emojis: [],
     reblogs_count: 0, favourites_count: 0, replies_count: 0,
@@ -125,7 +125,7 @@ async function settled(page: Page) {
 // The browser never asks the refusing server itself.
 async function watchRefusingHost(page: Page): Promise<string[]> {
   const asked: string[] = []
-  await page.route('https://refuses.example/**', (route) => {
+  await page.route('https://refuses.example.com/**', (route) => {
     asked.push(route.request().url())
     return route.abort()
   })
@@ -147,9 +147,9 @@ test('signed out: the message and a link to the account\'s own page', async ({ p
   const asked = await watchRefusingHost(page)
   await page.goto(`${base}${PATH}`)
   await settled(page)
-  await expect(page.getByText('refuses.example does not allow Caribou to show this profile.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'open @carol@refuses.example on refuses.example' }))
-    .toHaveAttribute('href', 'https://refuses.example/@carol')
+  await expect(page.getByText('refuses.example.com does not allow Caribou to show this profile.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'open @carol@refuses.example.com on refuses.example.com' }))
+    .toHaveAttribute('href', 'https://refuses.example.com/@carol')
   await expect(page.getByText("Couldn't load profile")).toHaveCount(0)
   expect(asked).toEqual([])
   expect(errors).toEqual([])
@@ -199,7 +199,7 @@ test('signed in: the profile and its posts, through the reader\'s own server', a
   await expect(page.locator('caribou-profile a[rel="next"]')).toHaveCount(0)
   expect(pages).toEqual([null, 'h1'])
   expect(lookups.length).toBeGreaterThan(0)
-  expect(lookups.every((acct) => acct === 'carol@refuses.example')).toBe(true)
+  expect(lookups.every((acct) => acct === 'carol@refuses.example.com')).toBe(true)
   expect(relationshipIds.every((id) => id === HOME_ACCOUNT.id)).toBe(true)
   expect(asked).toEqual([])
   expect(unexpected).toEqual([])

@@ -109,8 +109,7 @@ async function xrpc<T>(method: string, params: Record<string, string | undefined
   const q = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v !== undefined) q.set(k, v)
   try {
-    // `redirect: 'error'`: a 3xx from the AppView never sends the server to another host.
-    return await cachedFetch<T>(`${publicAppView()}/xrpc/${method}?${q}`, BLUESKY_TTL[call], { redirect: 'error' })
+    return await cachedFetch<T>(`${publicAppView()}/xrpc/${method}?${q}`, BLUESKY_TTL[call], { fixedHost: true })
   } catch (err) {
     if (err instanceof UpstreamError && err.status === 429) {
       backoffUntil = Math.max(backoffUntil, Date.now() + retryAfterSeconds(err.retryAfter) * 1000)

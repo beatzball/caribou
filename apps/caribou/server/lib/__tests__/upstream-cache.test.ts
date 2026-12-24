@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type * as UpstreamCache from '../upstream-cache.js'
+import type * as Guard from '../ssrf-guard.js'
+import { guardOverFetch } from '../../../tests/unit/_guard-over-fetch.js'
+
+vi.mock('../ssrf-guard.js', async (original) => guardOverFetch(await original<typeof Guard>()))
 
 describe('cachedFetch', () => {
   let cachedFetch: typeof UpstreamCache.cachedFetch
@@ -49,6 +53,8 @@ describe('cachedFetch', () => {
     )
     const p1 = cachedFetch('https://e.com/d', TTL.STATUS)
     const p2 = cachedFetch('https://e.com/d', TTL.STATUS)
+    // The request goes out after the DNS lookup.
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled())
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     resolveFetch(new Response('{"v":3}', { status: 200, headers: { 'content-type': 'application/json' } }))
     expect((await p1 as { v: number }).v).toBe(3)
@@ -96,7 +102,7 @@ describe('cachedFetch', () => {
       let now = 1_000_000
       const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => answer(status))
-      const url = `https://refuses.example/r${status}`
+      const url = `https://refuses.example.com/r${status}`
       await expect(cachedFetch(url, TTL.PROFILE)).rejects.toMatchObject({ status })
       now += mod.REFUSAL_TTL_MS - 1
       await expect(cachedFetch(url, TTL.PROFILE)).rejects.toMatchObject({ status })
@@ -105,7 +111,7 @@ describe('cachedFetch', () => {
       await expect(cachedFetch(url, TTL.PROFILE)).rejects.toMatchObject({ status })
       expect(fetchSpy).toHaveBeenCalledTimes(2)
       // Another path on the same host is its own entry.
-      await expect(cachedFetch('https://refuses.example/other', TTL.PROFILE)).rejects.toMatchObject({ status })
+      await expect(cachedFetch('https://refuses.example.com/other', TTL.PROFILE)).rejects.toMatchObject({ status })
       expect(fetchSpy).toHaveBeenCalledTimes(3)
       expect(mod.REFUSAL_TTL_MS).toBe(60_000)
       fetchSpy.mockRestore()

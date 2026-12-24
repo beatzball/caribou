@@ -2,8 +2,9 @@
 // own requests to `example.social` with fixed data, so a spec can check what
 // the server paints from an instance without a real one. Every other request
 // goes out as usual. Test-only: nothing in the app loads this file.
+import { fakeHosts } from './_fake-hosts.mjs'
+
 const HOST = 'example.social'
-const realFetch = globalThis.fetch
 
 const account = {
   id: 'a1', username: 'alice', acct: 'alice', display_name: 'Alice Example',
@@ -81,9 +82,7 @@ const STATUSES = {
 
 const ok = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
 
-globalThis.fetch = async (input, init) => {
-  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
-  if (url.host !== HOST) return realFetch(input, init)
+function answer(url) {
   if (url.pathname === '/api/v1/timelines/public' && url.searchParams.get('local') === 'true') {
     const body = url.searchParams.get('max_id') ? [] : pollPosts()
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -95,3 +94,7 @@ globalThis.fetch = async (input, init) => {
   if (found) return ok(s[2] ? { ancestors: [], descendants: [] } : found)
   return new Response('{"error":"not stubbed"}', { status: 404 })
 }
+
+// `polls-ssr.spec.ts` also imports this file for its data, in Playwright's own
+// process, where these hosts are never asked.
+await fakeHosts({ [HOST]: answer })

@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { isRegisteredInstance, setInstance, type InstanceDeps } from './instance-cookie.js'
 import { isSameOrigin } from './same-origin.js'
+import { normalizeHost } from './upstream-fetch.js'
 
 export type SetInstanceResult =
   | { ok: true }
@@ -19,13 +20,13 @@ export async function handleSetInstance(
   const server = (body as { server?: unknown } | null)?.server
   if (typeof server !== 'string') return { ok: false, status: 400, message: 'server is required' }
   // Hostnames are not case-sensitive, but storage keys are on Linux. Sign-in
-  // now saves the lower-case name; a session from before that may still
+  // now saves one spelling (`normalizeHost`); a session from before that may still
   // carry the name as typed, so that spelling is tried second.
   const given = server.trim()
-  const lower = given.toLowerCase()
+  const normal = normalizeHost(given)
   let hostname: string | null = null
-  if (await isRegisteredInstance(lower, deps)) hostname = lower
-  else if (given !== lower && await isRegisteredInstance(given, deps)) hostname = given
+  if (normal && await isRegisteredInstance(normal, deps)) hostname = normal
+  else if (given !== normal && await isRegisteredInstance(given, deps)) hostname = given
   if (!hostname) return { ok: false, status: 400, message: 'unknown server' }
   setInstance(event, hostname)
   return { ok: true }

@@ -19,7 +19,7 @@ function mockEvent(headers: Record<string, string>): H3Event & { _out: Map<strin
   } as unknown as H3Event & { _out: Map<string, string[]> }
 }
 
-const REGISTERED = ['apps:example.social:http://caribou.local', 'apps:other.example:http://caribou.local']
+const REGISTERED = ['apps:example.social:http://caribou.local', 'apps:other.example.com:http://caribou.local']
 const deps = {
   storage: {
     async getKeys(prefix?: string) { return REGISTERED.filter((k) => !prefix || k.startsWith(prefix)) },
@@ -36,25 +36,25 @@ afterEach(() => { delete process.env.PUBLIC_BASE_URL })
 describe('handleSetInstance', () => {
   it('sets the cookie for a server with a registered app', async () => {
     const event = mockEvent(SAME)
-    expect(await handleSetInstance(event, { server: 'other.example' }, deps)).toEqual({ ok: true })
+    expect(await handleSetInstance(event, { server: 'other.example.com' }, deps)).toEqual({ ok: true })
     const c = cookie(event)
-    expect(c).toMatch(/^caribou\.instance=other\.example;/)
+    expect(c).toMatch(/^caribou\.instance=other\.example\.com;/)
     expect(c).toMatch(/HttpOnly/)
   })
 
   it('lower-cases the server before it looks for the app', async () => {
     const event = mockEvent(SAME)
-    expect(await handleSetInstance(event, { server: ' Other.EXAMPLE ' }, deps)).toEqual({ ok: true })
-    expect(cookie(event)).toMatch(/^caribou\.instance=other\.example;/)
+    expect(await handleSetInstance(event, { server: ' Other.EXAMPLE.com ' }, deps)).toEqual({ ok: true })
+    expect(cookie(event)).toMatch(/^caribou\.instance=other\.example\.com;/)
   })
 
   it('accepts an app stored under the name as typed (before sign-in lower-cased it)', async () => {
     const legacy = { storage: { async getKeys(prefix?: string) {
-      return ['apps:Legacy.example:http://caribou.local'].filter((k) => !prefix || k.startsWith(prefix))
+      return ['apps:Legacy.example.com:http://caribou.local'].filter((k) => !prefix || k.startsWith(prefix))
     } } }
     const event = mockEvent(SAME)
-    expect(await handleSetInstance(event, { server: 'Legacy.example' }, legacy)).toEqual({ ok: true })
-    expect(cookie(event)).toMatch(/^caribou\.instance=Legacy\.example;/)
+    expect(await handleSetInstance(event, { server: 'Legacy.example.com' }, legacy)).toEqual({ ok: true })
+    expect(cookie(event)).toMatch(/^caribou\.instance=Legacy\.example\.com;/)
   })
 
   it('rejects a server with no registered app (400)', async () => {

@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type * as MastodonPublic from '../mastodon-public.js'
+import type * as Guard from '../ssrf-guard.js'
+import { guardOverFetch } from '../../../tests/unit/_guard-over-fetch.js'
+
+vi.mock('../ssrf-guard.js', async (original) => guardOverFetch(await original<typeof Guard>()))
 
 describe('mastodon-public', () => {
   let mod: typeof MastodonPublic
@@ -23,7 +27,7 @@ describe('mastodon-public', () => {
     )
     await mod.fetchPublicTimeline({ instance: 'example.social', kind: 'public' })
     const url = String(fetchSpy.mock.calls[0]?.[0])
-    expect(url).toContain('/api/v1/timelines/public?')
+    expect(url).toContain('/api/v1/timelines/public')
     expect(url).not.toContain('local=true')
   })
 

@@ -17,6 +17,7 @@ import { ACCENT_SCRIPT } from '../../server/lib/accent-head.js'
 const complete = vi.fn<() => Promise<CompleteSigninResult>>()
 const start = vi.fn(async () => ({ authorizeUrl: 'https://one.example/oauth/authorize?x=1', nonce: 'NONCE' }))
 
+const { InvalidServer } = vi.hoisted(() => ({ InvalidServer: class extends Error {} }))
 vi.mock('../../server/lib/signin-callback.js', () => ({
   completeSignin: (...args: unknown[]) => (complete as (...a: unknown[]) => unknown)(...args),
   exchangeCodeForToken: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock('../../server/lib/signin-callback.js', () => ({
 vi.mock('../../server/lib/signin-start.js', () => ({
   startSignin: (...args: unknown[]) => (start as (...a: unknown[]) => unknown)(...args),
   registerMastodonApp: vi.fn(),
+  InvalidServer,
 }))
 vi.mock('../../server/lib/storage.js', async (original) => ({
   ...(await original<object>()),
@@ -212,6 +214,25 @@ describe('POST /api/signin/start', () => {
 
   it('refuses a request with neither Sec-Fetch-Site nor Origin', async () => {
     expect((await post({})).status).toBe(403)
+  })
+
+  it('a name that cannot be a server is a 400 in plain words', async () => {
+    start.mockRejectedValueOnce(new InvalidServer('x'))
+    const res = await post({ 'sec-fetch-site': 'same-origin' })
+    expect(res.status).toBe(400)
+    expect(res.statusText).toBe('not a server name')
+    expect(res.headers.getSetCookie()).toEqual([])
+  })
+
+  it('a server that fails is a 502 that does not say how; the log does', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    start.mockRejectedValueOnce(Object.assign(new Error('connect to PRIVATE-DETAIL'), { code: 'ECONNREFUSED' }))
+    const res = await post({ 'sec-fetch-site': 'same-origin' })
+    expect(res.status).toBe(502)
+    expect(res.statusText).toBe('instance unreachable')
+    expect(await res.text()).not.toContain('PRIVATE-DETAIL')
+    expect(warn.mock.calls.flat().join()).toContain('ECONNREFUSED')
+    warn.mockRestore()
   })
 
   it('a same-origin request starts the sign-in and sets the cookie', async () => {

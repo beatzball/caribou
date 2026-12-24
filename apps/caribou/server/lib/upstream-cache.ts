@@ -1,4 +1,5 @@
 import { LRUCache } from 'lru-cache'
+import { PAGE_TIMEOUT_MS, fetchFixedHost, fetchUpstream, parseJson } from './upstream-fetch.js'
 
 export const TTL = {
   PUBLIC_TIMELINE:   15_000,
@@ -42,7 +43,12 @@ const inflight = new Map<string, Promise<unknown>>()
 export const REFUSAL_TTL_MS = 60_000
 const refusals = new LRUCache<string, { error: UpstreamError; expiresAt: number }>({ max: 1_000 })
 
-export async function cachedFetch<T>(url: string, ttlMs: number, init: Pick<RequestInit, 'redirect'> = {}): Promise<T> {
+/**
+ * The JSON at `url`, kept for `ttlMs`. The host is checked before any
+ * connection (`fetchUpstream`). `fixedHost` is for a host that the operator
+ * set, never for one that a visitor can name.
+ */
+export async function cachedFetch<T>(url: string, ttlMs: number, opts: { fixedHost?: boolean } = {}): Promise<T> {
   const now = Date.now()
   const cached = lru.get(url)
   if (cached && cached.expiresAt > now) return cached.value as T
@@ -54,15 +60,15 @@ export async function cachedFetch<T>(url: string, ttlMs: number, init: Pick<Requ
 
   const promise = (async () => {
     try {
-      const res = await fetch(url, { ...init, headers: { accept: 'application/json' } })
+      const res = opts.fixedHost ? await fetchFixedHost(url) : await fetchUpstream(url, { timeoutMs: PAGE_TIMEOUT_MS })
       // Never cached: an error or a 429 is asked again next time. Only a
       // refusal is kept, for REFUSAL_TTL_MS.
       if (!res.ok) {
-        const error = new UpstreamError(res.status, res.headers.get('retry-after'), url)
+        const error = new UpstreamError(res.status, res.retryAfter, url)
         if (isRefusal(error)) refusals.set(url, { error, expiresAt: Date.now() + REFUSAL_TTL_MS })
         throw error
       }
-      const value = (await res.json()) as T
+      const value = parseJson<T>(res.body)
       lru.set(url, { value, expiresAt: Date.now() + ttlMs })
       return value
     } finally {
