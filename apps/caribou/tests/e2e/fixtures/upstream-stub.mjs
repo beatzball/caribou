@@ -74,6 +74,8 @@ const STATUSES = {
   'quoting-cw': post('quoting-cw', account, {
     quote: { state: 'accepted', quoted_status: post('quoted-cw', bob, { spoiler_text: 'Spoilers ahead', sensitive: true, content: '<p>hidden words</p>' }) },
   }),
+  // A display name that reads as markup, for page-data-ssr.spec.ts.
+  'markup-name': post('markup-name', { ...bob, display_name: 'Bob <!--<script> & </script>' }),
   'quoting-pending': post('quoting-pending', account, { quote: { state: 'pending', quoted_status: null } }),
 }
 
