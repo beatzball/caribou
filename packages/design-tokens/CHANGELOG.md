@@ -1,5 +1,11 @@
 # @beatzball/caribou-design-tokens
 
+## 0.4.1
+
+### Patch Changes
+
+- [#460](https://github.com/beatzball/caribou/pull/460) [`0c887c5`](https://github.com/beatzball/caribou/commit/0c887c5cd882e61f5155fa8d0ad99bc9be142d47) Thanks [@beatzball](https://github.com/beatzball)! - The red of error text in the light theme is a little darker, so it reaches 4.5:1 on every surface.
+
 ## 0.4.0
 
 ### Minor Changes

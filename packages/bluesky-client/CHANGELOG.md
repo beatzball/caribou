@@ -1,5 +1,26 @@
 # @beatzball/caribou-bluesky-client
 
+## 0.3.0
+
+### Minor Changes
+
+- [#431](https://github.com/beatzball/caribou/pull/431) [`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6) Thanks [@beatzball](https://github.com/beatzball)! - `fetchFollows` reads a page of an account's followers or the accounts it follows. `signedOutFollows` reads it signed out and leaves out accounts that asked not to be seen.
+
+- [#437](https://github.com/beatzball/caribou/pull/437) [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8) Thanks [@beatzball](https://github.com/beatzball)! - The first page of a profile's posts has the pinned post in `pinned`, signed in and signed out.
+
+- [#463](https://github.com/beatzball/caribou/pull/463) [`bca1d1b`](https://github.com/beatzball/caribou/commit/bca1d1bacd8196979b6626744a8de800b3e7ca37) Thanks [@beatzball](https://github.com/beatzball)! - `report` sends a report of an account or a post to Bluesky's moderation service.
+
+### Patch Changes
+
+- [#414](https://github.com/beatzball/caribou/pull/414) [`1c2f43c`](https://github.com/beatzball/caribou/commit/1c2f43cc5ec74a658a0880799a6d68bca0b8f395) Thanks [@beatzball](https://github.com/beatzball)! - A signed-out Bluesky profile page asks for 20 posts, not 50, so the page is smaller.
+
+- [#448](https://github.com/beatzball/caribou/pull/448) [`f50e543`](https://github.com/beatzball/caribou/commit/f50e5438cd3268900f3563113485f1045f03ee22) Thanks [@beatzball](https://github.com/beatzball)! - Newer version of the package that cleans post text (DOMPurify).
+
+- [#468](https://github.com/beatzball/caribou/pull/468) [`940148c`](https://github.com/beatzball/caribou/commit/940148cfafaf8cde36c548930b1de8c5f8c7b110) Thanks [@beatzball](https://github.com/beatzball)! - A signed-out thread says "post not found" only when Bluesky says that the post is not there. A blocked post and an answer that cannot be read have their own errors.
+
+- Updated dependencies [[`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6), [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8), [`bca1d1b`](https://github.com/beatzball/caribou/commit/bca1d1bacd8196979b6626744a8de800b3e7ca37)]:
+  - @beatzball/caribou-mastodon-client@0.6.0
+
 ## 0.2.2
 
 ### Patch Changes
