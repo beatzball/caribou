@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import type * as H3 from 'h3'
 import { setResponseStatus } from 'h3'
 import type * as StatusPage from '../@[handle]/[statusId].js'
@@ -7,6 +7,7 @@ import {
   fetchStatus, fetchThreadContext,
 } from '../../server/lib/mastodon-public.js'
 import { UpstreamError } from '../../server/lib/upstream-cache.js'
+import { FIRST_SERVER_MS } from '../../server/lib/read-post.js'
 
 vi.mock('../../server/lib/instance-cookie.js', () => ({ getInstance: vi.fn() }))
 vi.mock('../../server/lib/mastodon-public.js', () => ({
@@ -259,6 +260,110 @@ describe('/@[handle]/[statusId] pageData — whose id', () => {
     vi.mocked(getInstance).mockResolvedValue(HOME)
     expect(await load(HANDLE, '99', '7')).toMatchObject({
       kind: 'error', statusId: '99', shell: { instance: HOME, source: 'cookie' }, retry: true,
+    })
+  })
+
+  // #407: a slow home server does not hold back the public copy.
+  describe('the cookie\'s server is slow', () => {
+    const PUBLIC = { kind: 'ok', statusId: '7', shell: { instance: AUTHOR, source: 'path' } }
+    const OWN = { kind: 'ok', statusId: '99', shell: { instance: HOME, source: 'cookie' } }
+    let held: Record<string, { ok: (p: ReturnType<typeof post>) => void; fail: (e: Error) => void }>
+    beforeEach(() => {
+      vi.useFakeTimers()
+      held = {}
+      vi.mocked(getInstance).mockResolvedValue(HOME)
+      vi.mocked(fetchStatus).mockImplementation((id, { instance }) =>
+        new Promise((ok, fail) => { held[`${instance}/${id}`] = { ok, fail } }))
+    })
+    afterEach(() => { vi.useRealTimers() })
+
+    /** Starts a page read, up to just before the wait ends. */
+    async function start() {
+      await import('../@[handle]/[statusId].js')
+      const read = { data: undefined as Awaited<ReturnType<typeof load>> | undefined, done: Promise.resolve() }
+      read.done = load(HANDLE, '99', '7').then((d) => { read.data = d })
+      await vi.advanceTimersByTimeAsync(FIRST_SERVER_MS - 1)
+      expect(asked()).toEqual([`${HOME}/99`])
+      return read
+    }
+    const home = () => held[`${HOME}/99`]!
+    const author = () => held[`${AUTHOR}/7`]!
+
+    it('the public copy shows without its answer, with where the reader\'s own may be', async () => {
+      const read = await start()
+      await vi.advanceTimersByTimeAsync(1)
+      author().ok(post('7', 'carol'))
+      await read.done
+      expect(read.data).toMatchObject({ ...PUBLIC, own: { instance: HOME, statusId: '99' } })
+      // A late failure is nobody's: it must not end the process.
+      home().fail(new Error('timeout'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    it('its answer in time wins, and no other server is asked', async () => {
+      const read = await start()
+      home().ok(post('99', HANDLE))
+      await vi.advanceTimersByTimeAsync(10)
+      await read.done
+      expect(read.data).toMatchObject(OWN)
+      expect(asked()).toEqual([`${HOME}/99`])
+    })
+
+    it('its late answer still wins while the author\'s server has not answered', async () => {
+      const read = await start()
+      await vi.advanceTimersByTimeAsync(1)
+      home().ok(post('99', HANDLE))
+      await read.done
+      expect(read.data).toMatchObject(OWN)
+      expect(read.data).not.toHaveProperty('own')
+    })
+
+    it('a post in time with slow replies is not left for the other server', async () => {
+      let reply!: (c: Ctx) => void
+      vi.mocked(fetchThreadContext).mockReturnValueOnce(new Promise((r) => { reply = r }))
+      const read = await start()
+      home().ok(post('99', HANDLE))
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(asked()).toEqual([`${HOME}/99`])
+      reply(EMPTY)
+      await read.done
+      expect(read.data).toMatchObject(OWN)
+    })
+
+    it('an early failure does not wait', async () => {
+      const read = await start()
+      home().fail(new UpstreamError(404, null, 'x'))
+      await vi.advanceTimersByTimeAsync(0)
+      author().ok(post('7', 'carol'))
+      await read.done
+      expect(read.data).toMatchObject(PUBLIC)
+    })
+
+    it.each([['its server', () => home, () => author], ['the author\'s server', () => author, () => home]])(
+      'a post by another author from %s never shows, whichever is first', async (_, wrong, right) => {
+        const read = await start()
+        await vi.advanceTimersByTimeAsync(1)
+        wrong()().ok(post('1', 'mallory@evil.example.com', 'forged words'))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(read.data).toBeUndefined()
+        const own = right() === home
+        right()().ok(own ? post('99', HANDLE) : post('7', 'carol'))
+        await read.done
+        expect(read.data).toMatchObject(own ? OWN : PUBLIC)
+        // The cookie's server has answered: the reader's token gets the same.
+        expect(read.data).not.toHaveProperty('own')
+        expect(JSON.stringify(read.data)).not.toContain('forged words')
+      })
+
+    it('the author\'s server fails first: the page waits for the cookie\'s server', async () => {
+      const read = await start()
+      await vi.advanceTimersByTimeAsync(1)
+      author().fail(new UpstreamError(404, null, 'x'))
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(read.data).toBeUndefined()
+      home().fail(new Error('timeout'))
+      await read.done
+      expect(read.data).toMatchObject({ kind: 'error', statusId: '99', shell: { instance: HOME }, origin: '7', retry: true })
     })
   })
 

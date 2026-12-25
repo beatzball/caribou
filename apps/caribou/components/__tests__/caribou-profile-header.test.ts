@@ -55,6 +55,9 @@ describe('<caribou-profile-header>', () => {
     expect(root.querySelector('.bio')?.innerHTML).toContain('<p>bio</p>')
     const counts = [...root.querySelectorAll('.counts span')].map((s) => s.textContent?.trim())
     expect(counts).toEqual(['30 Posts', '20 Following', '10 Followers'])
+    // The two follow counts open their lists; Posts is the page itself.
+    expect([...root.querySelectorAll('.counts a')].map((a) => a.getAttribute('href')))
+      .toEqual(['/@alice@example.social/following', '/@alice@example.social/followers'])
   })
 
   // A Mastodon account keeps its still picture, so a GIF avatar does not move.

@@ -10,6 +10,8 @@ import {
   relationshipKnown, setBlock, setMute, toggleFollow, type UserSession,
 } from '@beatzball/caribou-state'
 import { mastodonLinkText } from './_shared-styles.js'
+import { accountPath } from './_profile-path.js'
+import { spaClick } from './_spa-link.js'
 import { confirmBlock } from './caribou-confirm-dialog.js'
 import { openListPicker } from './caribou-list-picker.js'
 import './caribou-button.js'
@@ -59,10 +61,13 @@ export class CaribouProfileHeader extends LitElement {
        at the largest text size. Each count keeps its number and its word
        together. */
     .counts {
-      display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4);
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4);
       padding: 0 var(--space-3) var(--space-3); color: var(--fg-1);
     }
     .counts > span { white-space: nowrap; }
+    .counts a { display: inline-block; padding-block: var(--space-1); color: inherit; text-decoration: none; }
+    .counts a:hover { text-decoration: underline; }
+    .counts a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .badges { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
     .badge {
       display: inline-block; padding: 0 var(--space-2);
@@ -449,12 +454,21 @@ export class CaribouProfileHeader extends LitElement {
         ${this.renderFollow()}
       </div>
       <div class="bio">${unsafeHTML(this.safeNote(a.note ?? ''))}</div>
-      <div class="counts">
-        <span><strong>${a.statusesCount}</strong> Posts</span>
-        <span><strong>${a.followingCount}</strong> Following</span>
-        <span><strong>${a.followersCount}</strong> Followers</span>
-      </div>
+      <div class="counts">${this.renderCounts(a)}</div>
     `
+  }
+
+  // Following and Followers open their lists. A path that is not a profile
+  // (a dotted name with no host: a search) has no lists to open.
+  private renderCounts(a: Account) {
+    const path = accountPath(a, this.instance)
+    const count = (kind: 'following' | 'followers', n: number, label: string) => path.startsWith('/@')
+      ? html`<a href=${`${path}/${kind}`} @click=${spaClick}><strong>${n}</strong> ${label}</a>`
+      : html`<strong>${n}</strong> ${label}`
+    return html`
+      <span><strong>${a.statusesCount}</strong> Posts</span>
+      <span>${count('following', a.followingCount, 'Following')}</span>
+      <span>${count('followers', a.followersCount, 'Followers')}</span>`
   }
 
   private onToggleProfile = () => { this.profileShown = !this.profileShown }
@@ -473,11 +487,7 @@ export class CaribouProfileHeader extends LitElement {
         ${this.renderFollow()}
       </div>
       <div class="bio">${unsafeHTML(this.safeNote(a.note ?? ''))}</div>
-      <div class="counts">
-        <span><strong>${a.statusesCount}</strong> Posts</span>
-        <span><strong>${a.followingCount}</strong> Following</span>
-        <span><strong>${a.followersCount}</strong> Followers</span>
-      </div>
+      <div class="counts">${this.renderCounts(a)}</div>
     </div>`
   }
 }

@@ -18,6 +18,7 @@ import { TIMELINE_SPLASH_HEAD } from '../lib/timeline-splash-head.js';
 import { routeTitle } from '../../components/_route-title.js';
 import { escapeTitle, hasPageData, withRouteTitle } from '../lib/route-title.js';
 import { linkPreview, previewHead } from '../lib/link-preview.js';
+import { setPagePolicy } from '../lib/security-headers.js';
 import { SPLASH_TARGETS } from '../../components/_splash.js';
 
 // The path is echoed into the page. A URL pathname is percent-encoded, but
@@ -29,6 +30,7 @@ export default defineEventHandler(async (event) => {
   const url = getRequestURL(event);
   const pathname = url.pathname;
   const result = matchRoute(routes, pathname);
+  setPagePolicy(event);
 
   if (!result) {
     // A page that says 404 must also answer 404: a crawler, a link checker
@@ -42,6 +44,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const { route: matched, params } = result;
+
+  // The page varies by cookie, so only the reader's own browser may keep it.
+  setResponseHeader(event, 'cache-control', 'private, no-cache');
 
   // The Bluesky callback (spec 5.5): the code is in the fragment, but the
   // page must not be cached or send the URL on as a referrer.
@@ -85,7 +90,7 @@ export default defineEventHandler(async (event) => {
     // paint (`server/lib/accent-head.ts`). On `/` it also runs before the
     // forward, so the loading screen there is in the reader's accent.
     // PRESS_HEAD keeps the pointers that are down before the app runs, so
-    // the router's first swap can wait for their release
+    // the router's page swap can wait for their release
     // (`server/lib/press-head.ts`).
     // NETWORK_HEAD puts the active account's network on <html> before the
     // first paint, for the nav's Home icon (`server/lib/network-head.ts`).

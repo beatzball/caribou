@@ -1,4 +1,5 @@
 import { expect, isGroupedProbe404, test, type Page } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 const INSTANCE = 'example.social'
 const AVATAR = `https://${INSTANCE}/a.png`
@@ -43,8 +44,8 @@ const json = (body: unknown, status = 200) =>
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !isGroupedProbe404(m.text(), m.location().url)) errors.push(`console: ${m.text()}`)
+  onConsoleError(page, (m) => {
+    if (!isGroupedProbe404(m.text(), m.location().url)) errors.push(`console: ${m.text()}`)
   })
   return errors
 }

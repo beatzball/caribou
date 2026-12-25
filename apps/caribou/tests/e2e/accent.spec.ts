@@ -1,6 +1,7 @@
 import { ACCENT_COLORS } from '../../components/_accent.js'
 import { COMPLETE_PAGE_CSP, completeSigninPage } from '../../server/lib/signin-complete-page.js'
 import { expect, test, type BrowserContext, type Page, type Route } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 // The accent color (Settings > Appearance): six colors, per device, applied
 // before the first paint in both themes. The phone layout is in
@@ -96,7 +97,7 @@ async function openSettings(page: Page) {
 function consoleErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => { errors.push(e.message) })
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  onConsoleError(page, (m) => { errors.push(m.text()) })
   return errors
 }
 

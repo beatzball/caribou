@@ -104,7 +104,7 @@ describe('fetchBlueskyProfilePage', () => {
     expect(json(page)).toContain('alice plain post')
     // Only the AppView is asked.
     expect(calls.every((u) => u.startsWith(`${origin}/xrpc/`))).toBe(true)
-    expect(calls.some((u) => u.includes('getAuthorFeed') && u.includes('filter=posts_no_replies') && u.includes('includePins=false'))).toBe(true)
+    expect(calls.some((u) => u.includes('getAuthorFeed') && u.includes('filter=posts_no_replies') && u.includes('includePins=true'))).toBe(true)
   })
 
   it('passes the cursor on and reads page two', async () => {

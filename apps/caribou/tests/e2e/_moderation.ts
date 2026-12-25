@@ -1,5 +1,6 @@
 // Mocks shared by moderation.spec.ts and moderation.mobile.spec.ts.
 import { expect, type Page } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 export const INSTANCE = 'example.social'
 export const API = `https://${INSTANCE}/api`
@@ -75,7 +76,7 @@ export async function gotoSettled(page: Page, path: string) {
 export function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+  onConsoleError(page, (m) => { errors.push(`console: ${m.text()}`) })
   return errors
 }
 

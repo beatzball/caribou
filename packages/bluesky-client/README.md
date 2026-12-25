@@ -540,8 +540,9 @@ list has no `blockUri` (the reader undoes it on the list).
   replaces the list. That is the intended result, not a duplicate; do not
   "fix" it by guessing.
 - Any other reason (`reasonPin`, an unknown one) maps as a plain entry.
-  Profile feeds ask for no pins (`includePins: false`), so a pinned post
-  never shows twice.
+  Only the first page of a profile's Posts tab asks for pins
+  (`includePins`). The pinned post goes to the page's `pinned`, and its
+  plain entry is left out, so it never shows twice.
 
 ## The client (#177)
 
@@ -585,6 +586,7 @@ definitions). It imports the SDK for types only; `./browser` exports it.
   `posts_with_replies`, `media` = `posts_with_media`);
   `fetchRelationships` → `getProfiles` (25 per request, in the order
   asked); `fetchMutes`, `fetchBlocks` → `getMutes`, `getBlocks`;
+  `fetchFollows` → `getFollowers` or `getFollows`;
   `fetchFilters` → `[]` (Bluesky has no server filters).
 - **Writes:** like, repost, bookmark, follow, mute and block are in
   "Actions (#188)" below; compose is in "Compose".

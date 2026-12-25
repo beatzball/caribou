@@ -12,6 +12,11 @@ export function repostReason(entry: AppBskyFeedDefs.FeedViewPost): AppBskyFeedDe
   return reason && reason.$type === REASON_REPOST ? (reason as AppBskyFeedDefs.ReasonRepost) : null
 }
 
+/** True for the entry of the author's pinned post (`includePins`). */
+export function isPin(entry: AppBskyFeedDefs.FeedViewPost): boolean {
+  return entry.reason?.$type === 'app.bsky.feed.defs#reasonPin'
+}
+
 /**
  * A feed entry's identity (spec 6.3, seam 8). A plain post is its post URI.
  * A repost is `reason.uri`, or `repost:<by.did>:<post.uri>:<reason.indexedAt>`

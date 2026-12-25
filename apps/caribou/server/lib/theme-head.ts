@@ -15,7 +15,7 @@
 //   not touch hydration.
 //
 // Plain ES5 in one string: it runs before the app's modules, in any browser.
-// The pages send no Content-Security-Policy, so an inline script may run.
+// The page policy allows it by hash (`security-headers.ts`).
 import { LIGHT_THEME_COLOR, THEME_COLOR } from './brand-head.js'
 
 const SCRIPT = `(function(){var t='dark';

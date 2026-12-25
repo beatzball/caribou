@@ -2,20 +2,16 @@ import { LitElement, html, css, nothing, type TemplateResult } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { batch, effect } from '@preact/signals-core'
-import { searchPublic, type SearchType, type Account, type Search, type Tag } from '@beatzball/caribou-mastodon-client'
+import { searchPublic, type SearchType, type Search, type Tag } from '@beatzball/caribou-mastodon-client'
 import {
-  activeClient, activeUser, isOwnAccount, loadRelationships, mergeStatus, ownerGeneration, readSource,
-  relationshipCache, relationshipFor, relationshipKnown, toggleFollow,
+  activeClient, activeUser, loadRelationships, mergeStatus, ownerGeneration, readSource, relationshipCache,
 } from '@beatzball/caribou-state'
 import { boxReset } from './_shared-styles.js'
-import { profilePath } from './_profile-path.js'
 import { spaClick } from './_spa-link.js'
 import { parseTagParam, tagPath } from './_tag-path.js'
-import { accountPath } from './_profile-path.js'
-import { didOfUserKey, rendersBluesky } from './_bluesky-route.js'
-import {
-  UNREADABLE, blueskyDecisionSettled, coverNote, currentBlueskyReader, uiOf,
-} from './_bluesky-moderation.js'
+import { rendersBluesky } from './_bluesky-route.js'
+import { blueskyDecisionSettled } from './_bluesky-moderation.js'
+import { accountRowStyles, personUi, renderAccountRow } from './_account-row.js'
 import {
   SEARCH_TABS, cleanSearch, isUrlQuery, parseSearch, resolvedPath, searchPath,
 } from './_search-query.js'
@@ -44,12 +40,10 @@ const LIMIT = 20
 const HINT = 'Search for people, hashtags and posts.'
 
 // Bluesky (README, "Bluesky search and hashtag page").
-const CHECKING_PERSON = 'Checking this account against your moderation settings…'
 const NO_BLUESKY_TAGS = 'Bluesky does not search hashtags. Type a hashtag name to open its page.'
 
 // One kind of Bluesky result that pages on: what the More button is doing.
 type MoreKind = 'accounts' | 'statuses'
-interface PersonUi { hide: boolean; cover: string | null; blurAvatar: boolean }
 
 // What the results area shows: the notice line (null hides it), its role,
 // and what follows it.
@@ -57,10 +51,6 @@ interface View {
   note: string | TemplateResult | null
   role?: 'status' | 'alert'
   body?: TemplateResult
-}
-
-function fullAcct(acct: string, host: string): string {
-  return acct.includes('@') || !host ? acct : `${acct}@${host}`
 }
 
 // Uses in the days the server counts (a week), from the tag's history.
@@ -82,7 +72,7 @@ function weeklyUses(tag: Tag): number | null {
  */
 @customElement('caribou-search')
 export class CaribouSearch extends LitElement {
-  static override styles = [boxReset, css`
+  static override styles = [boxReset, accountRowStyles, css`
     :host { display: block; }
     form { display: flex; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3); }
     /* Never under 16px: iOS zooms the page into a smaller focused field (README, Text size). */
@@ -105,29 +95,10 @@ export class CaribouSearch extends LitElement {
     .view { display: contents; }
     .notice { padding: var(--space-4) var(--space-3); color: var(--fg-muted); margin: 0; }
     .notice caribou-button { margin-inline-start: var(--space-2); }
-    ul { list-style: none; margin: 0; padding: 0; }
-    li { border-bottom: 1px solid var(--border); }
-    .account { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); }
-    .who { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1; color: inherit; text-decoration: none; }
-    .who:hover .name { text-decoration: underline; }
-    .avatar { width: 44px; height: 44px; flex: none; border-radius: var(--radius-md); object-fit: cover; background: var(--bg-2); }
-    .names { display: flex; flex-direction: column; min-width: 0; }
-    .name, .acct { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .name { color: var(--fg-0); font-weight: 600; }
-    .acct { color: var(--fg-muted); font-size: 0.9em; }
-    caribou-button.follow { flex: none; }
     .tag { display: flex; flex-direction: column; padding: var(--space-3); color: var(--fg-0); text-decoration: none; }
     .tag:hover .tag-name { text-decoration: underline; }
     .tag-name { font-weight: 600; overflow-wrap: anywhere; }
     .tag-uses { color: var(--fg-muted); font-size: 0.9em; }
-    .avatar.blurred { filter: blur(6px); }
-    .covered .name { font-weight: normal; color: var(--fg-muted); white-space: normal; }
-    .more-row { display: flex; flex-direction: column; align-items: center; padding: var(--space-3); }
-    .more-row .notice { padding: 0 0 var(--space-2); }
-    .vh {
-      position: absolute; width: 1px; height: 1px; overflow: hidden;
-      clip-path: inset(50%); white-space: nowrap;
-    }
   `]
 
   /** The query in the address, as the server read it. */
@@ -321,20 +292,6 @@ export class CaribouSearch extends LitElement {
     target.focus()
   }
 
-  // What the reader's moderation says about a Bluesky person row (README,
-  // "Bluesky search and hashtag page"). Fails closed: no decision covers.
-  private personUi(a: Account): PersonUi {
-    if (!a.bluesky) return { hide: false, cover: null, blurAvatar: false }
-    const mod = a.bluesky.moderation ?? null
-    const client = activeClient.peek()
-    if (mod && !blueskyDecisionSettled({ viewerOf: currentBlueskyReader(client), moderation: mod }, client)) {
-      return { hide: false, cover: CHECKING_PERSON, blurAvatar: true }
-    }
-    const list = mod ? uiOf(mod, 'profileList')! : UNREADABLE
-    const avatar = mod ? uiOf(mod, 'avatar')! : UNREADABLE
-    return { hide: list.filter, cover: list.blur ? `Someone (${coverNote(list)})` : null, blurAvatar: avatar.blur }
-  }
-
   // A pasted address that names one post or one account opens it. The
   // search entry is replaced, so Back does not land on a search that would
   // open the same page again.
@@ -484,7 +441,7 @@ export class CaribouSearch extends LitElement {
     if (tab === 'accounts') {
       if (r.data.accounts.length === 0) return empty('people')
       return { note: listNote, role: 'status',
-        body: html`<ul class="accounts">${repeat(r.data.accounts, (a) => a.id, (a) => this.renderAccount(a, r))}</ul>` }
+        body: html`<ul class="accounts">${repeat(r.data.accounts, (a) => a.id, (a) => renderAccountRow(a, r))}</ul>` }
     }
     if (tab === 'hashtags') {
       if (r.data.hashtags.length === 0) return empty('hashtags')
@@ -516,9 +473,9 @@ export class CaribouSearch extends LitElement {
         <span class="tag-name">#${name}</span></a></li></ul>` }
     }
     if (tab === 'accounts') {
-      const shown = r.data.accounts.map((a) => ({ a, ui: this.personUi(a) })).filter((x) => !x.ui.hide)
+      const shown = r.data.accounts.map((a) => ({ a, ui: personUi(a) })).filter((x) => !x.ui.hide)
       if (shown.length === 0 && !r.data.bluesky?.accountsCursor) return empty('people')
-      return { note: null, body: html`<div class="page"><ul class="accounts">${repeat(shown, (x) => x.a.id, (x) => this.renderPerson(x.a, x.ui))}</ul>
+      return { note: null, body: html`<div class="page"><ul class="accounts">${repeat(shown, (x) => x.a.id, (x) => renderAccountRow(x.a, r, x.ui))}</ul>
         ${this.renderMore('accounts', r.data.bluesky?.accountsCursor ?? null)}</div>` }
     }
     if (r.data.statuses.length === 0 && !r.data.bluesky?.statusesCursor) return empty('posts')
@@ -536,56 +493,6 @@ export class CaribouSearch extends LitElement {
       <caribou-button class="more" variant="secondary" ?loading=${this.moreLoading === kind}
         @click=${() => void this.loadMore(kind)}>${failed ? 'Retry' : label}</caribou-button>
     </div>`
-  }
-
-  // A Bluesky person: `/@<handle>` (or the DID), the handle with no host.
-  private renderPerson(a: Account, ui: PersonUi) {
-    const face = html`<img class=${ui.blurAvatar || ui.cover !== null ? 'avatar blurred' : 'avatar'} src=${a.avatarStatic || a.avatar}
-      alt="" width="44" height="44" loading="lazy" decoding="async" />`
-    if (ui.cover !== null) {
-      return html`<li class="account covered" data-account-id=${a.id}><span class="who">${face}
-        <span class="names"><span class="name">${ui.cover}</span></span></span></li>`
-    }
-    return html`<li class="account" data-account-id=${a.id}>
-      <a class="who" href=${accountPath(a, '')} @click=${spaClick}>
-        ${face}
-        <span class="names">
-          <span class="name">${a.displayName || a.username}</span>
-          <span class="acct">@${a.acct}</span>
-        </span>
-      </a>
-      ${this.renderFollow(a, a.acct)}
-    </li>`
-  }
-
-  private renderAccount(a: Account, r: Extract<Results, { kind: 'ok' }>) {
-    const acct = fullAcct(a.acct, r.host)
-    return html`<li class="account" data-account-id=${a.id}>
-      <a class="who" href=${profilePath(a.acct, r.host, a.url)} @click=${spaClick}>
-        <img class="avatar" src=${a.avatarStatic || a.avatar} alt="" width="44" height="44" loading="lazy" decoding="async" />
-        <span class="names">
-          <span class="name">${a.displayName || a.username}</span>
-          <span class="acct">@${acct}</span>
-        </span>
-      </a>
-      ${r.signedIn ? this.renderFollow(a, acct) : nothing}
-    </li>`
-  }
-
-  // The account ids are the reader's server's, so the button acts on them
-  // directly. Shown once the relationship is known.
-  private renderFollow(a: Account, acct: string) {
-    const user = activeUser.peek()
-    if (!user) return nothing
-    const own = a.bluesky ? a.bluesky.did === didOfUserKey(user.userKey) : isOwnAccount(user, a)
-    if (own) return nothing
-    const rel = relationshipFor(a.id)
-    // Unknown fields (state README, A1): no button until the read fills them.
-    if (!relationshipKnown(rel) || rel.blocking) return nothing
-    const label = rel.following ? 'Following' : rel.requested ? 'Requested' : 'Follow'
-    return html`<caribou-button class="follow" data-state=${label.toLowerCase()}
-      variant=${label === 'Follow' ? 'primary' : 'secondary'}
-      @click=${() => void toggleFollow(a)}>${label}<span class="vh"> @${acct}</span></caribou-button>`
   }
 }
 

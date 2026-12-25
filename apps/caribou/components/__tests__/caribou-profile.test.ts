@@ -98,6 +98,19 @@ describe('<caribou-profile>', () => {
     expect(second!.dataset.statusId).toBe('209')
   })
 
+  it('shows the pinned posts first, marked, and only them', async () => {
+    const el = await mount({ initial: { ...initialOf([STATUS]), pinned: [status('7')] } })
+    expect(cards(el).map((c) => [c.dataset.statusId, c.pinned])).toEqual([['7', true], ['210', false]])
+    await cards(el)[0]!.updateComplete
+    expect(cards(el)[0]!.shadowRoot!.querySelector('.pinned')!.textContent).toBe('Pinned')
+    expect(cards(el)[1]!.shadowRoot!.querySelector('.pinned')).toBeNull()
+  })
+
+  it('an account with only a pinned post is not empty', async () => {
+    const el = await mount({ initial: { ...initialOf([]), pinned: [status('7')] } })
+    expect(emptyOf(el)).toBeNull()
+  })
+
   it('passes the account object to the header', async () => {
     const el = await mount({ initial: initialOf([STATUS]) })
     const header = el.shadowRoot!.querySelector<CaribouProfileHeader>('caribou-profile-header')!

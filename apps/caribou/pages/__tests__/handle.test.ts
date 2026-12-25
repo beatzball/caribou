@@ -3,13 +3,14 @@ import type * as H3 from 'h3'
 import type * as HandlePage from '../@[handle].js'
 import { resolveInstanceForRoute } from '../../server/lib/resolve-instance.js'
 import {
-  fetchAccountByHandle, fetchAccountStatuses,
+  fetchAccountByHandle, fetchAccountStatuses, fetchPinnedStatuses,
 } from '../../server/lib/mastodon-public.js'
 
 vi.mock('../../server/lib/resolve-instance.js', () => ({ resolveInstanceForRoute: vi.fn() }))
 vi.mock('../../server/lib/mastodon-public.js', () => ({
   fetchAccountByHandle: vi.fn(),
   fetchAccountStatuses: vi.fn(),
+  fetchPinnedStatuses: vi.fn(async () => []),
 }))
 vi.mock('../../server/lib/storage.js', () => ({
   getStorage: () => ({ getItem: async () => null }),
@@ -85,6 +86,56 @@ describe('/@[handle] pageData', () => {
     expect(result.account.note).not.toContain('<script>')
     expect(result.statuses[0]!.content).toContain('<p>hi</p>')
     expect(result.statuses[0]!.content).not.toContain('<script>')
+  })
+
+  describe('pinned posts', () => {
+    type Ok = Extract<Awaited<ReturnType<typeof HandlePage.pageData.fetcher>>, { kind: 'ok' }>
+    const read = async (query = '') => {
+      vi.mocked(resolveInstanceForRoute).mockResolvedValue({ instance: 'mastodon.social', source: 'cookie' })
+      vi.mocked(fetchAccountByHandle).mockResolvedValue({ id: '42' } as Awaited<ReturnType<typeof fetchAccountByHandle>>)
+      vi.mocked(fetchAccountStatuses).mockResolvedValue(
+        [{ id: '99' }, { id: '7' }] as Awaited<ReturnType<typeof fetchAccountStatuses>>)
+      const { pageData } = await import('../@[handle].js')
+      return await pageData.fetcher({
+        context: { params: { handle: 'alice@example.social' } }, url: `/@alice@example.social${query}`,
+      } as unknown as Parameters<typeof HandlePage.pageData.fetcher>[0]) as Ok
+    }
+
+    const pin = (id: string, content: string) => ({ id, content, createdAt: '2024-01-01T00:00:00.000Z', account: { acct: 'alice' } })
+
+    it('come first, clean, not a second time, and the cursor stays the last post the server sent', async () => {
+      vi.mocked(fetchPinnedStatuses).mockResolvedValueOnce(
+        [pin('7', '<p>hi</p><script>x</script>')] as unknown as Awaited<ReturnType<typeof fetchPinnedStatuses>>)
+      const page = await read()
+      expect(page.pinned!.map((s) => s.id)).toEqual(['7'])
+      expect(page.pinned![0]!.content).not.toContain('<script>')
+      expect(page.statuses.map((s) => s.id)).toEqual(['99'])
+      expect(page.nextCursor).toBe('7')
+    })
+
+    it.each([
+      ['never comes', new Promise(() => {}), []],
+      ['is an error object', Promise.resolve({ error: 'down' }), []],
+      ['has a bad entry', Promise.resolve([null, { id: '5' }, pin('6', '')]), ['6']],
+    ])('an answer that %s costs those pins only', async (_name, answer, shown) => {
+      vi.mocked(fetchPinnedStatuses).mockReturnValueOnce(answer as ReturnType<typeof fetchPinnedStatuses>)
+      const page = await read()
+      expect(page.kind).toBe('ok')
+      expect(page.pinned!.map((s) => s.id)).toEqual(shown)
+      expect(page.statuses.map((s) => s.id)).toEqual(['99', '7'])
+      expect(page.nextCursor).toBe('7')
+    }, 4000)
+
+    it('that fail to load do not fail the page', async () => {
+      vi.mocked(fetchPinnedStatuses).mockRejectedValueOnce(new Error('503'))
+      const page = await read()
+      expect(page.statuses.map((s) => s.id)).toEqual(['99', '7'])
+    })
+
+    it.each(['?tab=replies', '?tab=media', '?max_id=99'])('are not asked for on %s', async (query) => {
+      await read(query)
+      expect(fetchPinnedStatuses).not.toHaveBeenCalled()
+    })
   })
 
   it('pre-sanitizes the boosted status inside a reblog', async () => {

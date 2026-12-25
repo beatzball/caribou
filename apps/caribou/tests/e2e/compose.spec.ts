@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './_fixtures.js'
 import { checkComposeHistory } from './_compose-scroll.js'
 import { expectComposeAlert, LONG_COMPOSE_ERROR } from './_compose-a11y.js'
+import { onConsoleError } from './_console.js'
 
 const INSTANCE = 'example.social'
 const AVATAR = `https://${INSTANCE}/a.png`
@@ -32,8 +33,8 @@ const PIXEL = Buffer.from(
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`)
+  onConsoleError(page, (m) => {
+    errors.push(`console: ${m.text()}`)
   })
   return errors
 }

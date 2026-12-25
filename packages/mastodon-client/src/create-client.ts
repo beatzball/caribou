@@ -55,10 +55,11 @@ export interface CaribouClient {
   }>
   lookupAccount(handle: string): Promise<Account>
   verifyCredentials(): Promise<AccountCredentials>
+  /** A profile tab. Only the first page of `posts` has `pinned`. */
   fetchAccountStatuses(
     accountId: string,
     params: { tab: 'posts' | 'replies' | 'media'; cursor?: string; limit?: number },
-  ): Promise<TimelinePage>
+  ): Promise<ProfilePage>
 
   // Status actions. Each takes the post's ref (`statusRef`) and resolves to
   // the post itself as the server now has it, never the reblog wrapper
@@ -87,6 +88,12 @@ export interface CaribouClient {
   fetchMutes(params?: { cursor?: string; limit?: number }): Promise<AccountPage>
   /** The blocked accounts, newest first. Pages by the cursor in `nextCursor`. */
   fetchBlocks(params?: { cursor?: string; limit?: number }): Promise<AccountPage>
+  /**
+   * The accounts that follow an account, or that it follows, newest first.
+   * Pages by the cursor in `nextCursor`. A Mastodon account can hide both
+   * lists: the server then answers an empty page, not an error.
+   */
+  fetchFollows(accountId: string, kind: FollowsKind, params?: { cursor?: string; limit?: number }): Promise<AccountPage>
   /** The reader's filters (filters v2). An older server answers 404. */
   fetchFilters(): Promise<Filter[]>
 
@@ -273,6 +280,26 @@ export async function searchPublic(
   }
 }
 
+/** An account by its name on `server`, with no token. */
+export async function lookupAccountPublic(server: string, acct: string): Promise<Account> {
+  try {
+    return await createRestAPIClient({ url: `https://${server}` }).v1.accounts.lookup({ acct })
+  } catch (err) {
+    throw normalizeError(err)
+  }
+}
+
+/** `fetchFollows` on `server` with no token, for a reader who is not signed in. */
+export async function fetchFollowsPublic(
+  server: string, accountId: string, kind: FollowsKind, params: { cursor?: string; limit?: number } = {},
+): Promise<AccountPage> {
+  try {
+    return await followsPage(createRestAPIClient({ url: `https://${server}` }), accountId, kind, params)
+  } catch (err) {
+    throw normalizeError(err)
+  }
+}
+
 export interface FetchNotificationsParams {
   /** Only these types. Omitted or empty means every type. */
   types?: readonly NotificationType[]
@@ -303,8 +330,41 @@ export type Page<T> = T[] & { nextCursor: string | null }
 /** A page of a timeline or of a profile's posts. */
 export type TimelinePage = Page<Status>
 
-/** A page of accounts (mutes, blocks). */
+/**
+ * A page of a profile. `pinned`: the posts the account pinned, in its order;
+ * they are not among the page's items. Left out when there are none.
+ */
+export type ProfilePage = TimelinePage & { pinned?: Status[] }
+
+/** Puts `pinned` on a page and takes those posts out of its items. The cursor stays. */
+export function withPinned(page: TimelinePage, pinned: Status[]): ProfilePage {
+  if (pinned.length === 0) return page
+  const ids = new Set(pinned.map((s) => s.id))
+  return Object.assign(page.filter((s) => !ids.has(s.id)), { nextCursor: page.nextCursor, pinned })
+}
+
+/** A page of accounts (mutes, blocks, follower lists). */
 export type AccountPage = Page<Account>
+
+/** How long a profile that is ready waits for its pinned posts. */
+const PINS_WAIT_MS = 1000
+
+/**
+ * The posts of a `pinned=true` answer. They are extra: an answer that fails,
+ * is late or has a bad shape costs the pins, never the page. Ask first, then
+ * call this when the page itself is there: the wait starts at the call.
+ */
+export async function pinsInTime(asked: Promise<unknown>): Promise<Status[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, PINS_WAIT_MS, null) })
+  const answer = await Promise.race([asked.catch(() => null), late])
+  clearTimeout(timer)
+  if (!Array.isArray(answer)) return []
+  return (answer as (Status | null)[]).filter((s): s is Status => typeof s?.id === 'string' && !!s.account)
+}
+
+/** Which list: who follows the account, or whom it follows. */
+export type FollowsKind = 'followers' | 'following'
 
 /**
  * A page of single notifications. A Bluesky page also says what it read,
@@ -542,14 +602,19 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
     },
     async fetchAccountStatuses(accountId, { tab, cursor, limit }) {
       const key = `acct-statuses:${accountId}:${tab}:${cursor ?? ''}:${limit ?? ''}`
-      return run(key, async (c) => pageByLastId(
-        await c.v1.accounts.$select(accountId).statuses.list({
+      return run(key, async (c) => {
+        const { statuses } = c.v1.accounts.$select(accountId)
+        // Both at once. A failure is no pins, also when the list fails first.
+        const pins = tab === 'posts' && !cursor
+          ? Promise.resolve(statuses.list({ pinned: true })).catch(() => null) : null
+        const page = pageByLastId(await statuses.list({
           ...(tab === 'posts' ? { excludeReplies: true } : {}),
           ...(tab === 'media' ? { onlyMedia: true } : {}),
           ...(cursor ? { maxId: cursor } : {}),
           ...(limit ? { limit } : {}),
-        }),
-      ))
+        }))
+        return pins ? withPinned(page, await pinsInTime(pins)) : page
+      })
     },
 
     // --- status actions ---
@@ -604,6 +669,10 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
     },
     async fetchBlocks(params = {}) {
       return fetchAccountPage('blocks', params)
+    },
+    async fetchFollows(accountId, kind, params = {}) {
+      return run(`${kind}:${accountId}:${params.cursor ?? ''}:${params.limit ?? ''}`,
+        (c) => followsPage(c, accountId, kind, params))
     },
     async fetchFilters() {
       return run('filters', async (c) => c.v2.filters.list())
@@ -797,6 +866,17 @@ function listBody(input: ListInput): { title: string; exclusive?: boolean } {
     ...(input.repliesPolicy ? { repliesPolicy: input.repliesPolicy } : {}),
     ...(input.exclusive !== undefined ? { exclusive: input.exclusive } : {}),
   }
+}
+
+// The next page's id is a follow's, not an account's: only the Link header has it.
+async function followsPage(
+  c: mastodon.rest.Client, accountId: string, kind: FollowsKind, params: { cursor?: string; limit?: number },
+): Promise<AccountPage> {
+  const res = await c.v1.accounts.$select(encodeURIComponent(accountId))[kind].list.$raw({
+    ...(params.cursor ? { maxId: params.cursor } : {}),
+    ...(params.limit ? { limit: params.limit } : {}),
+  })
+  return Object.assign(res.data, { nextCursor: nextCursorFromLink(res.headers.get('link')) })
 }
 
 function nextCursorFromLink(link: string | null): string | null {

@@ -74,8 +74,8 @@ for (const route of ROUTES) {
 
 // A browser clicks only when the press and the release land on one element.
 // The swap removes the server's page, so a press on its link and a release
-// on the router's copy made no click (#270). The router's first swap now
-// waits while a pointer is down.
+// on the router's copy made no click (#270). Each swap of the router
+// now waits while a pointer or Space is down.
 const ABOUT_CHUNK = /\/_litro\/assets\/about-[\w-]+\.js$/
 
 // Opens /about with its page chunk held, so the router cannot build its page
@@ -144,4 +144,48 @@ test('a press that does not end holds the first swap only for a moment', async (
   await expect(page.locator('litro-outlet')).toHaveAttribute('data-litro-settled', '', { timeout: 5_000 })
   await expect(page).toHaveURL(/\/about$/)
   await page.mouse.up()
+})
+
+test('a press on the old page, released after the next page is ready, follows the link', async ({ page }) => {
+  await page.goto('/about')
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  let release!: () => void
+  const held = new Promise<void>((r) => { release = r })
+  await page.route(/\/_litro\/assets\/privacy-[\w-]+\.js$/, async (route) => { await held; await route.continue() })
+  const link = (href: string) => page.locator(`litro-outlet > page-about a[href="${href}"]`).filter({ visible: true }).first()
+  await link('/privacy').click()
+  await expect(page).toHaveURL(/\/privacy$/)
+
+  const box = (await link('/settings').boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  release()
+  // The next page has rendered, and two frames have passed.
+  await page.waitForFunction(() => (document.querySelector('litro-outlet > page-privacy')?.shadowRoot?.childElementCount ?? 0) > 0)
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  }))
+  await page.mouse.up()
+  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page.locator('litro-outlet > page-settings')).toBeVisible()
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+})
+
+test('Space held on a button of the server page across the swap still clicks it', async ({ page }) => {
+  const release = await openAboutHeld(page, { beforeApp: false })
+  await page.evaluate(() => {
+    const button = document.createElement('button')
+    button.id = 'probe'
+    button.textContent = 'Probe'
+    button.addEventListener('click', () => { document.body.dataset.clicked = 'yes' })
+    document.querySelector('litro-outlet > page-about')!.shadowRoot!.append(button)
+    button.focus()
+  })
+  await page.keyboard.down('Space')
+  release()
+  await routerPageRendered(page)
+  await page.keyboard.up('Space')
+  await expect(page.locator('body')).toHaveAttribute('data-clicked', 'yes')
+  await expect(page.locator('litro-outlet')).toHaveAttribute('data-litro-settled', '')
+  await expect(page.locator('#probe')).toHaveCount(0)
 })

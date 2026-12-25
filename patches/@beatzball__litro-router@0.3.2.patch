@@ -1,0 +1,15 @@
+diff --git a/dist/index.js b/dist/index.js
+index c716576..3a1eddc 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -276,6 +276,10 @@ export class LitroRouter {
+             // renders triggered by the page's first render) all complete before
+             // the next rAF callback fires, ensuring a fully-rendered swap.
+             await new Promise(resolve => requestAnimationFrame(() => resolve()));
++            // The app may hold the swap, for example while a pointer is down: the
++            // swap removes the page the reader is pressing on, and the browser then
++            // makes no click. Only microtasks run between this and the swap.
++            await this.outlet.beforeSwap?.();
+             // Bail if a newer navigation superseded this one while we were waiting.
+             if (token !== this._resolveToken) {
+                 el.remove();

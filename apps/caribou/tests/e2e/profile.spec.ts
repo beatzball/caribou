@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './_fixtures.js'
 import { livePage, serverPageReport, watchServerPage } from './_server-page.js'
+import { onConsoleError } from './_console.js'
 
 const ACCOUNT = {
   id: 'a1', username: 'alice', acct: 'alice', display_name: 'Alice Example',
@@ -47,8 +48,8 @@ async function signIn(page: Page) {
 function trackErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text())
+  onConsoleError(page, (m) => {
+    if (!/Failed to load resource/.test(m.text())) errors.push(m.text())
   })
   return errors
 }
@@ -185,6 +186,33 @@ test.describe('/@me — own profile', () => {
     await retry.click()
     await expect(page.getByText('older post', { exact: true })).toBeVisible()
     await expect(retry).toHaveCount(0)
+  })
+
+  test('signed in: pinned posts come first on Posts only, and not again further down', async ({ page }) => {
+    await signIn(page)
+    await page.route('**/api/v1/accounts/lookup*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ACCOUNT) }))
+    const [pin, top, old] = [makeStatus('s1', '<p>pinned post</p>'), makeStatus('s3', '<p>newest post</p>'), makeStatus('s0', '<p>oldest post</p>')]
+    await page.route('**/api/v1/accounts/a1/statuses*', (route) => {
+      const q = new URL(route.request().url()).searchParams
+      const body = q.get('pinned') ? [pin]
+        : q.get('only_media') ? (q.get('max_id') ? [] : [pin])
+        : q.get('max_id') === 's3' ? [pin, old] : q.get('max_id') ? [] : [top]
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    })
+    await page.goto('/@me')
+    await settled(page)
+    const cards = page.locator('caribou-profile caribou-status-card')
+    await expect(cards.first().locator('.pinned')).toHaveText('Pinned')
+    await page.mouse.wheel(0, 3000)
+    await expect(cards).toHaveCount(3)
+    expect(await cards.evaluateAll((all) => all.map((c) => c.getAttribute('data-status-id')))).toEqual(['s1', 's3', 's0'])
+    await expect(page.locator('caribou-status-card .pinned')).toHaveCount(1)
+
+    await page.locator('caribou-profile-tabs a', { hasText: 'media' }).click()
+    await expect(page.locator('caribou-profile-tabs a[aria-current="page"]')).toHaveText('media')
+    await expect(cards).toHaveCount(1)
+    await expect(page.locator('caribou-status-card .pinned')).toHaveCount(0)
   })
 })
 

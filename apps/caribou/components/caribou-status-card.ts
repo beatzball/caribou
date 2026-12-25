@@ -440,6 +440,8 @@ export class CaribouStatusCard extends LitElement {
   @property({ attribute: 'filter-context' }) filterContext: FilterContext | '' = ''
   // Drawn above a Bluesky Home reply, joined to it (#275). Style only.
   @property({ type: Boolean, reflect: true }) joined = false
+  /** A pinned post at the top of its author's profile: the card says "Pinned". */
+  @property({ type: Boolean, reflect: true }) pinned = false
 
   // Both start false, so the server and the first client render show the
   // signed-out bar. `bindActions` sets them after mount.
@@ -1610,6 +1612,8 @@ export class CaribouStatusCard extends LitElement {
                    <caribou-icon class="boost-icon" name="repeat2"></caribou-icon>
                    <span><a href=${this.profileHref(s.account)} @click=${spaClick}>${boostName}</a> boosted</span>
                  </div>`
+          : this.pinned
+          ? html`<div class="boost-attribution pinned"><caribou-icon name="pin"></caribou-icon><span>Pinned</span></div>`
           : nothing}
         <div class="row">
           <div class="body">
@@ -1622,7 +1626,7 @@ export class CaribouStatusCard extends LitElement {
                      loading="lazy"
                      decoding="async"
                      @error=${this.onAvatarError} />
-                <strong ?data-title-name=${!!threadTitleName(this.status ?? undefined)}>${authorName}</strong>
+                <strong ?data-title-name=${!!threadTitleName({ ...display, bluesky: live ?? undefined })}>${authorName}</strong>
                 <span class="acct">@${display.account.acct}</span>
               </a>
               ${this.renderPermalink(display, html`<time datetime=${dt}>${timeLabel}</time>`, timeLabel)}

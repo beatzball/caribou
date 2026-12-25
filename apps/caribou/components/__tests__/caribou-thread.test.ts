@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CaribouError, type Status } from '@beatzball/caribou-mastodon-client'
 import {
-  activeClient, activeUserKey, addUserSession, clearKeptAlive, users,
+  activeClient, activeUserKey, addUserSession, clearKeptAlive, READER_READ_MS, users,
   type ThreadStore, type UserSession,
 } from '@beatzball/caribou-state'
 
@@ -255,6 +255,67 @@ describe('<caribou-thread> — a load that fails', () => {
     expect(el.shadowRoot!.activeElement).toBe(button)
   })
 
+  // One half failed, the other never answers (#392).
+  async function postFailedRepliesSlow() {
+    const spies = signIn()
+    spies.fetchStatus.mockRejectedValueOnce(new CaribouError('server_error', 'HTTP 500'))
+    spies.fetchThread.mockReturnValue(new Promise(() => {}))
+    const el = await mount(null)
+    await settle(el)
+    expect(alerts(el)).toEqual(['Could not load this post.'])
+    return { ...spies, el }
+  }
+
+  it('Retry of the post ends when the post fails again, though the replies are still on their way', async () => {
+    const { el, fetchStatus } = await postFailedRepliesSlow()
+    fetchStatus.mockRejectedValueOnce(new CaribouError('server_error', 'HTTP 500'))
+    const button = retry(el)!
+    button.focus()
+    button.click()
+    await settle(el)
+    expect(alerts(el)).toEqual(['Could not load this post.'])
+    expect(button.hasAttribute('loading') || (button as unknown as { loading: boolean }).loading).toBe(false)
+    expect(el.shadowRoot!.activeElement).toBe(button)
+    // It works again.
+    button.click()
+    await settle(el)
+    expect(ids(el)).toEqual(['f'])
+  })
+
+  it('Retry of the post ends when the post comes: replies that never failed only load', async () => {
+    const { el } = await postFailedRepliesSlow()
+    retry(el)!.focus()
+    retry(el)!.click()
+    await settle(el)
+    expect(ids(el)).toEqual(['f'])
+    expect(alerts(el)).toEqual([])
+    expect(retry(el)).toBeNull()
+    expect(el.shadowRoot!.querySelector('.loading')?.textContent).toBe('Loading the rest of the thread…')
+    expect(el.shadowRoot!.activeElement?.tagName).toBe('UL')
+  })
+
+  it.each(['to another control', 'to nothing'])('a reader who moved on %s while a Retry ran keeps their place', async (where) => {
+    const { fetchThread } = signIn()
+    fetchThread.mockRejectedValueOnce(new CaribouError('server_error', 'HTTP 500'))
+    const el = await mount(null)
+    await settle(el)
+    const other = document.createElement('input')
+    document.body.append(other)
+    let send!: (v: { ancestors: Status[]; descendants: Status[] }) => void
+    fetchThread.mockReturnValueOnce(new Promise((r) => { send = r }))
+    retry(el)!.focus()
+    retry(el)!.click()
+    await settle(el)
+    if (where === 'to nothing') retry(el)!.blur()
+    else other.focus()
+    const place = document.activeElement
+    send({ ancestors: [B], descendants: [C] })
+    await settle(el)
+    expect(retry(el)).toBeNull()
+    expect(document.activeElement).toBe(place)
+    expect(el.shadowRoot!.activeElement).toBeNull()
+  })
+
   it('Retry after an account change reloads the page, and asks nothing as the earlier account', async () => {
     const { fetchStatus } = signIn()
     fetchStatus.mockRejectedValue(new CaribouError('server_error', 'HTTP 500'))
@@ -278,6 +339,55 @@ describe('<caribou-thread> — a load that fails', () => {
     await settle(again)
     expect(ids(again)).toEqual(['b', 'f', 'c'])
     expect(alerts(again)).toEqual([])
+  })
+
+  // A private post is read only by the reader's client, so a revisit has no
+  // page data that could say the post is gone (#404).
+  describe('a revisit of a post only the reader\'s client can read', () => {
+    async function revisit(after: (spies: ReturnType<typeof signIn>) => void, wait = READER_READ_MS) {
+      const spies = signIn()
+      const first = await mount(null)
+      await settle(first)
+      first.remove()
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + wait)
+      after(spies)
+      const again = await mount(null)
+      await settle(again)
+      return { ...spies, again }
+    }
+
+    it('says so when the post is gone', async () => {
+      const { again } = await revisit(({ fetchStatus, fetchThread }) => {
+        fetchStatus.mockRejectedValue(new CaribouError('not_found', 'HTTP 404'))
+        fetchThread.mockRejectedValue(new CaribouError('not_found', 'HTTP 404'))
+      })
+      expect(ids(again)).toEqual([])
+      expect(alerts(again)).toEqual(['This post is not available. It may be deleted, or you may not have access to it.'])
+    })
+
+    it('shows the post as it is now', async () => {
+      const { again } = await revisit(({ fetchStatus }) => {
+        fetchStatus.mockResolvedValue({ ...F, content: '<p>edited</p>' } as Status)
+      })
+      expect(ids(again)).toEqual(['b', 'f', 'c'])
+      expect(cards(again)[1]!.status!.content).toBe('<p>edited</p>')
+    })
+
+    it('keeps the post when the read fails for another reason', async () => {
+      const { again } = await revisit(({ fetchStatus, fetchThread }) => {
+        fetchStatus.mockRejectedValue(new CaribouError('unreachable', 'network'))
+        fetchThread.mockRejectedValue(new CaribouError('unreachable', 'network'))
+      })
+      expect(ids(again)).toEqual(['b', 'f', 'c'])
+      expect(alerts(again)).toEqual([])
+    })
+
+    it('does not ask again right away', async () => {
+      const { fetchStatus, fetchThread } = await revisit(() => {}, READER_READ_MS - 1000)
+      expect(fetchStatus).toHaveBeenCalledTimes(1)
+      expect(fetchThread).toHaveBeenCalledTimes(1)
+    })
   })
 })
 

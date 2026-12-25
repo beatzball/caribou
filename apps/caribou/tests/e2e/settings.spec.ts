@@ -1,5 +1,6 @@
 import { COMPLETE_PAGE_CSP, completeSigninPage } from '../../server/lib/signin-complete-page.js'
 import { expect, test, type BrowserContext, type Page } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 // /settings (issue 49): theme, default timeline, and the account. The
 // settings are per account, in `caribou.prefs.<userKey>`.
@@ -84,7 +85,7 @@ const storedPrefs = (page: Page) =>
 // Errors in the console: a failed hydration logs one.
 function consoleErrors(page: Page): string[] {
   const errors: string[] = []
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  onConsoleError(page, (m) => { errors.push(m.text()) })
   page.on('pageerror', (e) => { errors.push(e.message) })
   return errors
 }

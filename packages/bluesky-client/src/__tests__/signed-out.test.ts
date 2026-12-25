@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Account, Status } from '@beatzball/caribou-mastodon-client'
 import * as fx from '../__fixtures__/ssr-appview.js'
 import {
-  guardActor, guardFeedEntry, guardThreadNode, hiddenAccount, signedOutLabelDefs, signedOutProfilePage,
+  guardActor, guardFeedEntry, guardThreadNode, hiddenAccount, signedOutFollows, signedOutLabelDefs, signedOutProfilePage,
   signedOutStatus, signedOutThread, type SignedOutCall, type SignedOutSource,
 } from '../signed-out.js'
 
@@ -40,6 +40,26 @@ function expectNone(v: unknown, secrets: readonly string[]) {
   for (const s of secrets) expect(text, s).not.toContain(s)
 }
 
+describe('signedOutFollows', () => {
+  it.each([['followers', 'app.bsky.graph.getFollowers'], ['following', 'app.bsky.graph.getFollows']] as const)(
+    '%s: shows the proven visible accounts, and only counts the others', async (kind, method) => {
+      const { src, calls } = source()
+      const page = await signedOutFollows(src, 'alice.example.com', kind)
+      if (page.kind !== 'ok') throw new Error('expected ok')
+      expect(page.account.id).toBe('did:plc:alice')
+      expect(page.accounts.map((a) => a.acct)).toEqual(['bob.example.com'])
+      expect(page.accounts[0]!.bluesky?.moderation).toBeDefined()
+      expect(page.hidden).toBe(2)
+      expect(page.nextCursor).toBeNull()
+      expectNone(page, ALL_SECRETS)
+      expect(calls.find((c) => c.call === 'follows')!.method).toBe(method)
+    })
+
+  it('a hidden account: hidden, with nothing of its list', async () => {
+    expect(await signedOutFollows(source().src, 'hana.example.com', 'followers')).toEqual({ kind: 'hidden' })
+  })
+})
+
 describe('signedOutProfilePage', () => {
   it('a visible profile: the account with moderation, its statuses, the cursor, each cleaned, each call named', async () => {
     const { src, calls, cleaned } = source()
@@ -60,6 +80,40 @@ describe('signedOutProfilePage', () => {
     const xrpc = vi.spyOn(src, 'xrpc')
     await signedOutProfilePage(src, 'alice.example.com', { tab: 'posts' })
     expect(xrpc.mock.calls.find((c) => c[2] === 'authorFeed')![1]).toMatchObject({ limit: '20' })
+  })
+
+  it('the pinned post is apart, once, and only the first page of posts asks for it', async () => {
+    const { src } = source()
+    const real = src.xrpc.bind(src)
+    const asked: unknown[] = []
+    const answer: SignedOutSource['xrpc'] = async (method, params, call) => {
+      if (call !== 'authorFeed') return real(method, params, call)
+      asked.push(params.includePins)
+      return { feed: [
+        { post: fx.alicePosts.quote, reason: { $type: 'app.bsky.feed.defs#reasonPin' } },
+        { post: fx.alicePosts.plain }, { post: fx.alicePosts.quote },
+      ] } as never
+    }
+    const page = await signedOutProfilePage({ ...src, xrpc: answer }, 'alice.example.com', { tab: 'posts' })
+    if (page.kind !== 'ok') throw new Error('expected ok')
+    expect(page.pinned.map((s) => s.id)).toEqual([fx.alicePosts.quote.uri])
+    expect(page.statuses.map((s) => s.id)).toEqual([fx.alicePosts.plain.uri])
+    await signedOutProfilePage({ ...src, xrpc: answer }, 'alice.example.com', { tab: 'posts', cursor: 'c' })
+    await signedOutProfilePage({ ...src, xrpc: answer }, 'alice.example.com', { tab: 'media' })
+    expect(asked).toEqual(['true', 'false', 'false'])
+  })
+
+  it('a bad feed item costs itself only', async () => {
+    const { src } = source()
+    const real = src.xrpc.bind(src)
+    const answer: SignedOutSource['xrpc'] = async (method, params, call) => call === 'authorFeed'
+      ? { feed: [null, { post: null, reason: { $type: 'app.bsky.feed.defs#reasonPin' } }, { post: fx.alicePosts.plain }], cursor: 'c2' } as never
+      : real(method, params, call)
+    const page = await signedOutProfilePage({ ...src, xrpc: answer }, 'alice.example.com', { tab: 'posts' })
+    if (page.kind !== 'ok') throw new Error('expected ok')
+    expect(page.statuses.map((s) => s.id)).toEqual([fx.alicePosts.plain.uri])
+    expect(page.pinned).toEqual([])
+    expect(page.nextCursor).toBe('c2')
   })
 
   it('the tab and cursor go to the author feed; an empty page ends the list', async () => {

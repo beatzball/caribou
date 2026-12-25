@@ -2,12 +2,13 @@ import { LitElement, html, css, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { effect } from '@preact/signals-core'
-import { canActOn, resourceNetwork, type Account, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
+import { canActOn, resourceNetwork, type Account, type Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUser, createAccountCache, createProfileStore,
   type ProfileStore, type ProfileTab,
 } from '@beatzball/caribou-state'
 import { createIntersectionObserver, type CaribouIntersectionObserver } from '@beatzball/caribou-ui-headless'
+import { resolveAccount } from './_resolve-account.js'
 import { isElsewhere, loadReaderViewFrom } from './_shell.js'
 import './caribou-button.js'
 import './caribou-profile-header.js'
@@ -17,6 +18,8 @@ import './caribou-status-card.js'
 export interface ProfileInitial {
   account: Account
   statuses: Status[]
+  /** The pinned posts, on the first page of Posts; none is in `statuses`. */
+  pinned?: Status[]
   /** Where the next page starts, as the server's page named it: opaque. */
   nextCursor: string | null
   tab: ProfileTab
@@ -26,15 +29,6 @@ export interface ProfileInitial {
 
 const EMPTY: Record<ProfileTab, string> = {
   posts: 'No posts yet.', replies: 'No posts or replies yet.', media: 'No media yet.',
-}
-
-// A remote account the reader's server has not seen yet: a search with
-// `resolve` makes the server fetch it. Only an exact match counts. A failed
-// search throws: that is a fault, not "not found".
-async function resolveAccount(client: CaribouClient | null, handle: string): Promise<Account | null> {
-  if (!client || !handle.includes('@')) return null
-  const found = await client.search({ q: handle, type: 'accounts', resolve: true, limit: 1 })
-  return found.accounts.find((a) => a.acct.toLowerCase() === handle.toLowerCase()) ?? null
 }
 
 function sameItems(a: readonly Status[], b: readonly Status[]): boolean {
@@ -86,6 +80,7 @@ export class CaribouProfile extends LitElement {
   @state() private live = false
   @state() private account: Account | null = null
   @state() private statuses: Status[] = []
+  @state() private pinned: Status[] = []
   @state() private hasMore = false
   // The store's cursor for the next page, which the next-page link carries.
   @state() private nextCursor: string | null = null
@@ -163,11 +158,11 @@ export class CaribouProfile extends LitElement {
       account = this.initial.account
       store = createProfileStore(account.id, this.tab, {
         clientSource,
-        initial: { statuses: this.initial.statuses, nextCursor: this.initial.nextCursor },
+        initial: { statuses: this.initial.statuses, pinned: this.initial.pinned ?? [], nextCursor: this.initial.nextCursor },
         elsewhere: !account.bluesky && isElsewhere(this.instance),
       })
       // The server fetched them without the reader's token: no filters.
-      loadReaderViewFrom(this.instance, this.initial.statuses)
+      loadReaderViewFrom(this.instance, [...this.initial.pinned ?? [], ...this.initial.statuses])
     } else {
       const server = activeUser.value?.server ?? ''
       const cache = createAccountCache(clientSource)
@@ -209,6 +204,8 @@ export class CaribouProfile extends LitElement {
       // runs with a new array of the same statuses far more often than the
       // list changes. Assigning it would re-render the whole profile.
       if (!sameItems(next, this.statuses)) this.statuses = next
+      const pinned = store.pinned.value
+      if (!sameItems(pinned, this.pinned)) this.pinned = pinned
       this.hasMore = store.hasMore.value
       this.nextCursor = store.nextCursor.value
       this.errorMsg = store.error.value ? store.error.value.message || "Couldn't load posts." : null
@@ -239,7 +236,7 @@ export class CaribouProfile extends LitElement {
   // Untyped: `accountServer` is private, so it is not a key of `this`.
   protected override willUpdate(changed: PropertyValues) {
     // The page got the profile again in the background (`enterWithCache`).
-    if (changed.has('initial') && this.initial) this.store?.offer(this.initial.statuses)
+    if (changed.has('initial') && this.initial) this.store?.offer([...this.initial.pinned ?? [], ...this.initial.statuses])
     // The effect in bind() recomputes `canFetch` when a signal changes, but
     // `instance` and `accountServer` are Lit fields, not signals. A new host
     // must have the same effect without waiting for the next sign-in or
@@ -330,7 +327,7 @@ export class CaribouProfile extends LitElement {
     if (!store || this.retrying || this.errorMsg === null || !this.canFetch) return
     const button = e.currentTarget as HTMLElement
     const hadFocus = this.shadowRoot?.activeElement === button
-    const before = this.statuses.length
+    const before = this.pinned.length + this.statuses.length
     this.retrying = true
     try {
       await (store.nextCursor.peek() === null ? store.load() : store.loadMore())
@@ -368,6 +365,8 @@ export class CaribouProfile extends LitElement {
     if (!account && this.missing) return this.renderMissing()
     if (!account) return html`<div class="loading">Loading…</div>`
     const statuses = this.live ? this.statuses : (this.initial?.statuses ?? [])
+    const pinned = this.live ? this.pinned : (this.initial?.pinned ?? [])
+    const shown = [...pinned, ...statuses]
     // The cursor is opaque: the link carries it as the page named it, never
     // the last post's id. The hydrating render reads `initial`, as the
     // server did, so both write the same link.
@@ -384,7 +383,7 @@ export class CaribouProfile extends LitElement {
     const failed = this.live && (this.errorMsg !== null || this.retrying)
       && (this.canFetch || nextHref === null)
     // An empty page with more behind it is not the end (the link is there).
-    const empty = !failed && nextHref === null && statuses.length === 0
+    const empty = !failed && nextHref === null && shown.length === 0
     // `repeat` keys each row by status id, so a new page or a reordered list
     // moves the existing cards instead of rebuilding them — a card that is
     // rebuilt fetches its avatar again.
@@ -397,8 +396,8 @@ export class CaribouProfile extends LitElement {
       <caribou-profile-tabs handle=${linkHandle} tab=${this.tab}></caribou-profile-tabs>
       <div class="posts">
         <ul>
-          ${repeat(statuses, (s) => s.id, (s) => html`<li
-            ><caribou-status-card variant="timeline" data-status-id=${s.id} .status=${s}
+          ${repeat(shown, (s) => s.id, (s, i) => html`<li
+            ><caribou-status-card variant="timeline" ?pinned=${i < pinned.length} data-status-id=${s.id} .status=${s}
               instance=${this.instance || this.accountServer} filter-context="account"></caribou-status-card
           ></li>`)}
         </ul>
