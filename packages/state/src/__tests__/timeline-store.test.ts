@@ -122,12 +122,12 @@ describe('createTimelineStore', () => {
     expect(store.loading.value).toBe(false)
   })
 
-  it('poll() fills the newPosts buffer using sinceId=firstId; applyNewPosts prepends', async () => {
+  it('poll() fills the newPosts buffer using minId=firstId; applyNewPosts prepends', async () => {
     const calls: Array<unknown> = []
     const client = fakeClient(async (_k, params) => {
       calls.push(params)
       if (!params) return [makeStatus('b'), makeStatus('a')]
-      if (params.sinceId === 'b') return [makeStatus('d'), makeStatus('c')]
+      if (params.minId === 'b') return [makeStatus('d'), makeStatus('c')]
       return []
     })
     const store = createTimelineStore('home', { clientSource: () => client, pollIntervalMs: 0 })
@@ -201,7 +201,7 @@ describe('createTimelineStore', () => {
   it('newPosts exposes buffered statuses from the cache', async () => {
     const client = fakeClient(async (_k, params) => {
       if (!params) return [makeStatus('b')]
-      if (params.sinceId === 'b') return [makeStatus('c')]
+      if (params.minId === 'b') return [makeStatus('c')]
       return []
     })
     const store = createTimelineStore('home', { clientSource: () => client, pollIntervalMs: 0 })
@@ -222,11 +222,11 @@ describe('createTimelineStore', () => {
 describe('createTimelineStore — revisit', () => {
   it('refresh() puts newer posts in the buffer and leaves the list alone', async () => {
     const client = fakeClient(async (_kind, params) =>
-      params?.sinceId ? [makeStatus('c')] : [makeStatus('b'), makeStatus('a')])
+      params?.minId ? [makeStatus('c')] : [makeStatus('b'), makeStatus('a')])
     const store = createTimelineStore('home', { clientSource: () => client })
     await store.load()
     await store.refresh()
-    expect(client.fetchTimeline).toHaveBeenLastCalledWith('home', { sinceId: 'b' })
+    expect(client.fetchTimeline).toHaveBeenLastCalledWith('home', { minId: 'b', limit: 40 })
     expect(store.statusIds.value).toEqual(['b', 'a'])
     expect(store.newPostsCount.value).toBe(1)
     expect(store.refreshing.value).toBe(false)
@@ -239,7 +239,7 @@ describe('createTimelineStore — revisit', () => {
     })
     store._testOnlyPrepend([makeStatus('b')])
     await store.refresh()
-    expect(client.fetchTimeline).toHaveBeenCalledWith('home', { sinceId: 'b' })
+    expect(client.fetchTimeline).toHaveBeenCalledWith('home', { minId: 'b', limit: 40 })
   })
 
   it('refresh() loads an empty store', async () => {

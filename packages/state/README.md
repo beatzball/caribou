@@ -184,8 +184,14 @@ both networks. These add to them:
   In feed order (`timelineOrder` null) only checks fill the buffer, never
   page data. Each check asks from the top shown post, and its answer
   replaces the buffer. An answer that does not reach that post is a gap:
-  `gap` turns true, and `applyNewPosts()` replaces the list with it. No
-  view shows `gap` yet. One check runs at a time.
+  `gap` turns true, and `applyNewPosts()` replaces the list with it.
+  One check runs at a time.
+  A check of a sorted timeline pages forward from the newest known post
+  with `minId`, up to `TIMELINE_POLL_MAX_PAGES` pages of
+  `TIMELINE_POLL_PAGE` posts. `since_id` would answer the newest page and
+  lose the posts under it. When the pages run out it reads the newest page:
+  if that page does not reach the posts already read, it is a gap. Page data
+  that does not reach the newest known post is a gap too.
   Bookmarks take the feed-order path too; the real client answers a
   bookmarks check with an empty page, so bookmarks never fill the
   new-posts banner.

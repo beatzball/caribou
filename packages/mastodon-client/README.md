@@ -57,7 +57,8 @@ of Caribou never names masto's types.
 - `CaribouClient.timelineOrder(kind)` — how the timeline store orders
   new posts: a compare function, or null to keep the order the feed sent.
   Mastodon (`mastodonTimelineOrder`) sorts by id, newest first, except
-  bookmarks. With null, a check (`sinceId`: the top shown post) must
+  bookmarks. A check of a sorted timeline sends `minId`, the page just
+  above that post. With null, a check (`sinceId`: the top shown post) must
   answer every entry above that post, paging from the top until it meets
   it, and end with it. An answer that never meets it becomes the store's
   `gap`, which replaces the list when applied.

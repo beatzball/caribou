@@ -32,10 +32,13 @@ export interface CaribouClient {
   timelineOrder(kind: TimelineKind): TimelineOrder
   /**
    * A page of the timeline. `cursor` is a page's `nextCursor`, passed back
-   * as it came: the caller never makes one up.
+   * as it came: the caller never makes one up. `sinceId` answers the newest
+   * page above that post. `minId` answers the page just above it, to page
+   * forward without a hole; only a sorted timeline (`timelineOrder`) takes it.
    */
   fetchTimeline(kind: TimelineKind, params?: {
     sinceId?: string
+    minId?: string
     cursor?: string
     limit?: number
   }): Promise<TimelinePage>
@@ -501,6 +504,7 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
       return run(key, async (c) => {
         const listParams = {
           ...(params.sinceId ? { sinceId: params.sinceId } : {}),
+          ...(params.minId ? { minId: params.minId } : {}),
           ...(params.cursor ? { maxId: params.cursor } : {}),
           ...(params.limit ? { limit: params.limit } : {}),
         }

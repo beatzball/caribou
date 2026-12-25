@@ -31,11 +31,12 @@ export interface TimelineStore {
   newPosts:      ReadonlySignal<Status[]>
   newPostsCount: ReadonlySignal<number>
   /**
-   * In a timeline kept in feed order (`timelineOrder()` is null): true when
-   * the last check's answer did not reach the top post the list shows, so
-   * nothing joins it to the list. `newPosts` then holds that answer, and
-   * `applyNewPosts()` replaces the list with it instead of adding it on
-   * top. Never true for a sorted timeline. No view shows it yet.
+   * True when nothing joins `newPosts` to the list: posts between the two
+   * were not read. `applyNewPosts()` then replaces the list instead of
+   * adding on top. In feed order (`timelineOrder()` is null) the last check
+   * did not reach the top post the list shows. In a sorted timeline more
+   * posts came in than a check pages through, or page data (`offer`) did not
+   * reach the newest known post.
    */
   gap:           ReadonlySignal<boolean>
 
@@ -66,6 +67,12 @@ export interface TimelineStore {
    *  without a real Mastodon client. */
   _testOnlyPrepend(xs: Status[]): void
 }
+
+/** How many posts a check of a sorted timeline asks for at a time (Mastodon's maximum). */
+export const TIMELINE_POLL_PAGE = 40
+
+/** The most pages one check pages forward before it goes to the newest page. */
+export const TIMELINE_POLL_MAX_PAGES = 3
 
 export type TimelineOp = 'load' | 'loadMore' | 'poll'
 
@@ -147,7 +154,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   }
 
   async function runFetch(
-    params: { sinceId?: string; cursor?: string; limit?: number } | undefined,
+    params: { sinceId?: string; minId?: string; cursor?: string; limit?: number } | undefined,
     client = opts.clientSource(),
   ): Promise<[TimelinePage, CopySource]> {
     if (!client) return [Object.assign([], { nextCursor: null }), readerNow()]
@@ -194,12 +201,27 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   // A sorted timeline. Posts go to the buffer only when the list does not
   // show them yet; a post can come back from the page data and from a check
   // at once. A page can also bring posts older than one a check already
-  // found, so the buffer is kept in the client's order.
+  // found, so the buffer is kept in the client's order. Under a gap answer
+  // nothing is added: paging on from `gapCursor` brings those posts.
   function buffer(ids: string[], compare: NonNullable<TimelineOrder>) {
     const shown = new Set(statusIds.value)
-    const next = Array.from(new Set([...ids, ...newPostIds.value])).filter((id) => !shown.has(id))
+    const floor = gap.value ? newPostIds.value.at(-1) : undefined
+    const next = Array.from(new Set([...ids, ...newPostIds.value]))
+      .filter((id) => !shown.has(id) && (floor === undefined || compare(id, floor) <= 0))
     newPostIds.value = next.sort(compare)
   }
+
+  // A sorted timeline's newest page, when it does not reach down to the
+  // newest post read so far: it becomes the gap answer.
+  function startGap(ids: string[], nextCursor: string | null, compare: NonNullable<TimelineOrder>) {
+    newPostIds.value = Array.from(new Set(ids)).sort(compare)
+    gapCursor = nextCursor
+    gap.value = true
+  }
+
+  // True when a newest page reaches down to `known`, or is all there is.
+  const reaches = (page: Status[], nextCursor: string | null, known: string, compare: NonNullable<TimelineOrder>) =>
+    nextCursor === null || page.some((s) => compare(s.id, known) >= 0)
 
   // A timeline in feed order. Ids say nothing of age, so two pages cannot
   // be put in order by their posts, nor by when they arrived. So there is
@@ -307,16 +329,56 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
     // again since it went out, is dropped; the next check asks again.
     const stale = () => generation !== ownerGeneration() || epoch !== listEpoch
       || opts.clientSource()?.userKey !== client?.userKey
+    // A failed check earlier left an error; this one worked.
+    const worked = () => {
+      syncedAt.value = Date.now()
+      if (!olderPagePending()) succeed()
+    }
     try {
-      const [page, source] = await runFetch({ sinceId: first }, client)
-      if (stale()) return
+      if (!compare) {
+        const [page, source] = await runFetch({ sinceId: first }, client)
+        if (stale()) return
+        batch(() => {
+          worked()
+          answer(page, ingest(page, source))
+        })
+        return
+      }
+      // Page forward from the newest known post. `since_id` would give the
+      // newest page and leave a hole under it when more than a page came in.
+      const read: Array<[TimelinePage, CopySource]> = []
+      let top = first
+      let full = true
+      for (let i = 0; full && i < TIMELINE_POLL_MAX_PAGES; i++) {
+        const [page, source] = await runFetch({ minId: top, limit: TIMELINE_POLL_PAGE }, client)
+        if (stale()) return
+        read.push([page, source])
+        const before = top
+        for (const s of page) if (compare(s.id, top) < 0) top = s.id
+        // After a short page the next check goes on from its top. A page
+        // with nothing newer is from a server that does not know `min_id`.
+        full = page.length >= TIMELINE_POLL_PAGE && top !== before
+      }
+      if (full) {
+        // Too many to page through: take the newest page instead.
+        const [newest, source] = await runFetch({ limit: TIMELINE_POLL_PAGE }, client)
+        if (stale()) return
+        const next = newest.nextCursor ?? null
+        if (newest.length > 0 && !reaches(newest, next, top, compare)) {
+          batch(() => {
+            worked()
+            startGap(ingest(newest, source), next, compare)
+          })
+          return
+        }
+        read.push([newest, source])
+      }
       batch(() => {
-        syncedAt.value = Date.now()
-        // A failed check earlier left an error; this one worked.
-        if (!olderPagePending()) succeed()
-        const ids = ingest(page, source)
-        if (!compare) answer(page, ids)
-        else if (ids.length > 0) buffer(ids, compare)
+        worked()
+        const ids = read.flatMap(([page, source]) => ingest(page, source))
+        // The newest page can reach below the first post asked from.
+        const fresh = ids.filter((id) => compare(id, first) < 0)
+        if (fresh.length > 0) buffer(fresh, compare)
       })
     } catch (err) {
       if (!stale() && !olderPagePending()) fail(err, 'poll')
@@ -374,6 +436,13 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       // last check's answer; the next check sees the same entries anyway.
       const compare = order()
       if (!compare) return
+      // A page that ends above the newest known post leaves posts between
+      // the two that nobody has read.
+      const known = newPostIds.value[0] ?? statusIds.value[0]!
+      if (page.length > 0 && !reaches(page, nextCursor, known, compare)) {
+        startGap(ids, nextCursor, compare)
+        return
+      }
       // The page is newest first, so everything above the first post the
       // list already shows is new to the reader, including posts below one
       // a check has already put in the buffer.

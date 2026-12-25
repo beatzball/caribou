@@ -112,7 +112,7 @@ test('/home with activeUserKey renders timeline statuses from the fake Mastodon 
   // re-appends the same statuses and the timeline duplicates them.
   await page.route('**/api/v1/timelines/home*', (route) => {
     const u = new URL(route.request().url())
-    if (u.searchParams.get('since_id') || u.searchParams.get('max_id')) {
+    if (u.searchParams.get('min_id') || u.searchParams.get('max_id')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     }
     return route.fulfill({
@@ -160,7 +160,7 @@ test('/home keeps focus off the page after a keyboard Retry of older posts', asy
   let failOlder = true
   await page.route('**/api/v1/timelines/home*', (route) => {
     const u = new URL(route.request().url())
-    if (u.searchParams.get('since_id')) return route.fulfill({ json: [] })
+    if (u.searchParams.get('min_id')) return route.fulfill({ json: [] })
     const maxId = u.searchParams.get('max_id')
     if (maxId === null) return route.fulfill({ json: [makeStatus('c', '<p>newest</p>')] })
     if (failOlder) return route.fulfill({ status: 503, json: { error: 'unavailable' } })
@@ -192,7 +192,7 @@ test('/home moves focus to the new-posts button after a keyboard Retry at the to
   await page.route('**/api/v1/timelines/home*', (route) => {
     const u = new URL(route.request().url())
     if (u.searchParams.get('max_id')) return route.fulfill({ json: [] })
-    if (u.searchParams.get('since_id')) {
+    if (u.searchParams.get('min_id')) {
       if (failPoll) return route.fulfill({ status: 503, json: { error: 'unavailable' } })
       return route.fulfill({ json: [makeStatus('d', '<p>newer post</p>')] })
     }
@@ -229,7 +229,7 @@ test('/home surfaces a "new posts" banner when polling finds newer statuses', as
     if (u.searchParams.get('max_id')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     }
-    const since = u.searchParams.get('since_id')
+    const since = u.searchParams.get('min_id')
     if (since === 'a') {
       return route.fulfill({
         status: 200, contentType: 'application/json',
@@ -274,7 +274,7 @@ test('/home does not re-fetch avatar images when polling discovers new posts', a
     if (u.searchParams.get('max_id')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     }
-    const since = u.searchParams.get('since_id')
+    const since = u.searchParams.get('min_id')
     if (since === 'a') {
       return route.fulfill({
         status: 200, contentType: 'application/json',
