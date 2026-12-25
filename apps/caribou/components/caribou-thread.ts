@@ -1,4 +1,4 @@
-import { readingHeading } from './_shared-styles.js'
+import { noScriptText, readingHeading } from './_shared-styles.js'
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
@@ -6,12 +6,12 @@ import { effect } from '@preact/signals-core'
 import type { CaribouError, Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, createKeepAlive, createThreadStore,
-  type AsyncState, type ThreadContext, type ThreadStore,
+  type AsyncState, type ThreadContext, type ThreadPageCopy, type ThreadStore,
 } from '@beatzball/caribou-state'
 import './caribou-button.js'
 import './caribou-status-card.js'
 import { isCachedSnapshot } from './_page-cache.js'
-import { findShell, loadReaderViewFrom } from './_shell.js'
+import { findShell, loadReaderViewFrom, readerClientFor } from './_shell.js'
 import { currentBlueskyReader } from './_bluesky-moderation.js'
 
 const MAX_DEPTH = 3
@@ -39,6 +39,8 @@ function hasFailed(store: ThreadStore): boolean {
   return store.focused.peek().status === 'error' || store.context.peek().status === 'error'
 }
 
+const CONTEXT_FAILED = 'Could not load the rest of this thread.'
+
 function postErrorText(error: CaribouError): string {
   return error.code === 'not_found'
     ? 'This post is not available. It may be deleted, or you may not have access to it.'
@@ -54,11 +56,7 @@ function seedReader({ focused, ancestors, descendants }: ThreadInitial): string 
   return [...ancestors, ...descendants].every((s) => (s.bluesky?.viewerOf ?? null) === reader) ? reader : null
 }
 
-export interface ThreadInitial {
-  focused: Status
-  ancestors: Status[]
-  descendants: Status[]
-}
+export type ThreadInitial = ThreadPageCopy
 
 interface ThreadItem {
   status: Status
@@ -103,7 +101,7 @@ function threadItems({ focused, ancestors, descendants }: ThreadInitial): Thread
 
 @customElement('caribou-thread')
 export class CaribouThread extends LitElement {
-  static override styles = [readingHeading, css`
+  static override styles = [readingHeading, noScriptText, css`
     :host { display: block; }
     ul { list-style: none; padding: 0; margin: 0; }
     /* A card hidden by a filter, a mute or a block takes its row with it. */
@@ -148,7 +146,7 @@ export class CaribouThread extends LitElement {
     // nothing (the same guard as in `caribou-timeline`).
     if (this.store && changed.has('initial') && this.initial && !isCachedSnapshot(this.initial)) {
       this.store.offer(this.initial)
-      this.loadReaderView(this.initial)
+      this.readForReader(this.initial)
     }
   }
 
@@ -167,13 +165,16 @@ export class CaribouThread extends LitElement {
       // may hold new replies.
       if (this.initial && !isCachedSnapshot(this.initial)) {
         kept.offer(this.initial)
-        this.loadReaderView(this.initial)
+        this.readForReader(this.initial)
       }
+      // A Mastodon thread the server could not read (a private post): the
+      // reader's client is the only one that can bring its new replies.
+      if (!this.initial && client?.capabilities.network === 'mastodon') void kept.readAsReader()
     } else if (this.initial) {
       // A store seeded with the thread never touches the client, so a
       // signed-out reader gets a working thread too.
       this.store = createThreadStore(client!, this.statusId, { initial: this.initial })
-      this.loadReaderView(this.initial)
+      this.readForReader(this.initial)
     } else if (client) {
       this.store = createThreadStore(client, this.statusId, {})
       void this.store.load()
@@ -184,10 +185,17 @@ export class CaribouThread extends LitElement {
     if (this.isConnected) this.bind()
   }
 
+  // The server the page data came from.
+  private get instance(): string {
+    return findShell(this)?.getAttribute('instance') ?? ''
+  }
+
   // The server fetched the thread without the reader's token, so it has none
-  // of the reader's filters; ask again for the reader's copy.
-  private loadReaderView({ focused, ancestors, descendants }: ThreadInitial) {
-    loadReaderViewFrom(findShell(this)?.getAttribute('instance') ?? '', [...ancestors, focused, ...descendants])
+  // of the reader's filters, and misses the replies only the reader may see.
+  // Ask again for the reader's copy, when their account is on that server.
+  private readForReader({ focused, ancestors, descendants }: ThreadInitial) {
+    loadReaderViewFrom(this.instance, [...ancestors, focused, ...descendants])
+    if (!focused.bluesky && readerClientFor(this.instance)) void this.store!.readAsReader()
   }
 
   private bind() {
@@ -202,6 +210,13 @@ export class CaribouThread extends LitElement {
   private onRetry = async (e: Event) => {
     const store = this.store
     if (!store || this.retrying) return
+    // The server's own read failed, and no account here may ask that server
+    // by its ids: the page has to ask again. Or the account changed: the
+    // store's client is the earlier account's.
+    if (store.isStale() || this.initial && !readerClientFor(this.instance)) {
+      window.location.reload()
+      return
+    }
     const button = e.currentTarget as HTMLElement
     const hadFocus = this.shadowRoot?.activeElement === button
     this.retrying = true
@@ -234,11 +249,19 @@ export class CaribouThread extends LitElement {
     return this.retrying ? this.renderFailed('') : html`<div class="loading">${loading}</div>`
   }
 
+  // The server's render of a thread whose context it could not read, and the
+  // first client render: the browser may still get it.
+  private renderContextLater() {
+    return html`<div class="loading needs-script">Loading the rest of the thread…</div>
+      <p class="loading no-script">${CONTEXT_FAILED}</p>`
+  }
+
   override render() {
     const post: AsyncState<Status> = this.post.status === 'idle' && this.initial
       ? { status: 'ready', data: this.initial.focused } : this.post
     const context: AsyncState<ThreadContext> = this.context.status === 'idle' && this.initial
       ? { status: 'ready', data: this.initial } : this.context
+    const later = this.context.status === 'idle' && this.initial?.contextFailed === true
     if (post.status !== 'ready') {
       return html`<div><h1 class="reading-heading">Thread</h1>${this.renderPending(post, 'Loading…', postErrorText)}</div>`
     }
@@ -258,7 +281,8 @@ export class CaribouThread extends LitElement {
               filter-context="thread" .status=${status}></caribou-status-card
           ></li>`)}
         </ul>
-        ${this.renderPending(context, 'Loading the rest of the thread…', () => 'Could not load the rest of this thread.')}
+        ${later ? this.renderContextLater()
+          : this.renderPending(context, 'Loading the rest of the thread…', () => CONTEXT_FAILED)}
       </div>
     `
   }

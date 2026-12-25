@@ -1,6 +1,7 @@
 import { batch, signal, type ReadonlySignal, type Signal } from '@preact/signals-core'
-import type { CaribouClient, CaribouError, Status } from '@beatzball/caribou-mastodon-client'
+import { CaribouError, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
 import { cacheStatus, mergeStatus, readSource, type CopySource } from './caches.js'
+import { ownerGeneration } from './keep-alive.js'
 
 export type AsyncState<T> =
   | { status: 'idle' }
@@ -26,7 +27,22 @@ export interface ThreadStore {
    * server data). Posts already shown get their fresh copy in place; new
    * replies go after the last one, so nothing above the reader moves.
    */
-  offer(fresh: ThreadContext & { focused: Status }): void
+  offer(fresh: ThreadPageCopy): void
+  /**
+   * Reads the context with the reader's token, for a thread that came from
+   * page data: the server reads with no token, so it misses the replies only
+   * the reader may see. The first answer replaces the context; a later one
+   * adds its new replies at the end, like `offer`. A failure changes
+   * nothing. Asks at most once in `READER_READ_MS`. Call it only when the
+   * client's server is the one the page data came from.
+   */
+  readAsReader(): Promise<void>
+  /**
+   * True once the active account changed after this store was made. Its
+   * client is the earlier account's, so it asks nothing more and drops every
+   * answer that is still on its way.
+   */
+  isStale(): boolean
 
   /** Test-only — do not use in production code. Injects descendants directly
    *  into the context signal so integration tests can drive descendant-arrival
@@ -35,12 +51,18 @@ export interface ThreadStore {
   _testOnlySetDescendants(xs: Status[]): void
 }
 
+/** A thread as page data carries it. */
+export interface ThreadPageCopy extends ThreadContext {
+  focused: Status
+  /** The server could not read the context: both lists are empty. */
+  contextFailed?: boolean
+}
+
+/** A full page load mounts a thread twice; the second one does not ask again. */
+export const READER_READ_MS = 10_000
+
 export interface CreateThreadStoreOpts {
-  initial?: {
-    focused: Status
-    ancestors: Status[]
-    descendants: Status[]
-  }
+  initial?: ThreadPageCopy
 }
 
 export function createThreadStore(
@@ -58,30 +80,44 @@ export function createThreadStore(
     for (const s of opts.initial.ancestors) mergeStatus(s)
     for (const s of opts.initial.descendants) mergeStatus(s)
     focused.value = { status: 'ready', data: opts.initial.focused }
-    context.value = {
-      status: 'ready',
-      data: {
-        ancestors: opts.initial.ancestors,
-        descendants: opts.initial.descendants,
-      },
-    }
+    context.value = opts.initial.contextFailed
+      ? { status: 'error', error: new CaribouError('unknown', 'the server could not read the context') }
+      : {
+          status: 'ready',
+          data: {
+            ancestors: opts.initial.ancestors,
+            descendants: opts.initial.descendants,
+          },
+        }
   }
+
+  const madeFor = ownerGeneration()
+  const isStale = () => madeFor !== ownerGeneration()
 
   // One half of the thread: published as soon as it is here. A half that is
   // ready is not asked for again, and one on its way is shared, so a retry
   // of the half that failed does not wait for the other.
   function partLoader<T>(part: Signal<AsyncState<T>>, fetch: () => Promise<T>, cache: (data: T, source: CopySource) => void) {
     let running: Promise<void> | null = null
+    // An error, not "loading": the view may stay, and nothing else will come.
+    function settleStale() {
+      if (part.peek().status !== 'ready') {
+        part.value = { status: 'error', error: new CaribouError('unknown', 'the account changed') }
+      }
+    }
     async function run() {
+      if (isStale()) return settleStale()
       part.value = { status: 'loading' }
       const source = readSource(client.userKey)
       try {
         const data = await fetch()
+        if (isStale()) return settleStale()
         batch(() => {
           cache(data, source)
           part.value = { status: 'ready', data }
         })
       } catch (err) {
+        if (isStale()) return settleStale()
         // `offer` may have filled this half meanwhile; a late failure keeps it.
         if (part.peek().status !== 'ready') part.value = { status: 'error', error: err as CaribouError }
       }
@@ -90,25 +126,59 @@ export function createThreadStore(
   }
 
   const loadFocused = partLoader(focused, () => client.fetchStatus(statusId), (s, source) => { cacheStatus(s, source) })
-  const loadContext = partLoader(context, () => client.fetchThread(statusId), ({ ancestors, descendants }, source) => {
+  // Whether the context on screen was read by the client, and when.
+  let ownContext = false
+  let askedAt = -Infinity
+  function cacheContext({ ancestors, descendants }: ThreadContext, source: CopySource) {
     for (const s of [...ancestors, ...descendants]) cacheStatus(s, source)
-  })
+    ownContext = true
+  }
+  const loadContext = partLoader(context, () => {
+    askedAt = Date.now()
+    return client.fetchThread(statusId)
+  }, cacheContext)
 
   async function load(): Promise<void> {
     await Promise.all([loadFocused(), loadContext()])
   }
 
-  function offer(fresh: ThreadContext & { focused: Status }) {
+  async function readAsReader(): Promise<void> {
+    if (context.peek().status !== 'ready') return loadContext()
+    if (isStale() || Date.now() - askedAt < READER_READ_MS) return
+    askedAt = Date.now()
+    const source = readSource(client.userKey)
+    let fresh: ThreadContext
+    try {
+      fresh = await client.fetchThread(statusId)
+    } catch {
+      askedAt = -Infinity
+      return
+    }
+    // The account changed meanwhile: these posts are not for this reader.
+    if (isStale()) return
+    batch(() => {
+      const first = !ownContext
+      cacheContext(fresh, source)
+      if (first) context.value = { status: 'ready', data: fresh }
+      else addReplies(fresh, new Map([...fresh.ancestors, ...fresh.descendants].map((s) => [s.id, s])))
+    })
+  }
+
+  function offer(fresh: ThreadPageCopy) {
     batch(() => offerNow(fresh))
   }
 
   // A reply that the fresh thread no longer has stays, and a new ancestor is
   // not added: both would move the posts above the reader.
-  function offerNow(fresh: ThreadContext & { focused: Status }) {
+  function offerNow(fresh: ThreadPageCopy) {
     const byId = new Map<string, Status>()
     for (const s of [fresh.focused, ...fresh.ancestors, ...fresh.descendants]) byId.set(s.id, mergeStatus(s))
-    const latest = (s: Status) => byId.get(s.id) ?? s
     focused.value = { status: 'ready', data: byId.get(fresh.focused.id)! }
+    if (!fresh.contextFailed) addReplies(fresh, byId)
+  }
+
+  function addReplies(fresh: ThreadContext, byId: ReadonlyMap<string, Status>) {
+    const latest = (s: Status) => byId.get(s.id) ?? s
     if (context.value.status !== 'ready') {
       context.value = { status: 'ready', data: {
         ancestors: fresh.ancestors.map(latest), descendants: fresh.descendants.map(latest),
@@ -134,5 +204,5 @@ export function createThreadStore(
     context.value = { status: 'ready', data: { ancestors: currentAncestors, descendants: xs } }
   }
 
-  return { focused, context, load, offer, _testOnlySetDescendants }
+  return { focused, context, load, offer, readAsReader, isStale, _testOnlySetDescendants }
 }

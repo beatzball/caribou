@@ -134,9 +134,24 @@ describe('/@[handle]/[statusId] page SSR', () => {
     expect(out).not.toContain('<caribou-thread')
   })
 
-  it('renders an alert when the status could not be fetched', async () => {
+  it('a Mastodon post the server could not read is the loading shell: the reader may be able to', async () => {
     const out = await render({ kind: 'error', message: 'Error: 404', ...base })
-    expect(out).toMatch(/<article role="alert">\s*Couldn't load status focused\.\s*<\/article>/)
+    expect(out).toMatch(/<article class="needs-script" role="status" aria-busy="true">Loading…<\/article>/)
+    // Shown by CSS only when the browser runs no scripts.
+    expect(out).toMatch(/<article class="no-script">\s*Couldn't load status focused\.\s*<\/article>/)
+    expect(out).not.toContain('role="alert"')
     expect(out).not.toContain('Error: 404')
+  })
+
+  it('a Bluesky post the AppView could not give is an alert at once', async () => {
+    const out = await render({ kind: 'error', message: 'x', ...base, handle: 'alice.example.com' })
+    expect(out).toMatch(/<article role="alert">\s*Couldn't load status focused\.\s*<\/article>/)
+  })
+
+  it('a thread whose context failed shows the post and says that the rest is on its way', async () => {
+    const out = await render({ kind: 'ok', focused: THREAD.focused, ancestors: [], descendants: [], contextFailed: true, ...base })
+    expect(rows(out).map((r) => r.id)).toEqual(['focused'])
+    expect(out).toContain('<div class="loading needs-script">Loading the rest of the thread…</div>')
+    expect(out).toContain('<p class="loading no-script">Could not load the rest of this thread.</p>')
   })
 })

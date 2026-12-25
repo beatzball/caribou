@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { CaribouClient, Status } from '@beatzball/caribou-mastodon-client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CaribouError, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
 import { statusCache } from '../caches.js'
-import { createThreadStore } from '../thread-store.js'
+import { createThreadStore, READER_READ_MS } from '../thread-store.js'
+import { activeUserKey } from '../users.js'
 
 const FOCUSED = { id: '300', content: 'focused', account: { id: '42' } } as unknown as Status
 const ANC: Status[]  = [
@@ -136,6 +137,143 @@ describe('createThreadStore', () => {
     if (store.context.value.status !== 'ready') throw new Error('expected ready')
     expect(store.context.value.data.ancestors[0]?.id).toBe('299')
     expect(store.context.value.data.descendants.map((s) => s.id)).toEqual(['302'])
+  })
+})
+
+describe('ThreadStore.readAsReader', () => {
+  const st = (id: string) => ({ id, content: id, account: { id: '42' } }) as unknown as Status
+  const ids = (store: ReturnType<typeof createThreadStore>) =>
+    store.context.value.status === 'ready' ? store.context.value.data.descendants.map((s) => s.id) : store.context.value.status
+  const seeded = (fetchThread: unknown, extra: object = {}) => createThreadStore(
+    { fetchThread } as unknown as CaribouClient, '300',
+    { initial: { focused: st('300'), ancestors: [], descendants: [st('301'), st('303')], ...extra } })
+
+  it('puts the replies only the reader may see in their place', async () => {
+    const store = seeded(async () => ({ ancestors: [st('299')], descendants: [st('301'), st('302'), st('303')] }))
+    await store.readAsReader()
+    expect(ids(store)).toEqual(['301', '302', '303'])
+    expect(store.context.value).toMatchObject({ data: { ancestors: [{ id: '299' }] } })
+  })
+
+  it('asks once for a thread mounted twice, and again later: then new replies go last', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchThread = vi.fn(async () => ({ ancestors: [], descendants: [st('301'), st('303')] }))
+      const store = seeded(fetchThread)
+      await Promise.all([store.readAsReader(), store.readAsReader()])
+      await store.readAsReader()
+      expect(fetchThread).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(READER_READ_MS)
+      fetchThread.mockResolvedValue({ ancestors: [], descendants: [st('301'), st('302'), st('303')] })
+      await store.readAsReader()
+      expect(ids(store)).toEqual(['301', '303', '302'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a failure keeps the thread, and the next call asks again', async () => {
+    const fetchThread = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue({ ancestors: [], descendants: [] })
+    const store = seeded(fetchThread)
+    await store.readAsReader()
+    expect(ids(store)).toEqual(['301', '303'])
+    await store.readAsReader()
+    expect(ids(store)).toEqual([])
+  })
+
+  it('drops an answer that comes after the account changed', async () => {
+    let send!: (v: unknown) => void
+    const store = seeded(() => new Promise((r) => { send = r }))
+    const done = store.readAsReader()
+    activeUserKey.value = 'other@example.social'
+    send({ ancestors: [], descendants: [st('secret')] })
+    await done
+    activeUserKey.value = null
+    expect(ids(store)).toEqual(['301', '303'])
+    expect(statusCache.value.has('secret')).toBe(false)
+  })
+
+  it('a context the server could not read is an error until the reader reads it', async () => {
+    const store = seeded(async () => ({ ancestors: [], descendants: [st('301')] }), { descendants: [], contextFailed: true })
+    expect(ids(store)).toBe('error')
+    await store.readAsReader()
+    expect(ids(store)).toEqual(['301'])
+    // Page data with no replies never takes away the ones on screen.
+    store.offer({ focused: st('300'), ancestors: [], descendants: [], contextFailed: true })
+    expect(ids(store)).toEqual(['301'])
+  })
+})
+
+// Whoever is active when an answer lands, the store belongs to the account it
+// was made under.
+describe('a thread store after an account change', () => {
+  const st = (id: string) => ({ id, content: id, account: { id: '42' } }) as unknown as Status
+  const SEED = { focused: st('300'), ancestors: [], descendants: [], contextFailed: true }
+  function held() {
+    const out: { ok: () => void; fail: () => void }[] = []
+    const ask = (data: unknown) => vi.fn(() => new Promise<never>((res, rej) => {
+      out.push({ ok: () => { res(data as never) }, fail: () => { rej(new CaribouError('not_found', 'gone')) } })
+    }))
+    const client = {
+      userKey: 'a@example.social',
+      fetchStatus: ask(st('secret-post')), fetchThread: ask({ ancestors: [st('secret-up')], descendants: [st('secret-reply')] }),
+    }
+    return { client: client as unknown as CaribouClient, calls: client, out }
+  }
+  const code = (x: { status: string; error?: { code: string } }) => x.status === 'error' ? x.error!.code : x.status
+
+  beforeEach(() => {
+    statusCache.value = new Map()
+    activeUserKey.value = 'a@example.social'
+  })
+  afterEach(() => { activeUserKey.value = null })
+
+  for (const how of ['ok', 'fail'] as const) {
+    it(`load(): both halves drop a late answer (${how}) and do not stay loading`, async () => {
+      const { client, out } = held()
+      const store = createThreadStore(client, '300', {})
+      const done = store.load()
+      activeUserKey.value = 'b@example.social'
+      for (const o of out) o[how]()
+      await done
+      expect([code(store.focused.value), code(store.context.value)]).toEqual(['unknown', 'unknown'])
+      expect([...statusCache.value.keys()]).toEqual([])
+    })
+
+    it(`readAsReader() after contextFailed drops a late answer (${how}) and does not stay loading`, async () => {
+      const { client, out } = held()
+      const store = createThreadStore(client, '300', { initial: SEED })
+      const done = store.readAsReader()
+      activeUserKey.value = 'b@example.social'
+      out[0]![how]()
+      await done
+      expect(code(store.context.value)).toBe('unknown')
+      expect(store.focused.value.status).toBe('ready')
+      expect([...statusCache.value.keys()]).toEqual(['300'])
+    })
+  }
+
+  it('an account change and back (A, B, A) drops the answer too', async () => {
+    const { client, out } = held()
+    const store = createThreadStore(client, '300', {})
+    const done = store.load()
+    activeUserKey.value = 'b@example.social'
+    activeUserKey.value = 'a@example.social'
+    for (const o of out) o.ok()
+    await done
+    expect([code(store.focused.value), code(store.context.value)]).toEqual(['unknown', 'unknown'])
+  })
+
+  it('asks nothing more with the earlier account\'s client', async () => {
+    const { client, calls } = held()
+    const empty = createThreadStore(client, '300', {})
+    const failed = createThreadStore(client, '300', { initial: SEED })
+    const ready = createThreadStore(client, '300', { initial: { ...SEED, contextFailed: false } })
+    activeUserKey.value = 'b@example.social'
+    await Promise.all([empty.load(), failed.readAsReader(), ready.readAsReader()])
+    expect(calls.fetchStatus).not.toHaveBeenCalled()
+    expect(calls.fetchThread).not.toHaveBeenCalled()
+    expect([code(empty.focused.value), code(empty.context.value), code(ready.context.value)]).toEqual(['unknown', 'unknown', 'ready'])
   })
 })
 

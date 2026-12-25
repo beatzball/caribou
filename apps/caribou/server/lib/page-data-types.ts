@@ -44,6 +44,8 @@ export type ThreadPageData =
       focused: Status
       ancestors: Status[]
       descendants: Status[]
+      /** The post was read but its context was not: both lists are empty. */
+      contextFailed?: boolean
     }
 
 export type AuthRequiredOnlyPageData = AuthRequired

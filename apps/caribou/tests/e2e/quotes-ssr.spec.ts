@@ -117,6 +117,9 @@ for (const state of ['muted_account', 'blocked_account'] as const) {
       localStorage.setItem('caribou.users', JSON.stringify([[session.userKey, session]]))
       localStorage.setItem('caribou.activeUserKey', JSON.stringify(session.userKey))
     })
+    // The thread's replies, read again with the reader's token (#350).
+    await page.route('https://example.social/api/v1/statuses/quoting-1/context', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{"ancestors":[],"descendants":[]}' }))
     const asked: string[][] = []
     let failReader = false
     await page.route('https://example.social/api/v1/statuses?*', async (route) => {
