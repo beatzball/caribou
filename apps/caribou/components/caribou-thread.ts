@@ -217,7 +217,10 @@ export class CaribouThread extends LitElement {
     const store = this.store!
     this.dispose?.()
     // A reply the reader sends from this page shows here.
-    const onPosted = (e: Event) => { store.addOwn((e as CustomEvent<PostedDetail>).detail.status) }
+    const onPosted = (e: Event) => {
+      const { status, userKey } = (e as CustomEvent<PostedDetail>).detail
+      store.addOwn(status, userKey)
+    }
     window.addEventListener('caribou:posted', onPosted)
     const stop = effect(() => {
       this.post = store.focused.value

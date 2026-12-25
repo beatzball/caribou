@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CaribouError, type Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUserKey, addUserSession, clearKeptAlive, READER_READ_MS, users,
@@ -406,8 +406,14 @@ describe('<caribou-thread> — fresh thread on a revisit', () => {
 })
 
 describe('<caribou-thread> — a reply the reader sends (#362)', () => {
-  const posted = async (el: CaribouThread, s: Status) => {
-    window.dispatchEvent(new CustomEvent('caribou:posted', { detail: { status: s } }))
+  const ME = 'alice@example.social'
+  beforeEach(() => {
+    addUserSession({
+      userKey: ME, server: 'example.social', token: 'TOKEN', vapidKey: '', account: ACCT, createdAt: 1,
+    } as unknown as UserSession)
+  })
+  const posted = async (el: CaribouThread, s: Status, userKey = ME) => {
+    window.dispatchEvent(new CustomEvent('caribou:posted', { detail: { status: s, userKey } }))
     await flush()
     await el.updateComplete
   }
@@ -420,6 +426,12 @@ describe('<caribou-thread> — a reply the reader sends (#362)', () => {
     await posted(el, status('mine', 'c'))
     expect(shown(el)).toEqual([['a', undefined], ['f', undefined], ['c', '1'], ['h', '1'], ['mine', '2']])
     expect(cards(el).slice(0, 4)).toEqual(before)
+  })
+
+  it('a reply from another account does not show, though the parent has the same id', async () => {
+    const el = await mount({ focused: F, ancestors: [], descendants: [] })
+    await posted(el, status('mine', 'f'), 'bob@example.social')
+    expect(shown(el)).toEqual([['f', undefined]])
   })
 
   it('works for a Bluesky thread, whose ids are AT URIs', async () => {

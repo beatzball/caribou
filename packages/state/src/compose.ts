@@ -3,6 +3,7 @@ import type {
   BlueskyBlobRef, BlueskyGates, BlueskyPostRecord, BlueskyStrongRef, CaribouClient, MediaAttachmentType, Status, StatusVisibility,
 } from '@beatzball/caribou-mastodon-client'
 import { cacheStatus } from './caches.js'
+import { activeUserKey } from './users.js'
 import { hasBlueskyGates } from './bluesky-gates.js'
 
 export interface DraftMedia {
@@ -344,7 +345,8 @@ export function clearDraft(userKey: UserKey, slot: DraftSlot): void {
   writeAll(userKey, all)
 }
 
-export interface PostedDetail { status: Status }
+/** `userKey`: the account that sent the post. Ids are its server's. */
+export interface PostedDetail { status: Status; userKey: UserKey }
 
 // Posts the draft, then clears it. On failure the draft stays stored and
 // the error is rethrown for the caller to show.
@@ -367,9 +369,12 @@ export async function postDraft(
     } : {}),
   }, { idempotencyKey: draft.idempotencyKey })
   clearDraft(client.userKey, slot)
+  // The account can change while the post is out, and the page stays until
+  // the next one loads. The post is not for the new account's page or cache.
+  if (activeUserKey.peek() !== client.userKey) return status
   cacheStatus(status)
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent<PostedDetail>('caribou:posted', { detail: { status } }))
+    window.dispatchEvent(new CustomEvent<PostedDetail>('caribou:posted', { detail: { status, userKey: client.userKey } }))
   }
   return status
 }
