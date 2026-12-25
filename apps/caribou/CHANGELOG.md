@@ -1,5 +1,11 @@
 # caribou-app
 
+## 0.21.0
+
+### Minor Changes
+
+- [#520](https://github.com/beatzball/caribou/pull/520) [`6647c08`](https://github.com/beatzball/caribou/commit/6647c0862a0db3a0e4e1b180dda25dfc85250370) Thanks [@beatzball](https://github.com/beatzball)! - Signed-out pages follow the light or dark setting of the visitor's system. A theme that the reader chose on this device stays, also after a sign-out.
+
 ## 0.20.0
 
 ### Minor Changes
