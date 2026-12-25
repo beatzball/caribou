@@ -246,6 +246,75 @@ describe('ThreadStore.readAsReader', () => {
   })
 })
 
+describe('ThreadStore.readAgain', () => {
+  const st = (id: string, content = id) => ({ id, content, account: { id: '42' } }) as unknown as Status
+  const CONTEXT = { ancestors: [], descendants: [st('301')] }
+  const shown = (store: ReturnType<typeof createThreadStore>) => {
+    const post = store.focused.value
+    return post.status === 'ready' ? post.data.content : post.status === 'error' ? post.error.code : post.status
+  }
+  async function loaded(fetchStatus: ReturnType<typeof vi.fn>, opts: { accept?: (s: Status) => boolean } = {}) {
+    const fetchThread = vi.fn(async () => CONTEXT)
+    const store = createThreadStore({ fetchStatus, fetchThread } as unknown as CaribouClient, '300', opts)
+    await store.load()
+    vi.advanceTimersByTime(READER_READ_MS)
+    return { store, fetchThread }
+  }
+  beforeEach(() => { statusCache.value = new Map(); vi.useFakeTimers() })
+  afterEach(() => { activeUserKey.value = null; vi.useRealTimers() })
+
+  it('reads the post and the replies, and shows the newer post in place', async () => {
+    const { store, fetchThread } = await loaded(vi.fn().mockResolvedValueOnce(st('300')).mockResolvedValue(st('300', 'newer')))
+    const done = store.readAgain()
+    expect(shown(store)).toBe('300')
+    await done
+    expect(shown(store)).toBe('newer')
+    expect(statusCache.value.get('300')?.content).toBe('newer')
+    expect(fetchThread).toHaveBeenCalledTimes(2)
+  })
+
+  it('a post that is gone ends as not_found, and load() asks for it again', async () => {
+    const { store } = await loaded(vi.fn().mockResolvedValueOnce(st('300'))
+      .mockRejectedValueOnce(new CaribouError('not_found', 'gone')).mockResolvedValue(st('300', 'back')))
+    await store.readAgain()
+    expect(shown(store)).toBe('not_found')
+    await store.load()
+    expect(shown(store)).toBe('back')
+  })
+
+  it('a post that `accept` now refuses ends as not_found', async () => {
+    const accept = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+    const { store } = await loaded(vi.fn(async () => st('300')), { accept })
+    await store.readAgain()
+    expect(shown(store)).toBe('not_found')
+  })
+
+  it('any other failure keeps the post, and the next call asks again', async () => {
+    const fetchStatus = vi.fn().mockResolvedValueOnce(st('300'))
+      .mockRejectedValueOnce(new CaribouError('unreachable', 'network')).mockResolvedValue(st('300', 'newer'))
+    const { store } = await loaded(fetchStatus)
+    await store.readAgain()
+    expect(shown(store)).toBe('300')
+    await store.readAgain()
+    expect(shown(store)).toBe('newer')
+    await store.readAgain()
+    expect(fetchStatus).toHaveBeenCalledTimes(3)
+  })
+
+  it.each(['ok', 'gone'])('drops an answer (%s) that comes after the account changed', async (how) => {
+    let end!: () => void
+    const { store } = await loaded(vi.fn().mockResolvedValueOnce(st('300')).mockReturnValue(new Promise((res, rej) => {
+      end = () => { if (how === 'ok') res(st('300', 'secret')); else rej(new CaribouError('not_found', 'gone')) }
+    })))
+    const done = store.readAgain()
+    activeUserKey.value = 'other@example.social'
+    end()
+    await done
+    expect(shown(store)).toBe('300')
+    expect(statusCache.value.get('300')?.content).not.toBe('secret')
+  })
+})
+
 // Whoever is active when an answer lands, the store belongs to the account it
 // was made under.
 describe('a thread store after an account change', () => {

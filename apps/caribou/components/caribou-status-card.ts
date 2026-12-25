@@ -1607,7 +1607,7 @@ export class CaribouStatusCard extends LitElement {
                      loading="lazy"
                      decoding="async"
                      @error=${this.onAvatarError} />
-                <strong ?data-title-name=${!!threadTitleName(this.status ?? undefined)}>${authorName}</strong>
+                <strong ?data-title-name=${!!threadTitleName({ ...display, bluesky: live ?? undefined })}>${authorName}</strong>
                 <span class="acct">@${display.account.acct}</span>
               </a>
               ${this.renderPermalink(display, html`<time datetime=${dt}>${timeLabel}</time>`, timeLabel)}

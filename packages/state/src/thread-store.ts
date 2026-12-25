@@ -38,6 +38,13 @@ export interface ThreadStore {
    */
   readAsReader(): Promise<void>
   /**
+   * `readAsReader`, and the post too: for a kept thread that has no page data,
+   * so nothing else would say that the post was edited, deleted or closed to
+   * the reader. A post that is gone ends as `not_found`; any other failure
+   * keeps it. The post is asked for at most once in `READER_READ_MS`.
+   */
+  readAgain(): Promise<void>
+  /**
    * True once the active account changed after this store was made. Its
    * client is the earlier account's, so it asks nothing more and drops every
    * answer that is still on its way.
@@ -137,11 +144,14 @@ export function createThreadStore(
     return () => part.peek().status === 'ready' ? Promise.resolve() : (running ??= run().finally(() => { running = null }))
   }
 
-  const loadFocused = partLoader(focused, async () => {
+  let postAskedAt = -Infinity
+  async function fetchPost(): Promise<Status> {
+    postAskedAt = Date.now()
     const post = await client.fetchStatus(statusId)
     if (opts.accept && !opts.accept(post)) throw new CaribouError('not_found', 'another author\'s post')
     return post
-  }, cached)
+  }
+  const loadFocused = partLoader(focused, fetchPost, cached)
   // Whether the context on screen was read by the client, and when.
   let ownContext = opts.initial?.source !== undefined
   let askedAt = -Infinity
@@ -178,6 +188,28 @@ export function createThreadStore(
       if (first) context.value = { status: 'ready', data: fresh }
       else addReplies(fresh, new Map([...fresh.ancestors, ...fresh.descendants].map((s) => [s.id, s])))
     })
+  }
+
+  async function readPostAgain(): Promise<void> {
+    if (focused.peek().status !== 'ready') return loadFocused()
+    if (isStale() || Date.now() - postAskedAt < READER_READ_MS) return
+    const source = readSource(client.userKey)
+    try {
+      const post = await fetchPost()
+      if (isStale()) return
+      batch(() => {
+        cached(post, source)
+        focused.value = { status: 'ready', data: post }
+      })
+    } catch (err) {
+      if (isStale()) return
+      if ((err as CaribouError).code === 'not_found') focused.value = { status: 'error', error: err as CaribouError }
+      else postAskedAt = -Infinity
+    }
+  }
+
+  async function readAgain(): Promise<void> {
+    await Promise.all([readPostAgain(), readAsReader()])
   }
 
   function offer(fresh: ThreadPageCopy) {
@@ -220,5 +252,5 @@ export function createThreadStore(
     context.value = { status: 'ready', data: { ancestors: currentAncestors, descendants: xs } }
   }
 
-  return { focused, context, load, offer, readAsReader, isStale, _testOnlySetDescendants }
+  return { focused, context, load, offer, readAsReader, readAgain, isStale, _testOnlySetDescendants }
 }
