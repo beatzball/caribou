@@ -23,8 +23,11 @@ test('offline, a page that is not loaded yet says so, and Retry opens it', async
   await expect(page.locator('page-about')).toHaveCount(0)
   await expect(page.locator('litro-outlet')).toBeFocused()
 
-  // Still offline: the message comes back.
+  // Still offline: the message comes back. It is a new element; wait for that,
+  // or this Retry could still run when the network returns.
+  await page.evaluate(() => document.querySelector('caribou-load-failed')!.setAttribute('data-first', ''))
   await alert.getByRole('button', { name: 'Retry' }).click()
+  await page.locator('caribou-load-failed:not([data-first])').waitFor()
   await expect(alert).toBeVisible()
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)
 
