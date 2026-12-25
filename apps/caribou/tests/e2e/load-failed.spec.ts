@@ -1,0 +1,58 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// The router sets the address before a page's code arrives. When the code
+// cannot load, the old page must not stay under the new address and title.
+
+async function settled(page: Page) {
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+}
+const nav = (page: Page, name: string) =>
+  page.locator('litro-outlet > :not([hidden]) caribou-nav-rail').getByRole('link', { name, exact: true })
+
+test('offline, a page that is not loaded yet says so, and Retry opens it', async ({ page, context }) => {
+  await page.goto('/about')
+  await settled(page)
+  await page.evaluate(() => window.scrollTo(0, 200))
+  await context.setOffline(true)
+  await nav(page, 'Settings').click()
+
+  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page).toHaveTitle('Settings · Caribou')
+  const alert = page.getByRole('alert').filter({ hasText: 'This page could not load' })
+  await expect(alert).toContainText('You are offline')
+  await expect(page.locator('page-about')).toHaveCount(0)
+  await expect(page.locator('litro-outlet')).toBeFocused()
+
+  // Still offline: the message comes back.
+  await alert.getByRole('button', { name: 'Retry' }).click()
+  await expect(alert).toBeVisible()
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+
+  await context.setOffline(false)
+  await alert.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.locator('litro-outlet > page-settings')).toBeVisible()
+  await expect(alert).toHaveCount(0)
+  await expect(page).toHaveTitle('Settings · Caribou')
+})
+
+test('offline, Back from the message shows the page the reader left', async ({ page, context }) => {
+  await page.goto('/about')
+  await settled(page)
+  await context.setOffline(true)
+  await nav(page, 'Settings').click()
+  await expect(page.getByText('This page could not load')).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/about$/)
+  await expect(page).toHaveTitle('About · Caribou')
+  await expect(page.locator('litro-outlet > page-about')).toBeVisible()
+  await expect(page.getByText('This page could not load')).toHaveCount(0)
+})
+
+test('on a full load the page from the server stays when its code cannot load', async ({ page }) => {
+  await page.route(/\/_litro\/assets\/about-[\w-]+\.js$/, (route) => route.fulfill({ status: 404, body: 'not found' }))
+  await page.goto('/about')
+  // One reload is the stale-build recovery; then the page stays.
+  await page.waitForTimeout(1500)
+  await expect(page.getByRole('heading', { name: 'About' })).toBeVisible()
+  await expect(page.getByText('This page could not load')).toHaveCount(0)
+})

@@ -69,6 +69,39 @@ describe('stale build reload', () => {
     expect(assign).toHaveBeenCalledOnce()
   })
 
+  it('offline, it asks for a retry and loads the page again on it', async () => {
+    env.up = false
+    const action = vi.fn<() => Promise<void>>().mockRejectedValueOnce(loadError()).mockResolvedValueOnce()
+    let retry!: () => void
+    const failed = vi.fn(() => new Promise<void>((r) => { retry = r }))
+    const [route] = withStaleBuildReload([{ path: '/local', action }], env, failed)
+    const done = vi.fn()
+    void Promise.resolve(route!.action!()).then(done)
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce())
+    expect(done).not.toHaveBeenCalled()
+    retry()
+    await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
+    expect(action).toHaveBeenCalledTimes(2)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('a page the reader has left fails in silence', async () => {
+    env.up = false
+    const failed = vi.fn(() => null)
+    let fail!: () => void
+    const action = () => new Promise<void>((_, reject) => { fail = () => reject(loadError()) })
+    const [route] = withStaleBuildReload([{ path: '/local', action }], env, failed)
+    const from = location.href
+    const done = vi.fn()
+    void Promise.resolve(route!.action!()).then(done, done)
+    history.pushState(null, '', '/elsewhere')
+    fail()
+    await new Promise((r) => setTimeout(r, 0))
+    history.pushState(null, '', from)
+    expect(failed).not.toHaveBeenCalled()
+    expect(done).not.toHaveBeenCalled()
+  })
+
   it('a module that loaded and threw is not a stale tab', async () => {
     const [route] = withStaleBuildReload([{ path: '/local', action: () => Promise.reject(new ReferenceError('x is not defined')) }], env)
     await expect(route!.action!()).rejects.toThrow('x is not defined')

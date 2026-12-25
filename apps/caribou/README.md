@@ -143,11 +143,15 @@ did not happen (a download, Stop) does not turn the recovery off.
 `pagehide` sets it again, in case a tap or a key while a slow page leaves
 turned it off and an engine drops an import after `pagehide` (not seen in
 a real engine yet; #322).
+When a full load would not help (offline, or the chunk is missing in this
+build too), `caribou-load-failed.ts` takes the place of the old page, with the
+shell and a Retry button. The router has set the address by then, so the old
+page must not stay under it. On a full load the server's page stays.
 During a rolling deploy the HTML of one build can reach the other for its
 entry; any query other than none or exactly this build's `?v=` is answered
 `no-store` (`server/plugins/app-entry-cache.ts`), so no browser keeps the
 wrong app under that URL.
-`tests/e2e/stale-build.spec.ts` covers all four.
+`tests/e2e/stale-build.spec.ts` and `tests/e2e/load-failed.spec.ts` cover this.
 
 **Test for the server with `typeof window === 'undefined'`, not `isServer`.**
 Vitest loads `lit` under Node's `node` export condition, so Lit's `isServer`

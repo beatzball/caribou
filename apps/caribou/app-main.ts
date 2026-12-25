@@ -19,6 +19,7 @@ import {
 } from './components/_switch-account.js'
 import { installPreloadErrorReload, withStaleBuildReload } from './components/_stale-build.js'
 import { earlyPresses, holdFirstSwapWhilePressed, type UpdateCompletePrototype } from './components/_first-swap.js'
+import { showLoadFailed } from './components/caribou-load-failed.js'
 import { startTheme } from './components/_theme.js'
 import { startTextSize } from './components/_text-size.js'
 import { startAccent } from './components/_accent.js'
@@ -88,7 +89,7 @@ if (typeof window !== 'undefined') {
 const outlet = document.querySelector('litro-outlet') as (Element & { routes: unknown }) | null
 if (outlet) {
   startRouteTitles(outlet)
-  outlet.routes = withStaleBuildReload(routes)
+  outlet.routes = withStaleBuildReload(routes, undefined, () => showLoadFailed(outlet))
 } else {
   console.warn('[litro] <litro-outlet> not found — router will not start.')
 }

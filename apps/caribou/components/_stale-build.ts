@@ -119,18 +119,29 @@ interface RouteWithAction {
  * `location.href` is the page the reader asked for. A module that loaded and
  * threw is a bug in this build, not a stale tab, so its error goes on to the
  * router as before.
+ *
+ * When a load would not help (offline, or this build's chunk stays missing),
+ * `failed` tells the reader and resolves when they want another try. The
+ * router waits meanwhile; a move to another page overtakes the wait. Without
+ * `failed`, or when it returns null, the error goes on to the router.
  */
-export function withStaleBuildReload<R extends RouteWithAction>(routes: R[], env?: StaleBuildEnv): R[] {
+export function withStaleBuildReload<R extends RouteWithAction>(
+  routes: R[], env?: StaleBuildEnv, failed?: () => Promise<void> | null,
+): R[] {
   return routes.map((route) => {
     const action = route.action
     if (!action) return route
     return {
       ...route,
       action: async () => {
-        try {
-          await action()
+        const { pathname } = location
+        for (;;) try {
+          return await action()
         } catch (err) {
           if (!isModuleLoadError(err)) throw err
+          // The reader went on to another page while this one loaded. The
+          // router has dropped this move; its failure is not theirs to see.
+          if (location.pathname !== pathname) return new Promise<never>(() => {})
           // The browser dropped the import because the page is leaving: the
           // reader's own navigation is under way. Keep the router waiting,
           // as below; a load now would cancel that navigation.
@@ -140,7 +151,9 @@ export function withStaleBuildReload<R extends RouteWithAction>(routes: R[], env
           // The page is going away. Keep the router waiting rather than let
           // it mount an element whose class never loaded.
           if (reloadOnce(location.href, env)) return new Promise<never>(() => {})
-          throw err
+          const retry = failed?.()
+          if (!retry) throw err
+          await retry
         }
       },
     }
