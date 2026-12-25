@@ -405,6 +405,39 @@ describe('<caribou-thread> — fresh thread on a revisit', () => {
   })
 })
 
+describe('<caribou-thread> — a reply the reader sends (#362)', () => {
+  const posted = async (el: CaribouThread, s: Status) => {
+    window.dispatchEvent(new CustomEvent('caribou:posted', { detail: { status: s } }))
+    await flush()
+    await el.updateComplete
+  }
+  const shown = (el: CaribouThread) => cards(el).map((c) => [c.dataset.id, c.dataset.depth])
+
+  it('shows last, with the indent of a reply to its parent, and no row above moves', async () => {
+    const H = status('h', 'f')
+    const el = await mount({ focused: F, ancestors: [A], descendants: [C, H] })
+    const before = cards(el)
+    await posted(el, status('mine', 'c'))
+    expect(shown(el)).toEqual([['a', undefined], ['f', undefined], ['c', '1'], ['h', '1'], ['mine', '2']])
+    expect(cards(el).slice(0, 4)).toEqual(before)
+  })
+
+  it('works for a Bluesky thread, whose ids are AT URIs', async () => {
+    const uri = (rkey: string) => `at://did:plc:alice/app.bsky.feed.post/${rkey}`
+    const el = await mount({ focused: status(uri('f'), null), ancestors: [], descendants: [] }, uri('f'))
+    await posted(el, status(uri('mine'), uri('f')))
+    expect(shown(el)).toEqual([[uri('f'), undefined], [uri('mine'), '1']])
+  })
+
+  it('a thread that left the page does not listen', async () => {
+    const el = await mount({ focused: F, ancestors: [], descendants: [] })
+    const store = (el as unknown as { store: ThreadStore }).store
+    el.remove()
+    await posted(el, status('mine', 'f'))
+    expect(store.context.value).toMatchObject({ data: { descendants: [] } })
+  })
+})
+
 describe('<caribou-thread> — cached snapshot', () => {
   // #108 item 6, as in `caribou-timeline`: a snapshot is what the store was
   // filled from, so it must not be offered back as fresh data.

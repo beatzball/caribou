@@ -430,6 +430,85 @@ describe('ThreadStore.readAgain', () => {
   })
 })
 
+describe('ThreadStore.addOwn', () => {
+  const st = (id: string, inReplyToId: string | null = null, content = id) =>
+    ({ id, content, inReplyToId, account: { id: '42' } }) as unknown as Status
+  const SEED = { focused: st('300'), ancestors: [st('299')], descendants: [st('301', '300'), st('302', '300')] }
+  const MINE = st('310', '301')
+  const ids = (store: ReturnType<typeof createThreadStore>) =>
+    store.context.value.status === 'ready' ? store.context.value.data.descendants.map((s) => s.id) : store.context.value.status
+  const seeded = (client: object = {}, opts: object = {}) =>
+    createThreadStore(client as CaribouClient, '300', { initial: SEED, ...opts })
+  beforeEach(() => { statusCache.value = new Map() })
+  afterEach(() => { activeUserKey.value = null; vi.useRealTimers() })
+
+  it('a reply to the post, to a reply, or to the reader\'s own new reply goes last, once', () => {
+    const store = seeded()
+    store.addOwn(MINE)
+    store.addOwn(MINE)
+    store.addOwn(st('311', '310'))
+    store.addOwn(st('312', '300'))
+    expect(ids(store)).toEqual(['301', '302', '310', '311', '312'])
+  })
+
+  it('a new post, a reply to a post above, and a reply in another thread are left out', () => {
+    const store = seeded()
+    for (const s of [st('310'), st('311', '299'), st('312', '900')]) store.addOwn(s)
+    expect(ids(store)).toEqual(['301', '302'])
+  })
+
+  it('is left out of a thread from another server: the same id is another post there', () => {
+    const store = seeded({}, { elsewhere: true })
+    store.addOwn(MINE)
+    expect(ids(store)).toEqual(['301', '302'])
+  })
+
+  it('a refetch that has it shows it once, with the newer copy', async () => {
+    vi.useFakeTimers()
+    const newer = st('310', '301', 'newer')
+    const fetchThread = vi.fn(async () => ({ ancestors: [], descendants: [st('301', '300'), newer, st('302', '300')] }))
+    const store = seeded({ fetchThread }, { initial: { ...SEED, source: readSource(null as never) } })
+    store.addOwn(MINE)
+    await store.readAsReader()
+    expect(ids(store)).toEqual(['301', '302', '310'])
+    expect(store.context.value).toMatchObject({ data: { descendants: [{}, {}, { content: 'newer' }] } })
+    store.offer({ ...SEED, descendants: [st('301', '300'), newer, st('302', '300')] })
+    expect(ids(store)).toEqual(['301', '302', '310'])
+  })
+
+  it('a refetch from before it was sent does not take it away', async () => {
+    let send!: (v: unknown) => void
+    const store = seeded({ fetchThread: () => new Promise((r) => { send = r }) })
+    const done = store.readAsReader()
+    store.addOwn(MINE)
+    send({ ancestors: [], descendants: SEED.descendants })
+    await done
+    expect(ids(store)).toEqual(['301', '302', '310'])
+    store.offer(SEED)
+    expect(ids(store)).toEqual(['301', '302', '310'])
+  })
+
+  it('sent while the replies are on their way: shows when they come', async () => {
+    let send!: (v: unknown) => void
+    const store = createThreadStore({
+      fetchStatus: async () => st('300'), fetchThread: () => new Promise((r) => { send = r }),
+    } as unknown as CaribouClient, '300', {})
+    const done = store.load()
+    store.addOwn(MINE)
+    expect(ids(store)).toBe('loading')
+    send(SEED)
+    await done
+    expect(ids(store)).toEqual(['301', '302', '310'])
+  })
+
+  it('a reply sent as another account is not added to the earlier account\'s thread', () => {
+    const store = seeded()
+    activeUserKey.value = 'other@example.social'
+    store.addOwn(MINE)
+    expect(ids(store)).toEqual(['301', '302'])
+  })
+})
+
 // Whoever is active when an answer lands, the store belongs to the account it
 // was made under.
 describe('a thread store after an account change', () => {
