@@ -25,7 +25,8 @@ test('one field takes both networks, and says where the reader goes', async ({ p
   expect(await page.evaluate(() => localStorage.length)).toBe(0)
   await expect(page.getByText('A Mastodon and Bluesky client. Sign in with the account you have.')).toBeVisible()
   const asked: string[] = []
-  page.on('request', (r) => asked.push(r.url()))
+  // Not the page's own icon, which Firefox can load late.
+  page.on('request', (r) => { if (r.resourceType() === 'fetch' || r.resourceType() === 'xhr') asked.push(r.url()) })
   const field = page.getByLabel('Your handle, or your server')
   const button = page.locator('caribou-signin-form #go')
   const top = (await button.boundingBox())!.y
