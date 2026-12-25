@@ -52,9 +52,27 @@ describe('readAhead', () => {
     const { store } = server(1)
     await store.load()
     await store.readAhead(() => false, 400)
-    expect(store.statusIds.value.length + store.ahead.value.length).toBeGreaterThanOrEqual(400)
-    expect(store.ahead.value.length).toBeLessThan(440)
+    expect(store.statusIds.value.length + store.ahead.value.length).toBe(400)
   })
+
+  // Pages with no posts (all of them hidden), each with a cursor.
+  it.each([['the same cursor', () => 'c', 1], ['a new cursor each time', (n: number) => `c${n}`, 10]])(
+    'empty pages with %s do not go on for ever, and loadMore still asks', async (_, cursor, requests) => {
+      const { store, fetchTimeline } = server(1)
+      await store.load()
+      fetchTimeline.mockClear()
+      let n = 0
+      fetchTimeline.mockImplementation(async () => {
+        if (++n > 50) throw new Error('no bound')
+        return Object.assign([] as Status[], { nextCursor: cursor(n) })
+      })
+      await store.readAhead(() => false, 400)
+      expect(n).toBeLessThanOrEqual(requests + 1)
+      expect(store.hasMore.value).toBe(true)
+      const before = n
+      await store.loadMore()
+      expect(n).toBe(before + 1)
+    })
 
   it('keeps hasMore until the posts read ahead are shown', async () => {
     const { store } = server(970)

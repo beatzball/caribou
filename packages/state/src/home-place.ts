@@ -12,18 +12,26 @@ export interface HomePlace {
   time: string
   /** Made by "Start from today": `time` is the start of that day. */
   today?: true
+  /** The top of a first visit. Nobody read down to it, so it hides nothing. */
+  first?: true
 }
 
 interface Stored {
   place: HomePlace
-  /** The place this visit started with. Null: a first visit. */
+  /** Where Home ends in this visit. Null: a first visit. */
   before: HomePlace | null
-  /** When `place` first moved in this visit (epoch ms). */
+  /** When this visit was first noted (epoch ms). */
   at: number
 }
 
 /**
- * A page load this soon after the place moved goes on with the same visit,
+ * In feed order: this many posts in a row from before the place mean that
+ * its own post is gone. Fewer can be posts that came late.
+ */
+const GONE_AFTER = 40
+
+/**
+ * A page load this soon after the visit was noted goes on with the same visit,
  * so a reload does not take away what the reader has on the screen.
  */
 export const HOME_VISIT_MS = 30 * 60_000
@@ -32,7 +40,8 @@ function placeOf(v: unknown): HomePlace | null {
   const p = v as Partial<HomePlace> | null | undefined
   if (!p || typeof p !== 'object' || typeof p.time !== 'string' || Number.isNaN(Date.parse(p.time))) return null
   if (p.id !== null && typeof p.id !== 'string') return null
-  return { id: p.id, time: p.time, ...(p.today === true ? { today: true as const } : {}) }
+  return { id: p.id, time: p.time, ...(p.today === true ? { today: true as const } : {}),
+    ...(p.first === true ? { first: true as const } : {}) }
 }
 
 function readStored(userKey: UserKey): Stored | null {
@@ -61,39 +70,62 @@ export function placeAt(s: Status, now = Date.now()): HomePlace {
   return { id: s.id, time: new Date(Number.isNaN(t) ? now : Math.min(t, now)).toISOString() }
 }
 
+const store = (userKey: UserKey, homePlace: Stored) => { updatePrefs(userKey, { homePlace }) }
+
+/** Marks the top of a first visit, once. The next visit shows where it was. */
+export function noteFirstHomeVisit(userKey: UserKey, top: Status, now = Date.now()): void {
+  if (!readStored(userKey)) store(userKey, { place: { ...placeAt(top, now), first: true }, before: null, at: now })
+}
+
 /**
- * Everything up to `next` is read. The place never goes back: another tab
- * may have read further.
+ * Everything in `list` down to the end is read: the place goes to its top.
+ * It never goes back: another tab may have read further.
  */
-export function moveHomePlace(userKey: UserKey, next: HomePlace, order: TimelineOrder, now = Date.now()): void {
+export function moveHomePlace(userKey: UserKey, list: readonly Status[], order: TimelineOrder, now = Date.now()): void {
+  const top = list[0]
+  if (!top) return
+  const next = placeAt(top, now)
   const s = readStored(userKey)
   if (s) {
-    const newer = order && next.id !== null && s.place.id !== null
-      ? order(next.id, s.place.id) < 0
-      : Date.parse(next.time) > Date.parse(s.place.time)
+    const { id, time } = s.place
+    // In feed order a top post can have an older time: its place in the list counts.
+    const at = id === null ? -1 : list.findIndex((p) => p.id === id)
+    const newer = order && id !== null ? order(top.id, id) < 0
+      : at === -1 ? Date.parse(next.time) > Date.parse(time) : at > 0
     if (!newer) return
   }
-  updatePrefs(userKey, { homePlace: s && sameVisit(s, now)
-    ? { ...s, place: next }
-    : { place: next, before: s?.place ?? null, at: now } satisfies Stored })
+  store(userKey, s && sameVisit(s, now) ? { ...s, place: next } : { place: next, before: s?.place ?? null, at: now })
+}
+
+/** New posts were applied: from now on this visit ends at `end`, also after a reload. */
+export function startHomeVisitAt(userKey: UserKey, end: HomePlace, now = Date.now()): void {
+  const s = readStored(userKey)
+  if (s) store(userKey, { ...s, before: end, at: now })
 }
 
 /** "Start from today": the place goes to the start of this day, back or forward. */
 export function startHomeFromToday(userKey: UserKey, now = Date.now()): HomePlace {
   const place: HomePlace = { id: null, time: new Date(new Date(now).setHours(0, 0, 0, 0)).toISOString(), today: true }
-  updatePrefs(userKey, { homePlace: { place, before: place, at: now } satisfies Stored })
+  store(userKey, { place, before: place, at: now })
   return place
 }
 
-/** The index of the first post at or below the place, or -1 when `list` does not reach it. */
-export function placeIndex(list: readonly Status[], place: HomePlace, order: TimelineOrder): number {
+/**
+ * The index of the first post under the end, or -1 while `list` does not show
+ * where that is. When in doubt, a post is above it. `complete`: the timeline
+ * has no more posts. Posts added at the bottom never change an answer.
+ */
+export function placeIndex(list: readonly Status[], place: HomePlace, order: TimelineOrder, complete: boolean): number {
   const { id } = place
-  if (id !== null) {
-    if (order) return list.findIndex((s) => order(s.id, id) >= 0)
-    const at = list.findIndex((s) => s.id === id)
-    if (at !== -1) return at
-  }
-  // The post is gone, or the place is only a time.
   const time = Date.parse(place.time)
-  return list.findIndex((s) => Date.parse(s.createdAt) <= time)
+  if (order) return list.findIndex((s) => id !== null ? order(s.id, id) >= 0 : Date.parse(s.createdAt) < time)
+  // Feed order: times are mixed (a late post, a repost), so look for the
+  // post itself. When it is gone, a long run of older posts is under the end.
+  let run = 0
+  for (const [i, s] of list.entries()) {
+    if (s.id === id) return i
+    run = Date.parse(s.createdAt) < time ? run + 1 : 0
+    if (run === GONE_AFTER) return i - run + 1
+  }
+  return complete && run > 0 ? list.length - run : -1
 }

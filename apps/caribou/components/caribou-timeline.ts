@@ -44,7 +44,7 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
 // empties itself when the active account changes.
 const stores = createKeepAlive<TimelineStore>(12)
 // The visit to Home that goes with its kept store (README, "Home ends").
-const visits = createKeepAlive<HomeVisit>(1)
+const visits = new WeakMap<TimelineStore, HomeVisit>()
 
 // On a full page load the router mounts the page twice (README); the second
 // mount must not refetch what the first one has just loaded. The outlet is
@@ -238,10 +238,10 @@ export class CaribouTimeline extends LitElement {
   private visitOf(store: TimelineStore): HomeVisit | null {
     const reader = activeUserKey.peek()
     if (this.kind !== 'home' || this.elsewhere || !reader || !homeEndsOf(readPrefs(reader))) return null
-    const kept = visits.get('home')
-    if (kept?.store === store) return kept
+    const kept = visits.get(store)
+    if (kept) return kept
     const visit = new HomeVisit(reader, store, () => activeClient.peek()?.timelineOrder('home') ?? null)
-    visits.set('home', visit)
+    visits.set(store, visit)
     return visit
   }
 
@@ -328,10 +328,11 @@ export class CaribouTimeline extends LitElement {
   }
 
   // The button that had focus is gone: focus goes to the posts it showed.
+  // With no row there, it goes to the row before.
   private async focusItem(index: number) {
     await this.updateComplete
     const list = this.renderRoot.querySelector('ul')
-    const target = (list?.children[index] ?? list) as HTMLElement | null | undefined
+    const target = (list?.children[index] ?? list?.children[index - 1] ?? list) as HTMLElement | null | undefined
     target?.setAttribute('tabindex', '-1')
     target?.focus()
   }
@@ -485,8 +486,8 @@ export class CaribouTimeline extends LitElement {
           @start-from-today=${this.onStartFromToday}></caribou-feed-size>` : nothing}
         <ul>
           ${repeat(items, (s) => s?.id ?? 'end', (s) => !s
-            ? html`<li data-end><caribou-feed-end ?none=${none} ?today=${this.size?.today ?? false}
-              ?older=${closed} @show-older=${this.onShowOlder}></caribou-feed-end></li>`
+            ? html`<li data-end><caribou-feed-end ?none=${none} since=${this.size?.since ?? 'end'}
+              ?older=${closed && (hasMore || this.endAt < statuses.length)} @show-older=${this.onShowOlder}></caribou-feed-end></li>`
             : this.contextOf(s)
             // A slice with context is one group, "Thread", inside its list
             // item (README, "Bluesky views").

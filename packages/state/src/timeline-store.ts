@@ -63,7 +63,8 @@ export interface TimelineStore {
   ahead:         ReadonlySignal<Status[]>
   /**
    * Reads older pages before the reader gets to them, until `enough()` says
-   * so, the list and `ahead` hold `max` posts, or the timeline ends. The
+   * so, the list and `ahead` hold `max` posts, it has asked for
+   * `TIMELINE_AHEAD_MAX_PAGES` pages, or the timeline ends. The
    * posts wait in `ahead`; `loadMore` takes them from there first, so none
    * is asked for twice. A failure only stops it: `loadMore` asks again.
    */
@@ -98,6 +99,9 @@ export const TIMELINE_POLL_EMPTY_LIMIT = 10
 
 /** How many posts `loadMore` takes at a time from the ones read ahead. */
 export const TIMELINE_AHEAD_STEP = 20
+
+/** The most pages one `readAhead` asks for: a page can be empty and name a next one. */
+export const TIMELINE_AHEAD_MAX_PAGES = 10
 
 export type TimelineOp = 'load' | 'loadMore' | 'poll'
 
@@ -350,11 +354,11 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   }
 
   // One page, landed. False when it failed, or belongs to another account.
-  async function readAheadPage(): Promise<boolean> {
+  async function readAheadPage(limit: number): Promise<boolean> {
     const generation = ownerGeneration()
     const epoch = listEpoch
     try {
-      const [page, source] = await runFetch({ cursor: cursor.value!, limit: TIMELINE_POLL_PAGE })
+      const [page, source] = await runFetch({ cursor: cursor.value!, limit })
       if (generation !== ownerGeneration()) return false
       // The list started again meanwhile: go on from its own cursor.
       if (epoch !== listEpoch) return true
@@ -373,9 +377,13 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       // The caller can be an effect that the first page set off: `load` ends
       // right after it.
       await Promise.resolve()
-      while (!own && !loading.value && cursor.value && !enough()
-        && statusIds.value.length + aheadIds.value.length < max) {
-        aheadPage = readAheadPage()
+      const asked = new Set<string>()
+      while (!own && !loading.value && cursor.value && !enough() && asked.size < TIMELINE_AHEAD_MAX_PAGES) {
+        const room = max - statusIds.value.length - aheadIds.value.length
+        // A cursor that comes back would go round for ever.
+        if (room <= 0 || asked.has(cursor.value)) return
+        asked.add(cursor.value)
+        aheadPage = readAheadPage(Math.min(TIMELINE_POLL_PAGE, room))
         if (!await aheadPage) return
       }
     })().finally(() => { readingAhead = null })

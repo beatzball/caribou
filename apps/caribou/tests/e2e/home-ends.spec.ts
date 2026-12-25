@@ -27,7 +27,7 @@ test('Home says how much is new, ends there, and a reload shows the same', async
   await expect(cards(page)).toHaveCount(12)
   await end(page).getByRole('button', { name: 'Show older posts' }).press('Enter')
   await expect(cards(page).nth(12)).toBeVisible()
-  await expect(page.locator('caribou-timeline li:focus')).toHaveCount(1)
+  await expect(page.locator('caribou-timeline li').nth(13)).toBeFocused()
 })
 
 test('the number comes in place: no post moves, and no post is asked for twice', async ({ page }) => {
@@ -39,7 +39,7 @@ test('the number comes in place: no post moves, and no post is asked for twice',
   })
   await signInAt(page, readTo(150))
   await openHome(page)
-  await expect(size(page)).toHaveText('More than 20 posts since you last caught up')
+  await expect(size(page)).toHaveText('At least 20 posts since you last caught up')
   const top = () => cards(page).first().evaluate((el) => el.getBoundingClientRect().top)
   const before = await top()
   hold = false
@@ -58,7 +58,7 @@ test('a long time away: the count stops at 400, and "Start from today" skips the
   await homeFeed(page, { at: (id) => id > NEWEST - 3 ? Date.now() - (NEWEST - id) : midnight - (NEWEST - id) * 60_000 })
   await signInAt(page, { id: 1, at: midnight - 9e8 })
   await openHome(page)
-  await expect(size(page)).toHaveText(/^More than 4\d\d posts since you last caught up$/)
+  await expect(size(page)).toHaveText('At least 400 posts since you last caught up')
   await expect(detail(page)).toHaveText('That is a lot to read.')
   await page.getByRole('button', { name: 'Start from today' }).press('Enter')
   await expect(size(page)).toHaveText('3 posts today')
@@ -83,6 +83,10 @@ test('Back from a post shows the same Home, and new posts wait', async ({ page }
   await expect(cards(page)).toHaveCount(2)
   await expect(size(page)).toHaveText('2 posts since you last caught up')
   await expect(end(page)).toBeVisible()
+  // The reader has read them; a reload still shows the same two.
+  await expect.poll(() => storedId(page)).toBe(String(NEWEST + 2))
+  await page.reload()
+  await expect(cards(page)).toHaveCount(2)
 })
 
 test('the switch in Settings turns it off', async ({ page }) => {

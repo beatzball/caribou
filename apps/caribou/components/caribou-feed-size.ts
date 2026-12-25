@@ -5,19 +5,22 @@ import './caribou-button.js'
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`
 
+export const SINCE = { end: 'since you last caught up', first: 'since your first visit', today: 'today' } as const
+
 /** The title and the line under it. */
-export function sizeText({ kind, posts, people, minutes, today }: FeedSize): [title: string, detail: string] {
+export function sizeText({ kind, posts, people, minutes, since, long }: FeedSize): [title: string, detail: string] {
   if (kind === 'first') {
     return ['From here on, Home has an end', 'Caribou remembers up to where you read. Next time, Home tells you how much is new and stops there.']
   }
-  const title = `${many(posts, 'post', 'posts')} ${today ? 'today' : 'since you last caught up'}`
-  if (kind === 'more') return [`More than ${title}`, posts >= HOME_LIMIT ? 'That is a lot to read.' : '']
+  const title = `${many(posts, 'post', 'posts')} ${SINCE[since]}`
+  // Not "more than": what is not read yet can all be old, or hidden.
+  if (kind === 'more') return [`At least ${title}`, long ? 'That is a lot to read.' : '']
   const time = minutes < 1 ? 'less than a minute' : `about ${many(minutes, 'minute', 'minutes')}`
   return [title, `From ${many(people, 'person', 'people')}, ${time}.`]
 }
 
 // As long as the two can get while the posts are counted.
-const ROOM = [`More than ${HOME_LIMIT} posts since you last caught up`, `From ${HOME_LIMIT} people, about 100 minutes.`] as const
+const ROOM = [`At least ${HOME_LIMIT} posts since you last caught up`, `From ${HOME_LIMIT} people, about 100 minutes.`] as const
 
 // The line on top of Home: how much there is to read (README, "Home ends").
 // "Start from today" sends `start-from-today`.

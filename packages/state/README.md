@@ -227,7 +227,9 @@ both networks. These add to them:
   new-posts banner.
   `readAhead(enough, max)` reads older pages before the reader gets to them.
   The posts wait in `ahead`; `loadMore` takes them from there,
-  `TIMELINE_AHEAD_STEP` at a time, with no request. A failure only stops it,
+  `TIMELINE_AHEAD_STEP` at a time, with no request. One call asks for at most
+  `TIMELINE_AHEAD_MAX_PAGES` pages and never twice for one cursor: a page can
+  be empty and still name a next one. A failure only stops it,
   and `loadMore` then asks for that page itself. A list that starts again
   drops them.
 - `createThreadStore(client, statusId, opts)` — focused status + ancestors
@@ -262,15 +264,22 @@ Up to where an account has read Home: `homePlace` in its prefs, so a sign-out
 removes it and a 401 keeps it (rules 4 and 6).
 
 - `homePlaceAtLoad(userKey)` — where Home ends for a page that loads now.
-  Null on a first visit. For `HOME_VISIT_MS` (30 minutes) after the place
-  first moved in a visit it answers the place from before, so a reload shows
-  the same posts.
+  Null on a first visit. For `HOME_VISIT_MS` (30 minutes) after a visit was
+  noted it answers that visit's own end, so a reload shows the same posts.
 - `homePlace(userKey)` — the place as it is stored now.
-- `moveHomePlace(userKey, place, order)` — never moves it back: another tab
-  may have read further. `startHomeFromToday(userKey)` may.
-- `placeIndex(list, place, order)` — the first post at or below the place.
-  A sorted timeline compares ids, so a deleted post does no harm. Feed order
-  looks for the post, then goes by time.
+- `noteFirstHomeVisit(userKey, top)` — marks a first visit (`first: true`).
+  It is not a place that was read, so it must not hide a post.
+- `moveHomePlace(userKey, list, order)` — the list is read, down to the end.
+  It never moves the place back: another tab may have read further.
+  `startHomeFromToday(userKey)` may.
+- `startHomeVisitAt(userKey, end)` — new posts were applied: the visit ends
+  here now, also after a reload.
+- `placeIndex(list, place, order, complete)` — the first post under the end,
+  or -1 while the list does not show it. A sorted timeline compares ids, so a
+  deleted post does no harm. In feed order times are mixed, so it looks for
+  the post itself. Only 40 older posts in a row, or the end of the timeline,
+  mean that the post is gone. "Start from today" has a time and no post; a
+  post made at that very time is above it.
 
 **Glue**
 

@@ -744,16 +744,17 @@ where the reader last caught up. The other timelines have no end.
 
 1. **The place** is in the account's prefs, in this browser (`packages/state`
    README, "The place on Home"). It moves to the top post when the end is on
-   the screen, never before: a post the reader did not get to stays above it.
+   the screen, never before. When it is not clear if a post is above the end,
+   it is.
 2. **One visit has one end.** The end stays where it is while the reader
    reads. It moves only when the reader applies new posts (up to what was read
-   before them) or presses "Start from today". `HomeVisit` is kept beside the
-   timeline's store, so Back shows the same page, and a reload within 30
+   before them) or presses "Start from today". `HomeVisit` lives as long as
+   the timeline's store, so Back shows the same page, and a reload within 30
    minutes goes on with the same visit.
 3. **`<caribou-feed-size>`**, on top, says how many posts there are, from how
    many people, and about how long they take to read. The numbers are real:
    posts that a filter hides do not count, a Bluesky thread counts once, and
-   until the end is found it says "More than". To find it, Home reads up to
+   until the end is found it says "At least". To find it, Home reads up to
    `HOME_LIMIT` (400) posts ahead in the background (`readAhead`). They wait
    in the store and older pages come from there, so no post is asked for
    twice. The line holds the room of its longest text while it counts, so
@@ -762,7 +763,9 @@ where the reader last caught up. The other timelines have no end.
    "Show older posts", and nothing older loads until then.
 5. **"Start from today"** puts the end at midnight. It shows on a first visit
    and when some of the new posts are from before today. A first visit has no
-   end; it says that the next one will.
+   end. The visit after it shows a line where the first one began, and all
+   older posts under it: nobody read down to there yet. Once that line was on
+   the screen, Home has an end.
 6. **Off** (Settings, Timeline; `homeEnds: false` in the prefs): there is no
    `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
 

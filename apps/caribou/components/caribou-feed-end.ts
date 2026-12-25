@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
+import type { FeedSize } from './_home-visit.js'
 import './caribou-button.js'
 
 // The end of Home, at the place where the reader last caught up (README,
@@ -16,14 +17,14 @@ export class CaribouFeedEnd extends LitElement {
 
   /** No post above it is new. */
   @property({ type: Boolean }) none = false
-  /** The end is the start of this day. */
-  @property({ type: Boolean }) today = false
+  @property() since: FeedSize['since'] = 'end'
   @property({ type: Boolean }) older = false
 
   private onOlder = () => { this.dispatchEvent(new CustomEvent('show-older', { bubbles: true, composed: true })) }
 
   override render() {
-    const text = this.today ? (this.none ? 'No posts today yet.' : 'These are all the posts from today.')
+    const text = this.since === 'today' ? (this.none ? 'No posts today yet.' : 'These are all the posts from today.')
+      : this.since === 'first' ? `${this.none ? 'Nothing new' : 'These are all the posts'} since your first visit. Older posts follow.`
       : this.none ? 'Nothing new since you last caught up.' : 'You have caught up with Home.'
     return html`<div>
       <h2>That is all of it.</h2>

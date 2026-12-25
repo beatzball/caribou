@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  activeUserKey, clearKeptAlive, homePlace, moveHomePlace, statusCache, updatePrefs, users, type TimelineStore,
+  activeUserKey, clearKeptAlive, homePlace, moveHomePlace, noteFirstHomeVisit, statusCache, updatePrefs, users, type TimelineStore,
 } from '@beatzball/caribou-state'
 import { mastodonTimelineOrder } from '@beatzball/caribou-mastodon-client'
 import '../caribou-timeline.js'
@@ -49,7 +49,7 @@ const button = (tl: CaribouTimeline, host: string, action: string) =>
   tl.shadowRoot!.querySelector(host)?.shadowRoot!.querySelector<HTMLElement>(`[data-action="${action}"]`) ?? null
 const storeOf = (tl: CaribouTimeline) => (tl as unknown as { store: TimelineStore }).store
 // The last visit is long over.
-const readTo = (id: number) => moveHomePlace(alice, { id: String(id), time: mk(id).createdAt }, order, NOW - 864e5)
+const readTo = (id: number) => moveHomePlace(alice, [mk(id)] as never, order, NOW - 864e5)
 
 beforeEach(() => {
   document.body.replaceChildren()
@@ -81,6 +81,19 @@ describe('Home ends', () => {
     expect(homePlace(alice)?.id).toBe('3')
   })
 
+  it('after a first visit, its mark is a line in the list and hides nothing', async () => {
+    noteFirstHomeVisit(alice, mk(3) as never, NOW - 864e5)
+    const tl = await mount(page([mk(5), mk(4), mk(3), mk(2)], '2'))
+    expect(rows(tl)).toEqual(['5', '4', 'end', '3', '2'])
+    expect(sizeOf(tl)).toContain('2 posts since your first visit')
+    expect(tl.shadowRoot!.querySelector('caribou-feed-end')!.shadowRoot!.textContent).toContain('Older posts follow.')
+    expect(tl.shadowRoot!.querySelector('a[data-sentinel]')).not.toBeNull()
+    expect(homePlace(alice)?.first).toBe(true)
+    FakeIo.see('[data-end]')
+    expect(homePlace(alice)).toMatchObject({ id: '5' })
+    expect(homePlace(alice)?.first).toBeUndefined()
+  })
+
   it('counts what is new, ends there, and keeps older posts behind the button', async () => {
     readTo(3)
     const tl = await mount(page([mk(5), mk(4), mk(3), mk(2)], '2'))
@@ -91,7 +104,6 @@ describe('Home ends', () => {
     await settle(tl)
     expect(rows(tl)).toEqual(['5', '4', 'end', '3', '2'])
     expect(tl.shadowRoot!.querySelector('a[data-sentinel]')).not.toBeNull()
-    expect((tl.shadowRoot!.activeElement as HTMLElement).textContent).toBeDefined()
     expect(tl.shadowRoot!.activeElement).toBe(tl.shadowRoot!.querySelectorAll('ul > li')[3])
   })
 
@@ -136,10 +148,10 @@ describe('Home ends', () => {
     expect(tl.shadowRoot!.querySelector('caribou-feed-end')!.shadowRoot!.textContent).toContain('Nothing new since you last caught up.')
   })
 
-  it('says "more than" until the end is found', async () => {
+  it('says "at least" until the end is found', async () => {
     readTo(1)
     const tl = await mount(page([mk(5), mk(4)], '4'))
-    expect(sizeOf(tl)).toMatch(/^More than 2 posts since you last caught up( Start from today)?$/)
+    expect(sizeOf(tl)).toMatch(/^At least 2 posts since you last caught up( Start from today)?$/)
     expect(rows(tl)).toEqual(['5', '4'])
   })
 
@@ -186,12 +198,12 @@ describe('Home ends', () => {
 })
 
 describe('the size line', () => {
-  const size = { kind: 'exact' as const, posts: 29, people: 14, minutes: 4, today: false }
+  const size = { kind: 'exact' as const, posts: 29, people: 14, minutes: 4, since: 'end' as const, long: false }
   it('has words for each case', () => {
     expect(sizeText(size)).toEqual(['29 posts since you last caught up', 'From 14 people, about 4 minutes.'])
     expect(sizeText({ ...size, posts: 1, people: 1, minutes: 1 })).toEqual(['1 post since you last caught up', 'From 1 person, about 1 minute.'])
-    expect(sizeText({ ...size, kind: 'more', posts: 60 })).toEqual(['More than 60 posts since you last caught up', ''])
-    expect(sizeText({ ...size, kind: 'more', posts: 412 })).toEqual(['More than 412 posts since you last caught up', 'That is a lot to read.'])
+    expect(sizeText({ ...size, kind: 'more', posts: 60 })).toEqual(['At least 60 posts since you last caught up', ''])
+    expect(sizeText({ ...size, kind: 'more', posts: 395, long: true })).toEqual(['At least 395 posts since you last caught up', 'That is a lot to read.'])
   })
   it('reads text, not markup, and a script with no spaces', () => {
     const s = (content: string) => readingSeconds({ content, mediaAttachments: [] } as never)
