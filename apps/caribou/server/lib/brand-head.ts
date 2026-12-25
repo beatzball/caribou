@@ -1,4 +1,5 @@
-// The app's name, icons and link-preview tags, for every page's <head>.
+// The app's name and icons, for every page's <head>. The link-preview tags
+// of each page are in `link-preview.ts`.
 //
 // The files named here live in `public/` and are made from
 // `assets-src/caribou-logo.png` by `scripts/build-icons.mjs`.
@@ -16,7 +17,7 @@ export const LIGHT_THEME_COLOR = '#fafafa'
 // Base brand name; route-title.ts resolves each document title.
 export const PAGE_TITLE = APP_NAME
 
-const escapeAttr = (text: string): string =>
+export const escapeAttr = (text: string): string =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 // For every HTML response, including the 404 page and sign-in's done page.
@@ -27,21 +28,11 @@ export const ICONS_HEAD = [
   `<meta name="theme-color" content="${THEME_COLOR}" />`,
 ].join('')
 
-// For the app's pages. A link preview fetches og:image on its own, without
-// the page, so the URL must be absolute; `origin` is `resolveOrigin(event)`.
-export function brandHead(origin: string): string {
-  const image = escapeAttr(`${origin}/og-image.png`)
-  return ICONS_HEAD + [
-    '<link rel="manifest" href="/site.webmanifest" />',
-    `<meta name="application-name" content="${APP_NAME}" />`,
-    `<meta name="apple-mobile-web-app-title" content="${APP_NAME}" />`,
-    '<meta property="og:type" content="website" />',
-    `<meta property="og:site_name" content="${APP_NAME}" />`,
-    `<meta property="og:title" content="${APP_NAME}" />`,
-    `<meta property="og:image" content="${image}" />`,
-    '<meta property="og:image:width" content="512" />',
-    '<meta property="og:image:height" content="512" />',
-    `<meta property="og:image:alt" content="The ${APP_NAME} logo" />`,
-    '<meta name="twitter:card" content="summary" />',
-  ].join('')
-}
+// For the app's pages: what is the same on each one.
+export const BRAND_HEAD = ICONS_HEAD + [
+  '<link rel="manifest" href="/site.webmanifest" />',
+  `<meta name="application-name" content="${APP_NAME}" />`,
+  `<meta name="apple-mobile-web-app-title" content="${APP_NAME}" />`,
+  '<meta property="og:type" content="website" />',
+  `<meta property="og:site_name" content="${APP_NAME}" />`,
+].join('')

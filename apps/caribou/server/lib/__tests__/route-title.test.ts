@@ -25,13 +25,13 @@ describe('rules 1 and 2: server titles share names and respect moderation', () =
       .toBe('&lt;/title&gt;&lt;script&gt;&quot;&amp; · Caribou')
   })
   it('adds the head field with one data fetch and preserves hydration data', async () => {
-    const data = { kind: 'ok', account: { displayName: 'Alice' }, statuses: [] }
+    const data = { kind: 'ok', account: { displayName: 'Alice', acct: 'alice' }, statuses: [] }
     const fetcher = vi.fn(async () => data)
-    const mod = withRouteTitle({ pageData: { __litroPageData: true, fetcher } }, url('/@alice'))
+    const mod = withRouteTitle({ pageData: { __litroPageData: true, fetcher } }, url('/@alice'), 'https://example.test')
     const event = {} as H3Event
     const result = await (mod.pageData as { fetcher: (event: H3Event) => Promise<unknown> }).fetcher(event)
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(fetcher).toHaveBeenCalledWith(event)
-    expect(result).toEqual({ ...data, seoTitle: 'Alice · Caribou' })
+    expect(result).toEqual({ ...data, seoTitle: 'Alice · Caribou', seoHead: expect.stringContaining('content="Alice"') })
   })
 })

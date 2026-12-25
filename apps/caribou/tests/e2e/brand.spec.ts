@@ -49,3 +49,17 @@ test('/site.webmanifest is served, and so is every icon it lists', async ({ requ
     expect(iconRes.headers()['content-type'], icon.src).toBe('image/png')
   }
 })
+
+test('/robots.txt is a text file, and each page has one address', async ({ request }) => {
+  const res = await request.get('/robots.txt')
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toContain('text/plain')
+  expect(await res.text()).toContain('Disallow: /api/')
+  for (const path of ['/about', '/local']) {
+    const html = await (await request.get(`${path}?x=1`)).text()
+    expect(html.match(/<link rel="canonical"/g), path).toHaveLength(1)
+    expect(html, path).toMatch(new RegExp(`<link rel="canonical" href="https?://[^/"]+${path}"`))
+    expect(html.match(/property="og:title"/g), path).toHaveLength(1)
+    expect(html.match(/name="description"/g), path).toHaveLength(1)
+  }
+})

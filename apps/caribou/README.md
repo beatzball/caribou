@@ -37,6 +37,32 @@ pnpm --filter caribou-app test:e2e   # playwright
    children inside the clipped grid. Rendered pixels verify both strokes over
    white and mixed images, GIF posters and playing GIF frames.
 
+## Link previews
+
+`server/lib/link-preview.ts` makes each page's description, canonical link and
+`og:` tags from its page data. Another site keeps a copy of a preview, so it
+has only what every visitor sees with no click:
+
+| page | preview |
+|---|---|
+| a profile | the name, the bio, the avatar |
+| a post | the author, the text, the first image (else the avatar) |
+| a post with a content warning | the warning only, and the avatar |
+| sensitive or covered media | the text, and the avatar |
+| a covered, hidden, limited or suspended account; a covered post; a post that is not public or unlisted | the route's name and the logo |
+| a page that did not load, or needs sign-in | the route's name and the logo |
+
+A Bluesky decision that is missing counts as covered. An account that set
+`noindex`, and a page with nothing to show, also send `robots: noindex`.
+
+The canonical address has no query. A post's is its author's server's id, so
+it is the same for every reader; when that id is not known there is no
+canonical link, and also none for an account that is not shown. The browser
+removes the link when the reader goes to another page: a phone's Share uses it.
+
+`public/robots.txt` lets crawlers in, but not to the API, sign-in, search or
+the older pages of a list, which each cost a request to another server.
+
 ## Post links
 
 Every card with a web address has a More menu with **Copy link** and, where

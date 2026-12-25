@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /signin/
+Disallow: /search
+Disallow: /*max_id=
