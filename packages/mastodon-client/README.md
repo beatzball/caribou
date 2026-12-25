@@ -100,10 +100,10 @@ import type { Status, Account } from '@beatzball/caribou-mastodon-client'
   `quoteApproval` can be left out, and that `viewerOf` takes a UserKey, not
   a bare DID. A shape that goes back fails `pnpm typecheck`.
 - **Pages carry an opaque cursor.** `fetchTimeline`, `fetchAccountStatuses`,
-  `fetchMutes` and `fetchBlocks` answer a `Page<T>`: the items and a
+  `fetchMutes`, `fetchBlocks` and `fetchFollows` answer a `Page<T>`: the items and a
   `nextCursor`, null on the last page. Pass it back as `cursor`. Never make
   one from an item's id: a Mastodon timeline's cursor happens to be its last
-  status id, but bookmarks, mutes and blocks page by another id, and
+  status id, but bookmarks, mutes, blocks and follower lists page by another id, and
   Bluesky pages by a token of its own.
 - **masto's own declarations can be wrong.** masto puts poll `emojis` on
   each option; the API puts them on the poll. `src/masto-mapping.ts` fixes

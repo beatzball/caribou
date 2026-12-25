@@ -16,6 +16,7 @@ describe('rule 1: descriptive route names', () => {
     ['/about', 'About'], ['/privacy', 'Privacy'], ['/changelog', 'Changelog'],
     ['/signin/bluesky', 'Sign in with Bluesky'], ['/blog', 'Blog'], ['/blog/hello-world', 'Post: hello-world'],
     ['/tags/Caf%C3%A9', '#Café'], ['/@alice@example.social', 'Profile'], ['/@alice.example.com/abc', 'Thread'],
+    ['/@alice@example.social/followers', 'Followers'], ['/@alice.example.com/following', 'Following'],
   ])('%s names its destination', (path, title) => {
     expect(routeTitle(url(path))).toBe(`${title} · Caribou`)
   })

@@ -369,6 +369,27 @@ server that refuses all tokenless search, the page shows the sign-in
 placeholder. The right rail has a search box (a plain GET form, so it works
 without JavaScript), and Search is in the nav rail, in More on a phone.
 
+**Follower lists** are `/@<handle>/followers` and `/@<handle>/following`
+(`<caribou-follow-list>`; the two counts on a profile open them). As for
+search, the server sends only whose list it is and which server to ask, so
+its render and the first client one say "Loading…", and the browser reads
+the list:
+1. A reader signed in on the account's network: through their own client,
+   with a Follow button in each row. `/@me/…` is always this case.
+2. Anyone else, a Mastodon account: from the server in the address, else the
+   cookie's, with no token (`fetchFollowsPublic`). A server that refuses
+   (401, 403) gives the sign-in placeholder.
+3. Anyone else, a Bluesky account: from the public AppView
+   (`signedOutFollows`). An account that asked not to be seen signed out is
+   left out, and a note at the end says that some are.
+
+"More people" loads the next page; nothing is added on its own. A Mastodon
+account can hide its lists: its server then answers an empty page and still
+sends the count, so an empty list with a count says "not available here",
+never "No followers yet". A server knows only some followers of an account
+from elsewhere; the end of that list says so and links to the account's own
+server. The rows are the ones of the People tab (`_account-row.ts`).
+
 **A content warning hides the post body.** When the shown post (the boosted
 one, for a boost) has a `spoilerText`, the card renders the warning and a
 Show more button, and `#status-body` stays empty until the reader opens it,

@@ -306,6 +306,17 @@ describe('accounts', () => {
     expect(res.nextCursor).toBe('n')
   })
 
+  it.each([['followers', 'getFollowers', 'followers'], ['following', 'getFollows', 'follows']] as const)(
+    'fetchFollows %s reads %s with moderation and the opaque cursor', async (kind, method, field) => {
+      const { agent, client } = setup()
+      const fn = vi.fn(async () => ({ data: { subject: profile(), [field]: [profile()], cursor: 'n' } }))
+      Object.assign(agent.app.bsky.graph, { [method]: fn })
+      const res = await client.fetchFollows('did:plc:bob', kind, { cursor: 'c', limit: 5 })
+      expect(fn).toHaveBeenCalledWith({ actor: 'did:plc:bob', cursor: 'c', limit: 5 })
+      expect(res[0]!.bluesky!.moderation).toEqual(moderationFor('did:plc:alice'))
+      expect(res.nextCursor).toBe('n')
+    })
+
   it('has no server filters', async () => {
     expect(await setup().client.fetchFilters()).toEqual([])
   })

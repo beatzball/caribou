@@ -27,7 +27,8 @@ export function routeTitle(url: URL, visibleName?: string | null): string {
   } else if (parts[1] === 'blog' && parts[2]) {
     name = `Post: ${decode(parts[2])}`
   } else if (parts[1]?.startsWith('@')) {
-    name = parts[2] ? (visibleName ? `Thread by ${visibleName}` : 'Thread') : visibleName || 'Profile'
+    name = parts[2] === 'followers' ? 'Followers' : parts[2] === 'following' ? 'Following'
+      : parts[2] ? (visibleName ? `Thread by ${visibleName}` : 'Thread') : visibleName || 'Profile'
   } else if (parts[1] === 'lists' && parts[2]) {
     name = visibleName || 'List'
   }

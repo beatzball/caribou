@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Account, Status } from '@beatzball/caribou-mastodon-client'
 import * as fx from '../__fixtures__/ssr-appview.js'
 import {
-  guardActor, guardFeedEntry, guardThreadNode, hiddenAccount, signedOutLabelDefs, signedOutProfilePage,
+  guardActor, guardFeedEntry, guardThreadNode, hiddenAccount, signedOutFollows, signedOutLabelDefs, signedOutProfilePage,
   signedOutStatus, signedOutThread, type SignedOutCall, type SignedOutSource,
 } from '../signed-out.js'
 
@@ -39,6 +39,26 @@ function expectNone(v: unknown, secrets: readonly string[]) {
   const text = JSON.stringify(v)
   for (const s of secrets) expect(text, s).not.toContain(s)
 }
+
+describe('signedOutFollows', () => {
+  it.each([['followers', 'app.bsky.graph.getFollowers'], ['following', 'app.bsky.graph.getFollows']] as const)(
+    '%s: shows the proven visible accounts, and only counts the others', async (kind, method) => {
+      const { src, calls } = source()
+      const page = await signedOutFollows(src, 'alice.example.com', kind)
+      if (page.kind !== 'ok') throw new Error('expected ok')
+      expect(page.account.id).toBe('did:plc:alice')
+      expect(page.accounts.map((a) => a.acct)).toEqual(['bob.example.com'])
+      expect(page.accounts[0]!.bluesky?.moderation).toBeDefined()
+      expect(page.hidden).toBe(2)
+      expect(page.nextCursor).toBeNull()
+      expectNone(page, ALL_SECRETS)
+      expect(calls.find((c) => c.call === 'follows')!.method).toBe(method)
+    })
+
+  it('a hidden account: hidden, with nothing of its list', async () => {
+    expect(await signedOutFollows(source().src, 'hana.example.com', 'followers')).toEqual({ kind: 'hidden' })
+  })
+})
 
 describe('signedOutProfilePage', () => {
   it('a visible profile: the account with moderation, its statuses, the cursor, each cleaned, each call named', async () => {
