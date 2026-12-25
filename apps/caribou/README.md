@@ -806,6 +806,22 @@ can leave out replies or reposts that the reader turned off.
    first client render are equal, and it shows without JavaScript.
 4. There is none beside the end of Home, which already parts the posts.
 
+**The trail** (#500; `components/caribou-trail.ts`, `_trail.ts`). At the left of
+Home, a line of hoof prints shows when the posts above the end were made. One
+print is one post. With more than 45, or more than the window has room for,
+one print is an hour, or the least number of hours that fits.
+
+1. It is an extra. It shows only when the end is found (so it never grows while
+   someone reads), there are 2 posts or more, and there is room between the
+   navigation and the timeline. Its code loads after a paint with the posts,
+   and not on a phone.
+2. It is one slider: click, drag, the arrow keys, Page Up and Down, Home and
+   End go to a print. Enter puts focus on the post.
+3. The posts that Home has read ahead are in it. Going to one puts it in the
+   list first (`reach`).
+4. It only shows where the reader is. It does not mark posts as read: the
+   place on Home still moves only at the end.
+
 **Server-only code stays out of the client bundle.** A page's `pageData`
 fetcher runs only on the server; reach heavy server modules (the jsdom-backed
 sanitizer) through a dynamic `import()` inside it.

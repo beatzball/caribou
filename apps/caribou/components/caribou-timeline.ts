@@ -22,6 +22,7 @@ import { timelineFilterContext } from './_status-filter.js'
 import { findShell, isElsewhere, loadReaderViewFrom } from './_shell.js'
 import { settleSplash } from './_splash.js'
 import { picture, pictureBox } from './_picture.js'
+import { loadQuietly } from './_stale-build.js'
 import { spaClick } from './_spa-link.js'
 import { oneSlicePerThread } from './_bluesky-slices.js'
 import { CARD_AVATAR, CARD_PAD, THREAD_LINE_REACH, THREAD_LINE_X } from './_card-geometry.js'
@@ -72,7 +73,7 @@ type Row = Status | 'end' | { quiet: number; above: string }
 @customElement('caribou-timeline')
 export class CaribouTimeline extends LitElement {
   static override styles = [pictureBox, css`
-    :host { display: block; }
+    :host { display: block; position: relative; }
     ul { list-style: none; margin: 0; padding: 0; }
     ul:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     /* A card hidden by a filter, a mute or a block takes its row with it. */
@@ -157,6 +158,9 @@ export class CaribouTimeline extends LitElement {
   @state() private size: FeedSize | null = null
   @state() private offerToday = false
   @state() private olderOpen = false
+  // The posts of the trail beside Home, once its code is here.
+  @state() private trail: readonly Status[] = []
+  @state() private trailReady = false
 
   private store: TimelineStore | null = null
   private visit: HomeVisit | null = null
@@ -293,6 +297,7 @@ export class CaribouTimeline extends LitElement {
         if (JSON.stringify(size) !== JSON.stringify(this.size)) this.size = size
         this.offerToday = visit.offerToday.value
         this.olderOpen = visit.older.value
+        if (!sameItems(visit.trail.value, this.trail)) this.trail = visit.trail.value
       }
       this.canFetch = !this.elsewhere && activeClient.value !== null
     })
@@ -306,6 +311,7 @@ export class CaribouTimeline extends LitElement {
 
   protected override updated() {
     this.watchEnd()
+    this.loadTrail()
     // The timeline has something to show: posts, an error, or the empty
     // notice. The loading screen of a forward from `/` to it goes (issue 142).
     // A feed is a tab of Home.
@@ -333,6 +339,29 @@ export class CaribouTimeline extends LitElement {
 
   // The end on the screen means that the reader has read down to it. After an
   // Apply it can still be on the screen: a new observer reports it again.
+  // The trail is an extra (README, "The trail"): its code comes after a paint
+  // that shows the posts, and never on a phone, which has no room for it.
+  private loadTrail() {
+    if (this.trailAsked || this.trail.length < 2 || !matchMedia('(min-width: 768px)').matches) return
+    this.trailAsked = true
+    requestAnimationFrame(() => setTimeout(() => void loadQuietly(async () => {
+      await import('./caribou-trail.js')
+      this.trailReady = true
+    })))
+  }
+  private trailAsked = false
+
+  // Puts a post that was read ahead into the list, with the ones before it.
+  private reach = async (id: string) => {
+    const store = this.store
+    while (store?.ahead.peek().some((s) => s.id === id)) {
+      const before = store.statuses.peek().length
+      await store.loadMore()
+      if (store.statuses.peek().length === before) return
+    }
+    await this.updateComplete
+  }
+
   private watchEnd() {
     const end = this.renderRoot.querySelector('[data-end]')
     const watch = [end, this.visit?.place.peek(), this.statuses[0]?.id]
@@ -508,6 +537,8 @@ export class CaribouTimeline extends LitElement {
         ></caribou-new-posts-banner>
         ${this.size && !none ? html`<caribou-feed-size .size=${this.size} ?offer=${this.offerToday}
           @start-from-today=${this.onStartFromToday}></caribou-feed-size>` : nothing}
+        ${this.trailReady && this.trail.length > 1
+          ? html`<caribou-trail .posts=${this.trail} .reach=${this.reach}></caribou-trail>` : nothing}
         <ul>
           ${repeat(rows, (s) => s === 'end' ? s : 'quiet' in s ? `quiet:${s.above}` : s.id, (s) => s === 'end'
             ? html`<li data-end><caribou-feed-end ?none=${none} since=${this.size?.since ?? 'end'}

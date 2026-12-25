@@ -69,10 +69,18 @@ export class HomeVisit {
   /** The index in the list of the first post under the end (its length: right after the list), or -1. */
   readonly end = computed(() => this.all.value.end <= this.store.statuses.value.length ? this.all.value.end : -1)
 
+  private readonly above = computed(() => {
+    const { posts, end } = this.all.value
+    return oneSlicePerThread(end === -1 ? posts : posts.slice(0, end)).filter((s) => counts(s))
+  })
+
+  /** The posts of the trail: the ones above the end. Empty until the end is known, so it never grows. */
+  readonly trail = computed<readonly Status[]>(() => this.place.value && this.all.value.end !== -1 ? this.above.value : [])
+
   readonly size = computed<FeedSize>(() => {
     const place = this.place.value
     const { posts: all, complete, end } = this.all.value
-    const posts = oneSlicePerThread(end === -1 ? all : all.slice(0, end)).filter((s) => counts(s))
+    const posts = this.above.value
     let seconds = 0
     for (const s of posts) {
       if (!this.seconds.has(s.id)) this.seconds.set(s.id, readingSeconds(s))
