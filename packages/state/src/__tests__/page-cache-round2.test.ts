@@ -26,9 +26,9 @@ function deferred<T>() {
 type Page = Status[] & { nextCursor?: string | null }
 // The fakes answer as a Mastodon timeline does: unless a page names its
 // cursor, it is the last status id, and an empty page names none.
-function clientWith(fetchTimeline: (kind: string, params?: { sinceId?: string; cursor?: string }) => Promise<Page>) {
+function clientWith(fetchTimeline: (kind: string, params?: { minId?: string; cursor?: string }) => Promise<Page>) {
   return {
-    async fetchTimeline(kind: string, params?: { sinceId?: string; cursor?: string }) {
+    async fetchTimeline(kind: string, params?: { minId?: string; cursor?: string }) {
       const page = await fetchTimeline(kind, params)
       return page.nextCursor === undefined
         ? Object.assign(page, { nextCursor: page[page.length - 1]?.id ?? null })
@@ -242,7 +242,7 @@ describe('retry', () => {
     const store = createTimelineStore('home', {
       clientSource: () => clientWith(async (_k, params) => {
         if (params?.cursor && fail) throw new Error('offline')
-        return params?.sinceId ? [st('2')] : [st('0')]
+        return params?.minId ? [st('2')] : [st('0')]
       }),
       initial: { statuses: [st('1')], nextCursor: '1' },
     })

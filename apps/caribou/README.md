@@ -523,14 +523,16 @@ seen before renders its last page data at once and fetches fresh data in the
 background. `<caribou-timeline>` keeps its store in a keep-alive
 (`createKeepAlive` in `@beatzball/caribou-state`), so the list is there in the
 first frame; newer posts go to the new-posts banner, and the list does not
-move. Snapshot statuses are read back through `statusCache`. A page older than
+move. When more came in than one check reads, the banner says "Many new posts"
+and applying it replaces the list. Snapshot statuses are read back through `statusCache`. A page older than
 five minutes (`STALE_MS`) still paints at once, and `<caribou-update-notice>`
 (one live region on `body`, outside every page, so its text change is
 announced) shows "Updating…" until the refresh ends. Both caches drop everything when the
 active account changes. A full page load never reads them, so the hydration
 rule holds; it fills them, so the first move away and back is instant too.
 Threads keep their store too, so a revisit shows replies in the order the
-reader last saw. On an account change the caches empty, late results are
+reader last saw. A thread store with a failed request is not kept: a revisit
+loads again. On an account change the caches empty, late results are
 dropped (`ownerGeneration()`), and cached posts lose the reader's flags.
 Home, Local, Public, profiles and threads opt in. Another page opts in with
 its own `onBeforeEnter` override and, for a list, its own `createKeepAlive`.
@@ -742,6 +744,8 @@ Mastodon post, account or client renders as before.
      reader;
   3. so the signed-in thread that replaces the server's (same DID id) never
      gets the server's signed-out copies. It reads the thread for the reader.
+  A seed that mixes the reader's copies with signed-out ones (a cached page
+  with a post the reader saw on Home) counts as signed out.
   A store read with no Bluesky reader (a Mastodon thread, or signed out) is
   kept by its id, as before.
 

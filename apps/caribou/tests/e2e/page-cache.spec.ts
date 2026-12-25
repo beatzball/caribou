@@ -56,7 +56,7 @@ function hold(): Hold {
 
 /**
  * Serves the home timeline: the first page, nothing older, and for a
- * `since_id` check whatever `newer` holds once `gate` opens.
+ * `min_id` check whatever `newer` holds once `gate` opens.
  */
 async function serveHome(page: Page, opts: { gate?: Hold; newer?: unknown[] } = {}) {
   // A signed-in page asks for the reader's own copies of the posts the
@@ -69,7 +69,7 @@ async function serveHome(page: Page, opts: { gate?: Hold; newer?: unknown[] } = 
   await page.route('**/api/v1/timelines/home*', async (route) => {
     const u = new URL(route.request().url())
     if (u.searchParams.get('max_id')) return route.fulfill({ json: [] })
-    if (u.searchParams.get('since_id')) {
+    if (u.searchParams.get('min_id')) {
       await opts.gate?.held
       return route.fulfill({ json: opts.newer ?? [] })
     }

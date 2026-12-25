@@ -36,7 +36,7 @@ export function announcementTests() {
       await page.route('**/api/v1/timelines/home*', (route) => {
         const url = new URL(route.request().url())
         return route.fulfill({ json: url.searchParams.has('max_id') ? []
-          : url.searchParams.has('since_id') ? [status(next)] : [status('1')] })
+          : url.searchParams.has('min_id') ? [status(next)] : [status('1')] })
       })
       await page.goto('/home')
       await page.locator('litro-outlet[data-litro-settled]').waitFor()
@@ -61,7 +61,7 @@ export function announcementTests() {
         state.observer.observe(el, { childList: true, subtree: true, characterData: true })
         ;(el as Element & { announcementTest?: typeof state }).announcementTest = state
       })
-      const poll = page.waitForResponse((response) => response.url().includes('since_id='))
+      const poll = page.waitForResponse((response) => response.url().includes('min_id='))
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
       await poll
       // Let the fulfilled poll reach the signal and Lit update queues.

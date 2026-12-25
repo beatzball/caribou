@@ -97,7 +97,10 @@ const readerThread = {
     replies: [{ $type: 'app.bsky.feed.defs#threadViewPost', post: view(replyPost!), replies: [] }],
   },
 }
+// Methods that answer a 500, for the test of a failed load (#351).
+const failing = new Set<string>()
 const pds: XrpcAnswer = (method, url) => {
+  if (failing.has(method)) return { status: 500, body: { error: 'InternalServerError', message: 'fixture' } }
   switch (method) {
     // Home shows a reply when the reader follows its author and the author
     // it answers (#275, bluesky-client README "Home"), as bsky.app does.
@@ -157,6 +160,50 @@ test.describe('a signed-in Bluesky thread the server painted signed out (#273)',
     await signIn(page)
     await page.goto(`${origin}${ADDRESS}`)
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+    await expectReaderThread(page)
+  })
+
+  test('replies that fail to load: the post stays, Retry works, and so does a revisit (#351)', async ({ page }) => {
+    await signIn(page)
+    const thread = page.locator('page-handle-statusid caribou-thread')
+    const link = page.locator('page-home caribou-status-card').filter({ hasText: 'carol focused post' })
+      .locator('litro-link.permalink time')
+    failing.add('app.bsky.feed.getPostThread')
+    try {
+      await link.click()
+      await page.waitForURL(`${origin}${ADDRESS}`)
+      const alert = thread.getByRole('alert')
+      await expect(alert).toHaveText('Could not load the rest of this thread.')
+      await expect(thread.locator('caribou-status-card')).toHaveCount(1)
+      await expect(thread.getByText('carol focused post')).toBeVisible()
+      await expect(thread.getByText(/^Loading/)).toHaveCount(0)
+      failing.clear()
+      await thread.getByRole('button', { name: 'Retry' }).click()
+      await expectReaderThread(page)
+      await expect(alert).toHaveCount(0)
+    } finally {
+      failing.clear()
+    }
+  })
+
+  test('a post that fails to load: an alert, and a revisit loads it (#351)', async ({ page }) => {
+    await signIn(page)
+    const thread = page.locator('page-handle-statusid caribou-thread')
+    const link = page.locator('page-home caribou-status-card').filter({ hasText: 'carol focused post' })
+      .locator('litro-link.permalink time')
+    await expect(link).toBeVisible()
+    failing.add('app.bsky.feed.getPosts').add('app.bsky.feed.getPostThread')
+    try {
+      await link.click()
+      await page.waitForURL(`${origin}${ADDRESS}`)
+      await expect(thread.getByRole('alert')).toHaveText('Could not load this post.')
+      await expect(thread.getByText('Loading…')).toHaveCount(0)
+    } finally {
+      failing.clear()
+    }
+    await page.goBack()
+    await link.click()
+    await page.waitForURL(`${origin}${ADDRESS}`)
     await expectReaderThread(page)
   })
 })

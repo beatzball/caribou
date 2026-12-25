@@ -506,7 +506,8 @@ SSR page data must equal the first client render.
 | `url` | `https://bsky.app/profile/<handle>`; the DID when the handle is `handle.invalid` | — |
 | `displayName` | `displayName` | `''` (screens fall back to the handle) |
 | `note` | `renderFacets(description, [])`: escaped text, line breaks, no links yet (7.1 asks #178 for link detection) | `''` |
-| `avatar`, `avatarStatic` | `avatar` | `''` |
+| `avatar` | `avatar` | `''` |
+| `avatarStatic` | the CDN thumbnail of `avatar` (128px, `/img/avatar_thumbnail/`); a big view uses `avatar` | `''` |
 | `header`, `headerStatic` | `banner` | `''` |
 | counts | `postsCount`, `followersCount`, `followsCount` | `0` |
 | `createdAt` | `createdAt` | `indexedAt`, then `''` |

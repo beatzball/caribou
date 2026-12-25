@@ -395,6 +395,8 @@ export class CaribouProfileHeader extends LitElement {
     // no fitting decision blurs the pictures and covers the profile. A
     // Mastodon account has no `bluesky` field.
     const bsky = a.bluesky
+    // 80px here: a Bluesky account's `avatarStatic` is a small thumbnail.
+    const face = bsky ? a.avatar : a.avatarStatic || a.avatar
     const reader = this.blueskyReaderKey
     if (bsky && reader === null && asksNoUnauthenticated(a)) {
       return html`<div class="banner blurred"></div>
@@ -414,7 +416,7 @@ export class CaribouProfileHeader extends LitElement {
         <div class=${blurBanner ? 'banner blurred' : 'banner'} style=${banner}></div>
         <div class="profile-cover">
           <div class="row">
-            <img class=${blurAvatar ? 'avatar blurred' : 'avatar'} src=${a.avatarStatic || a.avatar} alt="" loading="lazy" decoding="async" />
+            <img class=${blurAvatar ? 'avatar blurred' : 'avatar'} src=${face} alt="" loading="lazy" decoding="async" />
             <div class="notice">
               <p>${note}</p>
               ${canShow
@@ -438,7 +440,7 @@ export class CaribouProfileHeader extends LitElement {
     return html`
       <div class=${blurBanner ? 'banner blurred' : 'banner'} style=${banner}></div>
       <div class="row">
-        <img class=${blurAvatar ? 'avatar blurred' : 'avatar'} src=${a.avatarStatic || a.avatar} alt="" loading="lazy" decoding="async" />
+        <img class=${blurAvatar ? 'avatar blurred' : 'avatar'} src=${face} alt="" loading="lazy" decoding="async" />
         <div class="who">
           <h1 class="name">${a.displayName || a.username}</h1>
           <div class="handle">@${a.acct}</div>

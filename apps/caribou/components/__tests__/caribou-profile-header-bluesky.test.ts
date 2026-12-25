@@ -68,6 +68,17 @@ beforeEach(() => {
 afterEach(() => { document.body.replaceChildren() })
 
 describe('<caribou-profile-header> for a Bluesky account', () => {
+  // #354: the header's 80px avatar is too big for the 128px thumbnail.
+  it.each([
+    ['shown', []],
+    ['under a cover', [label('!warn', ALICE, PROFILE_SELF)]],
+  ])('loads the full avatar, %s', async (_, labels) => {
+    const a = await lookedUp(labels)
+    const full = 'https://cdn.bsky.app/img/avatar/plain/x/y@jpeg'
+    const el = await mount({ ...a, avatar: full, avatarStatic: full.replace('/avatar/', '/avatar_thumbnail/') })
+    expect(el.shadowRoot!.querySelector('img.avatar')!.getAttribute('src')).toBe(full)
+  })
+
   it('a labeled profile: avatar and banner are blurred', async () => {
     const a = await lookedUp([label('porn', ALICE, PROFILE_SELF)])
     expect(a.bluesky!.moderation!.contexts.avatar.blur).toBe(true)
