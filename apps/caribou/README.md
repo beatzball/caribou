@@ -37,6 +37,16 @@ pnpm --filter caribou-app test:e2e   # playwright
    children inside the clipped grid. Rendered pixels verify both strokes over
    white and mixed images, GIF posters and playing GIF frames.
 
+## Post links
+
+Every card with a web address has a More menu with **Copy link** and, where
+`navigator.share` exists, **Share…**, signed in or out, on both networks.
+The address is the post's own (`status.url`: its server, or bsky.app), and
+for a boost the boosted post's. A toast says "Link copied"; if the clipboard
+refuses, the error toast shows the address. A closed share sheet says
+nothing. Both need JavaScript, so the menu is added after mount and the
+server render equals the first client render.
+
 ## Conventions
 
 **Keyboard focus rules (#289), for Mastodon and Bluesky in both themes.**
@@ -1322,12 +1332,10 @@ Mastodon part (#131) is still open: a Mastodon post shows no picker.
 
 1. **The menu item shows only with an account to pick.** More → "Act as
    another account…" shows on a Bluesky post when another Bluesky account
-   is signed in. It shows for any active account, Mastodon too. A card
-   with no More menu (the reader cannot act on the post) gets a More menu
-   with only this item; so does the reader's own post before the account
-   loads. Every More menu on a card has one name: "More actions for post
-   by @handle". It is reader state, so it shows after the first render;
-   the server render has no menu.
+   is signed in. It shows for any active account, Mastodon too. Every More
+   menu on a card has one name: "More actions for post by @handle" (the
+   reader's own post: "More actions for your post"). The menu shows after
+   the first render; the server render has none ("Post links").
 2. **The picker lists only accounts on the post's network.** Each row
    names the account by handle. An expired account says "Signed out. Sign
    in again to use it." and has no buttons.
