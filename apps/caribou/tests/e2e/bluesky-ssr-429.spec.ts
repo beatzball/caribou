@@ -10,6 +10,7 @@ import { startAppViewStub, type AppViewStub } from './_appview-stub.js'
 import {
   HANA_SECRETS, NORA_SECRETS, PARTIAL_SECRETS,
 } from '../../../../packages/bluesky-client/src/__fixtures__/ssr-appview.js'
+import { onConsoleError } from './_console.js'
 
 // #187: the public AppView rate limits the server (a 429). The server sends
 // the page's loading shell and backs off; the browser reads the same data
@@ -77,8 +78,11 @@ test.beforeEach(async ({ page }) => {
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`)
+  onConsoleError(page, (m) => {
+    // The page policy allows https servers only, and the fake AppView is on
+    // http. The browser reports each read of it and stops none.
+    if (/report.only/i.test(m.text()) && m.text().includes('connect-src') && m.text().includes(`${appview.url}/xrpc/`)) return
+    errors.push(`console: ${m.text()}`)
   })
   return errors
 }

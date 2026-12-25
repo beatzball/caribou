@@ -40,7 +40,7 @@
 // - Without JavaScript nothing runs, and `/` stays the sign-in page.
 //
 // Plain ES5 in one string: it runs before the app's modules, in any browser.
-// The pages send no Content-Security-Policy, so an inline script may run.
+// The page policy allows it by hash (`security-headers.ts`).
 import { LIMIT_MS, SPLASH_ES5, SPLASH_KEY, stuckMarkup } from '../../components/_splash.js'
 
 const SCRIPT = `(function(){

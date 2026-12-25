@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { livePage, serverPageReport, watchServerPage } from './_server-page.js'
+import { onConsoleError } from './_console.js'
 
 // The router hydrates the server-rendered page, builds a second one, then
 // swaps them. Until the swap, the visible page is not the live one.
@@ -79,8 +80,8 @@ test.describe('/@handle/id — server-rendered thread (real upstream)', () => {
   test('hydrates without an error and keeps the server-rendered cards', async ({ page, context }) => {
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(String(e)))
-    page.on('console', (m) => {
-      if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text())
+    onConsoleError(page, (m) => {
+      if (!/Failed to load resource/.test(m.text())) errors.push(m.text())
     })
     await withInstanceCookie(context)
     const path = await threadPath(page)

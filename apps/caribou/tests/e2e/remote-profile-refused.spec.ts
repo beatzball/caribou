@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 // A remote profile whose own server refuses Caribou's server (app README,
 // "A refused remote profile"). Own test server: `_refusing-host.mjs` is
@@ -111,8 +112,8 @@ async function homeServer(page: Page, answers: Record<string, (url: URL) => unkn
 function trackErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text())
+  onConsoleError(page, (m) => {
+    if (!/Failed to load resource/.test(m.text())) errors.push(m.text())
   })
   return errors
 }

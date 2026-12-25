@@ -11,6 +11,7 @@ import { brokenNativeHls, noNewTab, routeHlsFixture } from './_hls-fixture.js'
 import {
   HANA_SECRETS, NORA_SECRETS, PARTIAL_SECRETS,
 } from '../../../../packages/bluesky-client/src/__fixtures__/ssr-appview.js'
+import { onConsoleError } from './_console.js'
 
 // Bluesky profiles and threads as the server paints them signed out (app
 // README, "Bluesky SSR"). This spec starts its own server from the build,
@@ -106,8 +107,8 @@ async function settled(page: Page) {
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`)
+  onConsoleError(page, (m) => {
+    errors.push(`console: ${m.text()}`)
   })
   return errors
 }

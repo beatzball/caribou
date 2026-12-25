@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './_fixtures.js'
 import { livePage, serverPageReport, watchServerPage } from './_server-page.js'
+import { onConsoleError } from './_console.js'
 
 const ACCOUNT = {
   id: 'a1', username: 'alice', acct: 'alice', display_name: 'Alice Example',
@@ -47,8 +48,8 @@ async function signIn(page: Page) {
 function trackErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text())
+  onConsoleError(page, (m) => {
+    if (!/Failed to load resource/.test(m.text())) errors.push(m.text())
   })
   return errors
 }
