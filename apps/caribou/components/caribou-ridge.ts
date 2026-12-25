@@ -5,12 +5,30 @@ import { animalStyles } from './_animal-art.js'
 import { RIDGE } from './_ridge-art.js'
 import './caribou-button.js'
 
-/** The reader stopped the motion. Kept while the app is open, so a second mount stays still too. */
-let stopped = false
+/** For this device and every account, like the text size: `stopped`, or nothing. */
+const MOTION_KEY = 'caribou.motion'
 
-/** Tests only. */
+/**
+ * The reader stopped the motion. Null: not read yet. It is kept in the
+ * storage for later visits; when that is blocked, only while the app is open.
+ */
+let stopped: boolean | null = null
+
+function readStopped(): boolean {
+  try { return localStorage.getItem(MOTION_KEY) === 'stopped' } catch { return false }
+}
+
+function keepStopped(value: boolean): void {
+  stopped = value
+  try {
+    if (value) localStorage.setItem(MOTION_KEY, 'stopped')
+    else localStorage.removeItem(MOTION_KEY)
+  } catch { /* blocked: `stopped` has it */ }
+}
+
+/** Tests only: as a new page, which has only the storage. */
 export function resetRidge(): void {
-  stopped = false
+  stopped = null
 }
 
 /**
@@ -26,14 +44,18 @@ export class CaribouRidge extends LitElement {
     :host { display: block; position: relative; overflow: hidden; }
     .scene { position: absolute; inset: 0; overflow: hidden; background: var(--s0); }
     /* The herd stays at the bottom, at the same size, however tall the content is. */
-    .scene > svg { position: absolute; inset-inline: 0; inset-block-end: 0; width: 100%; height: 100%; max-height: 820px; }
+    .scene > svg {
+      position: absolute; inset-block-end: 0; inset-inline-start: 50%; transform: translateX(-50%);
+      height: 100%; max-height: 820px; overflow: visible;
+      /* Not wider: the drawing grows with it, and the herd would stand
+         behind the words. The land goes on outside of the box. */
+      width: min(100%, 1640px);
+    }
     .content { position: relative; padding-block-end: 250px; }
     .stop { position: absolute; inset-block-end: var(--space-2); inset-inline-end: var(--space-4); --caribou-button-size: 44px; }
     /* Beside the sign-in, the card would cut the moon off: it stands in the
        open sky there, smaller, and above the heading at every text size. On a narrow page it sets behind the ridge. */
     @media (min-width: 861px) { .moon { transform-box: fill-box; transform-origin: center; transform: translate(-240px, -390px) scale(0.62); } }
-    /* A very wide page cuts off the top of the drawing. */
-    @media (min-width: 1700px) { .moon { display: none; } }
     @media (max-width: 860px) {
       .scene > svg { height: 560px; }
       .content { padding-block-end: 220px; }
@@ -70,6 +92,8 @@ export class CaribouRidge extends LitElement {
   private _seen?: IntersectionObserver
 
   protected override firstUpdated() {
+    // Before the first motion.
+    stopped ??= readStopped()
     this.live = true
     this.watch()
   }
@@ -92,7 +116,7 @@ export class CaribouRidge extends LitElement {
   }
 
   private toggle = () => {
-    stopped = !stopped
+    keepStopped(!stopped)
     this.requestUpdate()
   }
 

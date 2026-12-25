@@ -88,7 +88,9 @@ same ones: nothing about the reader is read or sent.
 6. **The scene** (`caribou-ridge.ts`) is a drawing in the server's HTML
    (`_ridge-art.ts`), hidden from screen readers. It moves only after the app
    starts, on the screen, and without reduced motion. Its Stop motion button
-   holds until the page is loaded again.
+   holds for later visits too (`caribou.motion`). The drawing grows up to
+   1640 px; on a wider page its land goes on to both sides, so no animal
+   stands behind the words.
 
 ## Pictures
 
@@ -1978,6 +1980,7 @@ active. Accounts live in the browser; the server keeps no session.
 | `caribou.signInsSeen` | hashes of each account's sign-ins in this browser, until its sign-out marks them all |
 | `caribou.textSize` | the text size, for this device and every account: `xs`, `sm`, `md`, `lg` or `xl` as plain text (not through `caribou-state`; see Settings) |
 | `caribou.accent` | the accent color, for this device and every account: `blue`, `purple`, `pink`, `red`, `orange` or `green` as plain text (not through `caribou-state`; see Settings) |
+| `caribou.motion` | `stopped` when the reader stopped the scene of the front page, for this device (not through `caribou-state`) |
 
 **Switching reloads the page.** A switch from the account menu, a sign-out
 that leaves another account, and a 401 on the active account all change the

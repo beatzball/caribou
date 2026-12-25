@@ -36,6 +36,18 @@ test('the legs move, and Stop motion stops them, by keyboard too', async ({ page
   expect(await changes(page)).toBe(true)
 })
 
+test('Stop motion holds after a reload, until Start motion', async ({ page }) => {
+  await gotoSettled(page, '/')
+  await page.getByRole('button', { name: 'Stop motion' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Start motion' })).toBeVisible()
+  expect(await changes(page)).toBe(false)
+  await page.getByRole('button', { name: 'Start motion' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Stop motion' })).toBeVisible()
+  expect(await changes(page)).toBe(true)
+})
+
 test.describe('with reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
   test('the scene stands still, with no button for it', async ({ page }) => {
@@ -64,7 +76,7 @@ test('largest text at 320 px: nothing is cut off sideways', async ({ page }) => 
   expect(await heading.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 })
 
-for (const width of [870, 1024, 1280, 1600]) {
+for (const width of [870, 1024, 1280, 1600, 2560, 3840]) {
   test(`the moon is whole in the open sky at ${width} px, also with the largest text`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await gotoSettled(page, '/')
@@ -77,6 +89,36 @@ for (const width of [870, 1024, 1280, 1600]) {
       expect(moon.y).toBeGreaterThanOrEqual(0)
       expect(moon.y + moon.height).toBeLessThanOrEqual(heading.y)
       expect(moon.x + moon.width).toBeLessThan(card.x)
+    }
+  })
+}
+
+for (const theme of ['dark', 'light']) {
+  test(`no animal is behind the words, and the land has no end, at every width (${theme})`, async ({ page }) => {
+    await gotoSettled(page, '/')
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
+    for (const width of [320, 390, 870, 1280, 1920, 2560, 3840, 5120]) {
+      await page.setViewportSize({ width, height: 1300 })
+      for (const size of ['', 'xl']) {
+        const { words, animals, land } = await page.evaluate((s) => {
+          document.documentElement.dataset.textSize = s
+          const landing = document.querySelector('litro-outlet > *')!.shadowRoot!.querySelector('caribou-landing')!.shadowRoot!
+          const scene = landing.querySelector('caribou-ridge')!.shadowRoot!
+          const boxes = (root: ParentNode, q: string) => [...root.querySelectorAll(q)].map((e) => e.getBoundingClientRect())
+          const parts = boxes(scene, '.land')
+          // By its own numbers: Firefox's box of an <svg> in an <svg> is not what it draws.
+          const at = scene.querySelector<SVGGElement>('.herd')!.getScreenCTM()!
+          return {
+            words: Math.max(...boxes(landing, 'h1, .lead, .card').map((b) => b.bottom)),
+            // The herd walks sideways only, so its top is the same at any time.
+            animals: Math.min(...[...scene.querySelectorAll('.herd .c')].map((e) => Number(e.getAttribute('y')) * at.d + at.f)),
+            land: [Math.min(...parts.map((b) => b.left)), Math.max(...parts.map((b) => b.right))],
+          }
+        }, size)
+        expect(animals, `${width} ${size}`).toBeGreaterThan(words)
+        expect(land[0], `${width} ${size}`).toBeLessThanOrEqual(0)
+        expect(land[1], `${width} ${size}`).toBeGreaterThanOrEqual(width)
+      }
     }
   })
 }
