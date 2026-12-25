@@ -566,6 +566,7 @@ export class CaribouStatusCard extends LitElement {
 
   override disconnectedCallback() {
     clearTimeout(this.retryTimer)
+    this.tap.unwatch()
     this.unbindActions()
     super.disconnectedCallback()
   }

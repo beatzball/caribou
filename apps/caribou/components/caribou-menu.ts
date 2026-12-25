@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { boxReset } from './_shared-styles.js'
 import { devWarn } from './_dev-warn.js'
+import { notePopover, watchPopovers } from './_open-popovers.js'
 import './caribou-icon.js'
 
 // A button that opens a small menu of links and buttons.
@@ -156,6 +157,7 @@ export class CaribouMenu extends LitElement {
   // open menu without JavaScript and hide the state the browser exposes.
   protected override firstUpdated() {
     this.trigger?.setAttribute('aria-expanded', 'false')
+    watchPopovers(this.renderRoot)
   }
 
   private get trigger() { return this.renderRoot.querySelector<HTMLButtonElement>('.trigger') }
@@ -172,6 +174,7 @@ export class CaribouMenu extends LitElement {
     }
     this.beforeChange(open)
     panel.toggleAttribute('data-open', open)
+    if (open) notePopover(panel)
     this.afterChange(open)
   }
 

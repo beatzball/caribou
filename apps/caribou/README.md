@@ -53,9 +53,11 @@ keeps its height when it arrives. Focus goes back to More after either item.
 like its time link, which stays the way in for the keyboard and a screen
 reader. Not on a link, a button, media, a poll, a link card, a quoted post
 (it opens its own thread) or the action bar, and not on the post the page is
-about. A press that drags, selects text, clears a selection or closes a menu
-does only that. Ctrl, Cmd or the middle button opens a new tab. A new control
-in the post's body that is not a link or a button goes in `OWN_MEANING` there.
+about. A press that is held (500 ms), drags, selects text, clears a selection
+or closes a menu does only that. Ctrl, Cmd or the middle button opens a new
+tab. A new control in the post's body that is not a link or a button goes in
+`OWN_MEANING` there. A component with a popover calls `watchPopovers`
+(`components/_open-popovers.ts`), so that a press knows one is open.
 
 ## Conventions
 

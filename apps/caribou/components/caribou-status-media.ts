@@ -11,6 +11,7 @@ import {
 import { DIM, dimOf } from './_media-dim.js'
 import { fade, shouldClose, velocity, type Sample } from './_media-swipe.js'
 import { dimChrome } from './_theme.js'
+import { watchPopovers } from './_open-popovers.js'
 import './caribou-button.js'
 
 type Media = MediaAttachment
@@ -422,6 +423,7 @@ export class CaribouStatusMedia extends LitElement {
   }
 
   protected override firstUpdated() {
+    watchPopovers(this.renderRoot)
     this.onMotionChange()
   }
 

@@ -38,6 +38,13 @@ function fire(target: Element, type: string, init: MouseEventInit = {}) {
   return e
 }
 
+// The same, at a given time in ms.
+function fireAt(target: Element, type: string, time: number) {
+  const e = new MouseEvent(type, { bubbles: true, composed: true, cancelable: true, button: 0 })
+  Object.defineProperty(e, 'timeStamp', { value: time })
+  target.dispatchEvent(e)
+}
+
 async function click(target: Element, init: MouseEventInit = {}) {
   fire(target, 'pointerdown', init)
   const e = fire(target, 'click', init)
@@ -178,16 +185,75 @@ describe('a tap on a post', () => {
     expect(goSpy, 'the next tap').toHaveBeenCalledTimes(1)
   })
 
-  it('that closes an open menu does only that', async () => {
+  it('that is held long does not open it', async () => {
     const el = await mount()
-    const menu = document.createElement('div')
-    menu.setAttribute('popover', '')
-    menu.setAttribute('data-open', '')
-    document.body.append(menu)
-    fire(at(el, '.status-content p'), 'pointerdown')
-    menu.remove()
-    fire(at(el, '.status-content p'), 'click')
+    const words = at(el, '.status-content p')
+    fireAt(words, 'pointerdown', 1000)
+    fireAt(words, 'click', 1500)
     await flush()
+    expect(goSpy, 'held').not.toHaveBeenCalled()
+    fireAt(words, 'pointerdown', 2000)
+    fireAt(words, 'click', 2400)
+    await flush()
+    expect(goSpy, 'the next tap').toHaveBeenCalledTimes(1)
+  })
+
+  it('that moves away and comes back does not open it, also when it leaves the post', async () => {
+    const el = await mount()
+    const words = at(el, '.status-content p')
+    for (const [over, button, up] of [[words, 0, 'click'], [document.body, 0, 'click'], [document.body, 1, 'auxclick']] as const) {
+      fire(words, 'pointerdown', { clientX: 10, clientY: 10, button })
+      fire(over, 'pointermove', { clientX: 60, clientY: 10 })
+      fire(over, 'pointermove', { clientX: 10, clientY: 10 })
+      fire(words, up, { clientX: 10, clientY: 10, button })
+      await flush()
+    }
     expect(goSpy).not.toHaveBeenCalled()
+    expect(openSpy).not.toHaveBeenCalled()
+    // A hand that shakes a little is still a tap.
+    fire(words, 'pointerdown', { clientX: 10, clientY: 10 })
+    fire(words, 'pointermove', { clientX: 13, clientY: 12 })
+    fire(words, 'click', { clientX: 12, clientY: 11 })
+    await flush()
+    expect(goSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('that closes an open menu does only that, with the main and the middle button', async () => {
+    const el = await mount()
+    const words = at(el, '.status-content p')
+    const menu = document.createElement('caribou-menu')
+    menu.label = 'More'
+    document.body.append(menu)
+    await menu.updateComplete
+    for (const [button, up] of [[0, 'click'], [1, 'auxclick']] as const) {
+      menu.show()
+      fire(words, 'pointerdown', { button })
+      menu.hide()
+      fire(words, up, { button })
+      await flush()
+    }
+    expect(goSpy).not.toHaveBeenCalled()
+    expect(openSpy).not.toHaveBeenCalled()
+    fire(words, 'pointerdown', { button: 1 })
+    fire(words, 'auxclick', { button: 1 })
+    expect(openSpy, 'a fresh middle click').toHaveBeenCalledTimes(1)
+    // A menu taken off the page while open blocks nothing.
+    menu.show()
+    menu.remove()
+    await click(words)
+    expect(goSpy, 'a fresh tap').toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for no post position: a press costs the same on a long page', async () => {
+    const el = await mount()
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    const walk = vi.spyOn(Element.prototype, 'querySelectorAll')
+    const walkDoc = vi.spyOn(Document.prototype, 'querySelectorAll')
+    fire(at(el, '.status-content p'), 'pointerdown')
+    expect(rect).not.toHaveBeenCalled()
+    expect(walk).not.toHaveBeenCalled()
+    expect(walkDoc).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+    goSpy.mockImplementation(async () => {})
   })
 })
