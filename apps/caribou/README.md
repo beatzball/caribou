@@ -997,11 +997,10 @@ direct load, including Safari/WebKit. Its "a server-painted video" tests
 also check that the server's poster hydrates in place, equals the client's
 render, and plays by keyboard.
 
-**CSP.** The pages send no Content-Security-Policy, so nothing changed.
-A CSP added later must allow `media-src https://video.bsky.app blob:` (the
-`hls.js` player gives the `<video>` a `blob:` source) and `worker-src blob:`
-(`hls.js` starts its worker from a `blob:` URL), and
-`connect-src https://video.bsky.app` for the playlist and its segments.
+**CSP.** The page policy ("Security headers") allows `media-src https: blob:`
+(the `hls.js` player gives the `<video>` a `blob:` source), `worker-src blob:`
+(`hls.js` starts its worker from a `blob:` URL), and `connect-src https:` for
+the playlist and its segments.
 The sign-in complete page's CSP is not touched: it shows no video.
 
 ### Bluesky lists (#195)
@@ -1839,8 +1838,8 @@ stashed error by then). A client-side navigation to `/` is checked in
 `pages/index.ts`, with the same rules (`components/_root-forward.ts`). `/` stays for `/?add`,
 for a sign-in error (`?error=`, or the stashed `caribou.error`), and with no
 active account. With storage blocked, or without JavaScript, `/` stays the
-sign-in page. The pages send no Content-Security-Policy, so the inline script
-runs; a CSP added later must allow it (a hash or a nonce).
+sign-in page. The page policy allows the inline script by its hash
+("Security headers").
 
 **Adding an account** is `/?add`: the sign-in form, which keeps the stored
 accounts. The new account becomes active; signing in to one already stored
@@ -2201,6 +2200,27 @@ The rules, in order. Each one has a test in
     `cancel()`, the request's abort signal). The signal is checked before
     each phase (TXT, then the address lookup, then each connection), so no
     phase starts after the deadline.
+
+## Security headers
+
+`server/lib/security-headers.ts` has the values.
+
+- **Every response** gets `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin` and
+  `Content-Security-Policy: frame-ancestors 'none'`
+  (`server/plugins/security-headers.ts`). A route that sets one itself wins:
+  the sign-in callback and `/signin/bluesky` are stricter.
+- **`Strict-Transport-Security`** is sent only when `PUBLIC_BASE_URL` is
+  https: 30 days, for this host name only. It has no `includeSubDomains` and
+  no `preload`, since the other names of the domain belong to the operator.
+- **Pages** (HTML and page data) are `Cache-Control: private, no-cache`,
+  because they vary by the instance cookie.
+- **The page policy is report-only** (`PAGE_CSP`). The browser reports a
+  violation in its console and as a `securitypolicyviolation` event; it stops
+  nothing, and nothing is sent anywhere. Inline scripts are allowed by hash, so
+  a new head script must be added to the list in that file. Images, media and
+  requests may go to any https host: a reader's server can be any host.
+  `tests/e2e/security-headers.spec.ts` fails on a report.
 
 ## Requests to other servers
 
