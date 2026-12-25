@@ -290,7 +290,7 @@ test('the reader\'s own reply shows last in the open thread, and once after a re
   await cards(page).nth(0).getByRole('button', { name: 'Reply' }).click()
   const dialog = page.getByRole('dialog', { name: 'Reply' })
   await dialog.getByRole('textbox', { name: 'Post text' }).fill('my own words')
-  await dialog.getByRole('button', { name: 'Reply' }).click()
+  await dialog.getByRole('button', { name: /^Reply on / }).click()
   await expect(dialog).toBeHidden()
   await expect(cards(page)).toHaveCount(3)
   await expect(cards(page).nth(1)).toContainText('a reply for you')

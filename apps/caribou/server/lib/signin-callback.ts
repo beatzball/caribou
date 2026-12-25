@@ -89,7 +89,7 @@ export async function completeSignin(input: CompleteSigninInput, deps: CompleteS
   }
 
   const userKey = toUserKey(account.username, server)
-  return { kind: 'ok', session: { token, server, userKey, vapidKey: app.vapid_key }, server }
+  return { kind: 'ok', session: { token, server, userKey, vapidKey: app.vapid_key, clientId: app.client_id }, server }
 }
 
 export async function exchangeCodeForToken(input: {

@@ -39,7 +39,7 @@ test('signed in, opening / ends on /home, and Back does not return to /', async 
   await page.goto('/')
   await page.waitForURL('**/home')
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await expect(page.locator('page-home')).toBeVisible()
+  await expect(page.locator('page-home:not([hidden])')).toBeVisible()
   await expect(page.locator('caribou-landing')).toHaveCount(0)
 
   await page.goBack()
@@ -55,7 +55,7 @@ test('signed in, a client-side navigation to / ends on /home, with no history en
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
   await expect.poll(() => pathname(page)).toBe('/home')
-  await expect(page.locator('page-home')).toBeVisible()
+  await expect(page.locator('page-home:not([hidden])')).toBeVisible()
   await expect(page.locator('caribou-landing')).toHaveCount(0)
 
   await page.goBack()
@@ -152,7 +152,7 @@ test('signed in, / leaves before the app or the landing runs', async ({ page, co
   expect(new Set(probes)).toEqual(new Set([JSON.stringify({ splash: true, painted: true, landing: false, app: false })]))
   release()
   await page.waitForURL('**/home')
-  await expect(page.locator('page-home')).toBeVisible()
+  await expect(page.locator('page-home:not([hidden])')).toBeVisible()
 })
 
 // The reader stops the load of /home (or it never comes). After 3 s the

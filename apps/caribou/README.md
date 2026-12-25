@@ -50,8 +50,8 @@ an account only when the preview does:
 | a post | the author, the text, the first image (else the avatar) |
 | a post with a content warning | the warning only, and the avatar |
 | sensitive or covered media | the text, and the avatar |
-| a covered, hidden, limited or suspended account; a covered post; a post that is not public or unlisted | the route's name and the logo |
-| a page that did not load, or needs sign-in | the route's name and the logo |
+| a covered, hidden, limited or suspended account; a covered post; a post that is not public or unlisted | the route's name and Caribou's own picture |
+| a page that did not load, or needs sign-in | the route's name and Caribou's own picture |
 
 A Bluesky decision that is missing counts as covered. An account that set
 `noindex`, and a page with nothing to show, also send `robots: noindex`.
@@ -83,6 +83,28 @@ same ones: nothing about the reader is read or sent.
 4. **No list:** the page has only the sign-in, and no error.
 5. A post is plain text with one still picture and a link to its page in
    Caribou (`caribou-front-posts.ts`). It is not a full card, so `/` stays small.
+
+## Pictures
+
+`picture(name)` in `components/_picture.ts` is a drawing for a state with
+nothing else to show: `home`, `quiet` (no notifications), `search` (no
+result), `lost` (page not found) and `end` (the end of a feed).
+
+1. The text beside it says the state. The drawing is hidden from screen
+   readers and does not move.
+2. Compose `pictureBox` where you use it. It keeps the place, so nothing
+   moves when the drawing comes.
+3. The drawings load when the first one shows, so a page without one pays
+   nothing. When they cannot load, the place stays empty; the page is not
+   loaded again for them. A page that the server renders with a drawing also
+   imports `caribou-picture.js` itself.
+4. Dark theme is night, light theme is day (`light-dark()`; a browser without
+   it shows the night). The ground is `--bg-0`, the page's own background.
+5. "This page could not load" is in the app's first chunk and may be offline,
+   so it has a small drawing of its own.
+
+`public/og-image.png` is a screenshot of `assets-src/og-image.svg`
+(`scripts/build-icons.mjs` says how).
 
 ## Post links
 
@@ -837,7 +859,7 @@ renders as text. Nothing from the file is used as HTML. The unread dot is
 and one with `text` after the label (", new version" for a screen reader).
 In the nav rail, `dot: true` on an item does both, and on a `more` item the
 phone's More trigger gets them too. It is on Settings; the About section
-of `/settings` (`caribou-settings-about.ts`) and the right rail link to
+of `/settings` (`caribou-settings-about.ts`) and the nav rail's footer link to
 `/changelog`. The marker is
 `lastSeenChangelogVersion` in `caribou.prefs.<userKey>`
 (`components/_changelog-seen.ts`); `app-main.ts` starts it once.
@@ -1902,9 +1924,62 @@ from the page cache follows the same rules (`installRestoreHandler`). A page ask
 another active account. The rules are "Other tabs" in
 `packages/state/README.md`.
 
+**Sign out on all devices** (#365). Mastodon gives the same token to each
+browser that signs in through the same app registration, so a normal sign-out
+never revokes it: that would sign out the other browsers. /settings has a
+separate button for that, one for each Mastodon account
+(`components/caribou-signout-all.ts`, `_signout-all.ts`; server part
+`server/lib/signout-all.ts`).
+
+1. **Revoke first.** `POST /api/signout-all` with `{ server, token, clientId }`
+   asks the reader's server to revoke the token, with the registration that
+   issued it (rule 3). Then it reads `verify_credentials` with the token. Only a 401
+   there is `done`: Mastodon also answers 200 for a token it does not know.
+   Then the browser signs out as usual and its other tabs follow.
+2. **Else the account stays signed in.** `failed` (no answer, a 5xx, a 429)
+   offers Retry. `refused` (the server says no, or the registration is not
+   stored) links to the server's own list, `/oauth/authorized_applications`.
+   Both offer "Sign out only here". The text says "not confirmed": the token
+   can be dead already, for example when only the check got no answer.
+   A yes counts for the sign-ins the account had at the question. When it has
+   another one since, Retry asks again and nothing is sent for the new one.
+3. **The right registration.** A sign-in stores the `clientId` of its
+   registration. Every registration stays under `kept-apps:` after a newer
+   one takes its place (`keptAppKey`), because a Mastodon token has no end
+   date. An older sign-in has no `clientId`; for it the current registration
+   and then the kept ones of the same server are tried, newest first, at
+   most 5, within 10 s.
+4. **The words never promise all devices.** Sign-ins from before and after a
+   new registration have different tokens, and one revoke ends one of them.
+   The text says so, and links to the list where the reader can end them all.
+5. **Limits.** Same-origin only, 10 calls a minute for each address, 10 s for
+   each request. The token and the client secret go to the account's own
+   server only, and into no log, error, URL or answer.
+6. A 401 that this tab gets for the account while the revoke runs is ignored
+   (`revoking` in `_unauthorized.ts`): the sign-out itself finishes the work.
+   In other browsers the 401 ends the sign-in in the normal way.
+
+Bluesky has no such button: each sign-in there is its own session, and an app
+cannot end the others. A line links to the account page of the reader's
+server (https://atproto.com/guides/account-management).
+
 **Kept data** (#215). A 401 keeps the account's drafts and settings.
 /settings lists such accounts, also with no account left, with a delete
 button that asks first (`caribou-settings-kept.ts`).
+
+**The account plate** (#472) is the account menu's button at the top of the
+nav rail: the network in words, then the handle and its server on two lines.
+The server does not know the account, so it renders both network words and
+empty lines. The head script (`server/lib/network-head.ts`) sets
+`--caribou-plate` before the first paint, so the plate's room is there, or
+not, from the first frame. From 768 to 1023 px only the avatar shows and the
+words stay in the button's name. The version and the links are in the rail's
+footer, from 1024 px.
+
+**Avatar shape.** Round for Bluesky, square for Mastodon. A component adds
+the class `avatarShape(account)` (`components/_network.ts`) to each picture
+of a person and has a `.round` rule. It reads the account only, so the
+server render has the shape too. A feed's picture is not a person's.
 
 **Account names.** `fullHandle` is `@name@server` for Mastodon and `@handle`
 for Bluesky. A Bluesky account row, in the rail's account menu and on

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { startSignin, type StartSigninDeps } from '../../server/lib/signin-start.js'
 import { hashNonce, nonceMatches } from '../../server/lib/signin-binding.js'
+import { APP_TTL_MS, appKey, keptAppKey } from '../../server/lib/storage.js'
 
 function mem(): Pick<StartSigninDeps, 'storage'> {
   const store = new Map<string, unknown>()
@@ -55,6 +56,32 @@ describe('startSignin', () => {
     await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
     await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
     expect(d.registerApp).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps every registration, also one that a newer one replaced (#365)', async () => {
+    const d = deps()
+    const server = 's.example.com'
+    // Stored before registrations were kept.
+    await d.storage.setItem(appKey(server, 'https://c'), { client_id: 'OLD', client_secret: 'S', vapid_key: '', registered_at: 1_700_000_000_000 - APP_TTL_MS - 1 })
+    await startSignin({ server, origin: 'https://c' }, d)
+    expect(await d.storage.getItem(appKey(server, 'https://c'))).toMatchObject({ client_id: 'CID' })
+    expect(await d.storage.getItem(keptAppKey(server, 'OLD'))).toMatchObject({ client_id: 'OLD', client_secret: 'S' })
+    expect(await d.storage.getItem(keptAppKey(server, 'CID'))).toMatchObject({ client_id: 'CID' })
+  })
+
+  it.each([{}, { client_id: '' }, { client_id: 5 }])('a stored registration without a usable id (%j) is replaced', async (bad) => {
+    for (const registered_at of [1, 1_700_000_000_000]) {
+      const d = deps()
+      await d.storage.setItem(appKey('s.example.com', 'https://c'), { ...bad, registered_at })
+      const { authorizeUrl } = await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
+      expect(authorizeUrl).toContain('client_id=CID')
+    }
+  })
+
+  it('a new registration without a usable id is not stored', async () => {
+    const d = deps({ registerApp: vi.fn(async () => ({}) as never) })
+    await expect(startSignin({ server: 's.example.com', origin: 'https://c' }, d)).rejects.toThrow()
+    expect(await d.storage.getItem(appKey('s.example.com', 'https://c'))).toBeNull()
   })
 
   it('strips scheme/whitespace from user-provided server', async () => {

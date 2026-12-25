@@ -17,31 +17,17 @@ describe('caribou-right-rail', () => {
     activeUserKey.value = null
   })
 
-  it('links to privacy, about and the changelog', async () => {
+  it('has only the search box without an instance, and no empty landmark', async () => {
     const el = await mount()
-    const hrefs = [...el.shadowRoot!.querySelectorAll('.links litro-link')].map((l) => l.getAttribute('href'))
-    expect(hrefs).toEqual(['/privacy', '/about', '/changelog'])
-  })
-
-  it('links Keyboard shortcuts to its settings section', async () => {
-    const el = await mount()
-    const link = el.shadowRoot!.querySelector('litro-link.shortcuts')!
-    expect(link.getAttribute('href')).toBe('/settings#keyboard')
-    expect(link.textContent).toBe('Keyboard shortcuts')
-  })
-
-  it('renders no session block without an instance', async () => {
-    const el = await mount()
+    expect(el.shadowRoot!.querySelector('[role="search"]')).not.toBeNull()
+    expect(el.shadowRoot!.querySelector('aside')).toBeNull()
     expect(el.shadowRoot!.querySelector('.session')).toBeNull()
   })
 
-  it('rule 4: keeps both session variants and utility cards inside the supporting landmark', async () => {
+  it('rule 4: keeps both session variants inside the supporting landmark', async () => {
     const el = await mount('example.social')
     const supporting = el.shadowRoot!.querySelector('aside[aria-label="Supporting information"]')!
     expect(supporting).not.toBeNull()
-    expect(supporting.querySelector('.brand')).not.toBeNull()
-    expect(supporting.querySelector('.links')).not.toBeNull()
-    expect(supporting.querySelector('.shortcuts')).not.toBeNull()
     expect(supporting.querySelectorAll('.session')).toHaveLength(2)
     expect(supporting.querySelector('[role="search"]')).toBeNull()
     expect(el.shadowRoot!.querySelector('[role="search"]')?.getAttribute('aria-label')).toBe('Search')

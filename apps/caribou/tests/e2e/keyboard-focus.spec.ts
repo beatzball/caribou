@@ -92,7 +92,7 @@ for (const theme of ['dark', 'light']) {
       window.dispatchEvent(new CustomEvent('caribou:toast', { detail: {
         kind: 'error', message: 'action', action: { label: 'Choose destination', run: () => {
           const shell = document.querySelector('litro-outlet > *')!.shadowRoot!.querySelector('caribou-app-shell')!
-          const destination = shell.shadowRoot!.querySelector('caribou-nav-rail')!.shadowRoot!.querySelector<HTMLAnchorElement>('a')!
+          const destination = shell.shadowRoot!.querySelector('caribou-nav-rail')!.shadowRoot!.querySelector<HTMLAnchorElement>('nav > a')!
           destination.focus()
         } },
       } }))

@@ -8,6 +8,7 @@ import {
 } from '@beatzball/caribou-state'
 import { accountPath } from './_profile-path.js'
 import { spaClick } from './_spa-link.js'
+import { avatarShape } from './_network.js'
 import { didOfUserKey } from './_bluesky-route.js'
 import {
   UNREADABLE, blueskyDecisionSettled, coverNote, currentBlueskyReader, uiOf,
@@ -21,6 +22,7 @@ export const accountRowStyles = css`
   .who { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1; color: inherit; text-decoration: none; }
   .who:hover .name { text-decoration: underline; }
   .avatar { width: 44px; height: 44px; flex: none; border-radius: var(--radius-md); object-fit: cover; background: var(--bg-2); }
+  .avatar.round { border-radius: 50%; }
   .avatar.blurred { filter: blur(6px); }
   .names { display: flex; flex-direction: column; min-width: 0; }
   .name, .acct { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -62,7 +64,7 @@ export function personUi(a: Account): PersonUi {
 export function renderAccountRow(a: Account, from: { host: string; signedIn: boolean }, ui: PersonUi = personUi(a)) {
   // A Bluesky handle has no host.
   const acct = a.bluesky || a.acct.includes('@') || !from.host ? a.acct : `${a.acct}@${from.host}`
-  const face = html`<img class=${ui.blurAvatar || ui.cover !== null ? 'avatar blurred' : 'avatar'} src=${a.avatarStatic || a.avatar}
+  const face = html`<img class=${`avatar ${avatarShape(a)}${ui.blurAvatar || ui.cover !== null ? ' blurred' : ''}`.trim()} src=${a.avatarStatic || a.avatar}
     alt="" width="44" height="44" loading="lazy" decoding="async" />`
   if (ui.cover !== null) {
     return html`<li class="account covered" data-account-id=${a.id}><span class="who">${face}

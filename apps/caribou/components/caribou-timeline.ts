@@ -16,6 +16,8 @@ import { STALE_MS, isCachedSnapshot, trackUpdate } from './_page-cache.js'
 import { timelineFilterContext } from './_status-filter.js'
 import { findShell, isElsewhere, loadReaderViewFrom } from './_shell.js'
 import { settleSplash } from './_splash.js'
+import { picture, pictureBox } from './_picture.js'
+import { spaClick } from './_spa-link.js'
 import { oneSlicePerThread } from './_bluesky-slices.js'
 import { CARD_AVATAR, CARD_PAD, THREAD_LINE_REACH, THREAD_LINE_X } from './_card-geometry.js'
 
@@ -56,7 +58,7 @@ const KEPT: ReadonlySet<TimelineKind> = new Set(['home', 'local', 'public', 'has
 
 @customElement('caribou-timeline')
 export class CaribouTimeline extends LitElement {
-  static override styles = css`
+  static override styles = [pictureBox, css`
     :host { display: block; }
     ul { list-style: none; margin: 0; padding: 0; }
     ul:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -88,7 +90,11 @@ export class CaribouTimeline extends LitElement {
       display: block; padding: var(--space-4);
       color: var(--fg-muted); text-align: center;
     }
-  `
+    h2 { margin: 0 0 var(--space-1); font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; color: var(--fg-0); }
+    .notice p { margin: 0; }
+    .find { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--accent); }
+    .find:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  `]
 
   @property({ reflect: true }) kind: TimelineKind = 'home'
   // The hashtag, for `kind="hashtag"`. Set once: the router makes a new
@@ -371,6 +377,13 @@ export class CaribouTimeline extends LitElement {
     // it (README, "Bluesky views"). The empty notice waits for the real end;
     // until then the anchor below stays, and loads on.
     if (!last && !hasMore) {
+      if (this.kind === 'home') {
+        return html`<div class="notice">${picture('home')}
+          <h2>Home is empty</h2>
+          <p>Follow people, and their posts show here, newest first.</p>
+          <a class="find" href="/search" @click=${spaClick}>Find people</a>
+        </div>`
+      }
       const empty = this.kind === 'bookmarks' ? 'No bookmarks yet.'
         : this.kind === 'hashtag' ? `No posts with #${this.tag} yet.`
         : this.kind === 'list' ? 'No posts in this list yet.'

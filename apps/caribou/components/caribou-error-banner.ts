@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { getCapturedCode } from './_error-code.js'
+import { signedOutAllNotice, signedOutAllText, type SignedOutAll } from './_signout-all.js'
 
 const MESSAGES: Record<string, string> = {
   denied: 'Sign-in was cancelled.',
@@ -16,7 +17,7 @@ const MESSAGES: Record<string, string> = {
 export class CaribouErrorBanner extends LitElement {
   static override styles = css`
     :host { display: block; }
-    [role="alert"] {
+    [role="alert"], [role="status"] {
       box-sizing: border-box;
       padding: var(--space-3);
       background: var(--bg-2);
@@ -24,18 +25,22 @@ export class CaribouErrorBanner extends LitElement {
       border-radius: var(--radius-md);
       margin-bottom: var(--space-4);
     }
+    [role="status"] { color: var(--fg-0); overflow-wrap: anywhere; }
+    a { color: var(--accent); }
   `
 
   // The server never has an error code, so it renders nothing. The first
   // client render must match that; the code is read after the first update.
   @state() private code: string | null = null
+  @state() private notice: SignedOutAll | null = null
 
   protected override firstUpdated() {
     this.code = getCapturedCode()
+    this.notice = signedOutAllNotice()
   }
 
   override render() {
-    if (!this.code) return nothing
+    if (!this.code) return this.notice ? html`<div role="status">${signedOutAllText(this.notice)}</div>` : nothing
     const message = MESSAGES[this.code] ?? `Sign-in error: ${this.code}`
     return html`<div role="alert">${message}</div>`
   }

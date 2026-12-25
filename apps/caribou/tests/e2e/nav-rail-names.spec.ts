@@ -16,6 +16,7 @@ for (const { width, layout } of [
     // Show the signed-in controls without a session: the rail toggles these
     // attributes only when the session signal changes.
     await rail.evaluate((el) => {
+      document.documentElement.setAttribute('data-network', 'mastodon')
       el.removeAttribute('signed-out')
       el.setAttribute('can-compose', '')
     })
@@ -31,8 +32,8 @@ for (const { width, layout } of [
     expect(tree).toContain('button "New post"')
     if (layout !== 'mobile') {
       // Sign out is in the account menu, closed until it is opened.
-      expect(tree).toContain('button "Accounts"')
-      await rail.getByRole('button', { name: 'Accounts', exact: true }).click()
+      expect(tree).toContain('button "Accounts Mastodon"')
+      await rail.getByRole('button', { name: 'Accounts Mastodon', exact: true }).click()
       await expect(rail.locator('caribou-menu.account').getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
       return
     }

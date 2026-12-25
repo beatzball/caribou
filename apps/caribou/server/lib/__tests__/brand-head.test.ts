@@ -44,7 +44,12 @@ describe('brand head', () => {
   })
 
   it('gives the og:image the size it declares', () => {
-    expect(pngSize(resolve(publicDir, 'og-image.png'))).toBe('512x512')
+    expect(pngSize(resolve(publicDir, 'og-image.png'))).toBe('1200x630')
+    const head = previewHead('https://caribou.quest', { title: 'Caribou' })
+    expect(head).toContain('property="og:image:width" content="1200"')
+    expect(head).toContain('property="og:image:height" content="630"')
+    // The small card would cut the wide picture to a square.
+    expect(head).toContain('content="summary_large_image"')
   })
 
   it('uses the page background from the design tokens as the theme colour', () => {

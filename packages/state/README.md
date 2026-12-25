@@ -46,6 +46,10 @@ Sources of truth — see file for full signatures.
   also persist to `localStorage`.
 - `loadFromStorage()` — explicit hydration boundary.
 - `followOtherTabs()` — takes over what other tabs stored ("Other tabs").
+- `signInsOf(userKey)`, `signOutOf(userKey, tokens)` — for "Sign out on all
+  devices": the Mastodon sign-ins of an account in this tab and in storage,
+  and a sign-out (rule 6) of any account, active or not. It answers `'stale'`
+  and changes nothing when a sign-in with another token came since.
 - `keptData()`, `deleteKeptData(userKey)` (`kept-data.ts`) — the drafts and
   prefs of accounts that are not signed in (rule 4).
 - `markExpired(userKey, generation)`, `removeSession(userKey, generation)` —

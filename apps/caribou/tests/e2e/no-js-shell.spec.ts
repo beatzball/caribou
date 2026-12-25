@@ -35,7 +35,7 @@ test('privacy page shows its text inside the shell, with real links', async ({ p
 
 test('a shell link is followed as a full page load', async ({ page }) => {
   await page.goto('/privacy')
-  await page.locator('caribou-right-rail').getByRole('link', { name: 'About' }).click()
+  await page.locator('caribou-nav-rail').getByRole('link', { name: 'About' }).click()
   await expect(page).toHaveURL(/\/about$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('About')
 })
