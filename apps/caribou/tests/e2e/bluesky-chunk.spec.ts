@@ -20,16 +20,29 @@ const COMMON_WEB_MARKER = '234567abcdefghijklmnopqrstuvwxyz'
 
 const isAtproto = (body: string) => body.includes(ATPROTO_MARKER) || body.includes(COMMON_WEB_MARKER)
 
-async function scriptsFetched(page: Page, path: string): Promise<{ url: string; body: string }[]> {
-  const scripts: Promise<{ url: string; body: string }>[] = []
+// Collects the URL of each script the page fetches. The function it returns
+// reads them from the server again: Playwright's Firefox cannot read the body
+// of a brotli response. A script that cannot be read fails the test, so an
+// empty body never passes for one without the libraries.
+function collectScripts(page: Page): () => Promise<{ url: string; body: string }[]> {
+  const urls = new Set<string>()
   page.on('response', (res) => {
-    if (res.request().resourceType() === 'script' || res.url().endsWith('.js')) {
-      scripts.push(res.text().then((body) => ({ url: res.url(), body }), () => ({ url: res.url(), body: '' })))
-    }
+    if (res.request().resourceType() === 'script' || res.url().endsWith('.js')) urls.add(res.url())
   })
+  return () => Promise.all([...urls].map(async (url) => {
+    const res = await page.request.get(url)
+    expect(res.ok(), url).toBe(true)
+    const body = await res.text()
+    expect(body, url).not.toBe('')
+    return { url, body }
+  }))
+}
+
+async function scriptsFetched(page: Page, path: string): Promise<{ url: string; body: string }[]> {
+  const scripts = collectScripts(page)
   await page.goto(path)
   await page.waitForLoadState('networkidle')
-  return Promise.all(scripts)
+  return scripts()
 }
 
 test('a first visit does not request the atproto libraries', async ({ page }) => {
@@ -39,18 +52,13 @@ test('a first visit does not request the atproto libraries', async ({ page }) =>
 })
 
 test('a signed-in Mastodon reader on home, with compose open, does not request them', async ({ page }) => {
-  const scripts: Promise<{ url: string; body: string }>[] = []
-  page.on('response', (res) => {
-    if (res.request().resourceType() === 'script' || res.url().endsWith('.js')) {
-      scripts.push(res.text().then((body) => ({ url: res.url(), body }), () => ({ url: res.url(), body: '' })))
-    }
-  })
+  const scripts = collectScripts(page)
   await signInMastodon(page)
   await homeWith(page, [status('s1', BOB)])
   await page.getByRole('button', { name: 'New post' }).click()
   await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
   await page.waitForLoadState('networkidle')
-  const fetched = await Promise.all(scripts)
+  const fetched = await scripts()
   expect(fetched.length).toBeGreaterThan(0)
   expect(fetched.filter((s) => isAtproto(s.body)).map((s) => s.url)).toEqual([])
 })
@@ -64,12 +72,7 @@ test('a Bluesky sign-in brings the libraries, in the bsky chunk', async ({ page,
   // authorization server keeps the sign-in off the network.
   const origin = loopbackOrigin(baseURL)
   await installFixtureAuth(page)
-  const scripts: Promise<{ url: string; body: string }>[] = []
-  page.on('response', (res) => {
-    if (res.request().resourceType() === 'script' || res.url().endsWith('.js')) {
-      scripts.push(res.text().then((body) => ({ url: res.url(), body }), () => ({ url: res.url(), body: '' })))
-    }
-  })
+  const scripts = collectScripts(page)
   await page.goto(`${origin}/`)
   // The panels are in the server HTML: wait for the router's mount swap, or
   // the tab click lands on the mount it drops.
@@ -79,8 +82,7 @@ test('a Bluesky sign-in brings the libraries, in the bsky chunk', async ({ page,
   await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${origin}/home`)
   await page.waitForLoadState('networkidle')
-  const fetched = await Promise.all(scripts)
-  // The landing and /home are two page loads, so the chunk may come twice.
+  const fetched = await scripts()
   const atproto = [...new Set(fetched.filter((s) => isAtproto(s.body)).map((s) => new URL(s.url).pathname))]
   expect(atproto).toEqual([expect.stringMatching(/\/bsky-[\w-]+\.js$/)])
   // The control for the second marker: the TID code is in the bsky chunk.
