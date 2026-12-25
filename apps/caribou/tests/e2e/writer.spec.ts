@@ -27,6 +27,7 @@ test('a click on the edge of a post shows its writer, and moves nothing in the f
   await edge(page, 1)
   await expect(writer(page)).toContainText('They follow you. You do not follow them.')
   await expect(card(page, 0)).not.toHaveAttribute('data-chosen')
+  await expect.poll(() => asked.known).toEqual(['maren', 'odd'])
   // Back to the first: kept, so not asked again.
   await edge(page, 0)
   await expect(writer(page)).toContainText('You follow each other.')

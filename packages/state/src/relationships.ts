@@ -381,7 +381,8 @@ export async function toggleFollow(
  * old note again, and the caller keeps the text and says so. No toast.
  */
 export function saveServerNote(client: CaribouClient, accountId: string, note: string): Promise<boolean> {
-  if (!client.setNote) return Promise.resolve(false)
+  // The Bluesky client answers to every name, so ask for the network too.
+  if (client.capabilities.network === 'bluesky' || !client.setNote) return Promise.resolve(false)
   return enqueue(client, accountId, { note }, [], (c) => c.setNote!(accountId, note), '')
 }
 

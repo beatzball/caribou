@@ -4,9 +4,8 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { effect } from '@preact/signals-core'
-import type { CaribouClient } from '@beatzball/caribou-mastodon-client'
 import {
-  createKeepAlive, loadRelationship, localNote, ownerGeneration, relationshipCache, relationshipFor, saveLocalNote, saveServerNote,
+  activeClient, createKeepAlive, loadRelationship, localNote, ownerGeneration, relationshipCache, relationshipFor, saveLocalNote, saveServerNote,
 } from '@beatzball/caribou-state'
 import { boxReset } from './_shared-styles.js'
 import './caribou-button.js'
@@ -38,21 +37,23 @@ export class CaribouNote extends LitElement {
     caribou-button { margin-top: var(--space-2); }
   `]
 
-  @property({ attribute: false }) client!: CaribouClient
   @property({ attribute: 'accountid' }) accountId = ''
   @property() name = ''
 
   @state() private text = ''
   @state() private phase: 'idle' | 'saving' | 'saved' | 'failed' = 'idle'
+  // The reader this element is for. Not a binding: the Bluesky client answers
+  // to every name, and Lit would take it for a directive.
+  private client = activeClient.peek()!
   // The reader changed the text since it was last saved or read.
   private dirty = false
   private saves = 0
   private generation = ownerGeneration()
   private stop: (() => void) | null = null
 
-  // Bluesky has no private notes: its client cannot save one.
+  // Bluesky has no private notes. Its client does not say that `setNote` is missing.
   private get local(): boolean {
-    return !this.client.setNote
+    return this.client.capabilities.network === 'bluesky'
   }
 
   override connectedCallback() {

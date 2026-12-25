@@ -174,7 +174,7 @@ describe('<caribou-conversation> beside a thread', () => {
 
   it('an old copy, then a fresh one: the panel of the main post changes with no click', async () => {
     const ui = (blur = false) => ({ filter: false, blur, alert: false, inform: false, noOverride: false, reasons: [] })
-    const judged = (blur: boolean) => ({ bluesky: { viewerOf: null, moderation: { contexts: { contentView: ui(), contentList: ui(), contentMedia: ui(), avatar: ui(blur) } } } })
+    const judged = (blur: boolean) => ({ bluesky: { uri: 'at://did:plc:b/app.bsky.feed.post/2', viewerOf: null, moderation: { contexts: { contentView: ui(), contentList: ui(), contentMedia: ui(), avatar: ui(blur) } } } })
     const t = await mount(thread({ focused: post('2', B, '1', judged(false)) }))
     const link = conversationLink(t.main)!
     expect(link.post.value).toMatchObject({ main: true, author: { account: { id: 'b' }, blurred: false } })

@@ -222,7 +222,7 @@ export class CaribouWriter extends LitElement {
         : relationshipKnown(rel) ? html`<p class="line follow">${followText(rel)}</p>`
         : this.failed ? html`<p class="line follow">Caribou could not read if you follow them.</p>` : nothing}
       ${known ? html`<p class="line known">${known}</p>` : nothing}
-      ${noted ? keyed(`${noted.userKey} ${account.id}`, html`<caribou-note .client=${noted} accountid=${account.id} name=${name}></caribou-note>`) : nothing}
+      ${noted ? keyed(`${noted.userKey} ${account.id}`, html`<caribou-note accountid=${account.id} name=${name}></caribou-note>`) : nothing}
     </section>`
   }
 }

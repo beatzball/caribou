@@ -86,6 +86,9 @@ describe('saveServerNote', () => {
   })
 
   it('does nothing on a network with no notes', async () => {
+    const setNote = vi.fn()
+    expect(await saveServerNote({ userKey: me, capabilities: { network: 'bluesky' }, setNote } as unknown as CaribouClient, '7', 'x')).toBe(false)
+    expect(setNote).not.toHaveBeenCalled()
     expect(await saveServerNote(client(), '7', 'x')).toBe(false)
     expect(cached()).toBeUndefined()
   })
