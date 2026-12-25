@@ -255,6 +255,19 @@ describe('<caribou-thread> — a load that fails', () => {
     expect(el.shadowRoot!.activeElement).toBe(button)
   })
 
+  it('Retry after an account change reloads the page, and asks nothing as the earlier account', async () => {
+    const { fetchStatus } = signIn()
+    fetchStatus.mockRejectedValue(new CaribouError('server_error', 'HTTP 500'))
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    const el = await mount(null)
+    await settle(el)
+    activeUserKey.value = null
+    retry(el)!.click()
+    await settle(el)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(fetchStatus).toHaveBeenCalledTimes(1)
+  })
+
   it('a revisit after a failure loads again', async () => {
     const { fetchThread } = signIn()
     fetchThread.mockRejectedValueOnce(new CaribouError('server_error', 'HTTP 500'))

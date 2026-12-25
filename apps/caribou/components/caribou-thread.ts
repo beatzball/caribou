@@ -211,8 +211,9 @@ export class CaribouThread extends LitElement {
     const store = this.store
     if (!store || this.retrying) return
     // The server's own read failed, and no account here may ask that server
-    // by its ids: the page has to ask again.
-    if (this.initial && !readerClientFor(this.instance)) {
+    // by its ids: the page has to ask again. Or the account changed: the
+    // store's client is the earlier account's.
+    if (store.isStale() || this.initial && !readerClientFor(this.instance)) {
       window.location.reload()
       return
     }

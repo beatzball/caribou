@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { CaribouClient, Status } from '@beatzball/caribou-mastodon-client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CaribouError, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
 import { statusCache } from '../caches.js'
 import { createThreadStore, READER_READ_MS } from '../thread-store.js'
 import { activeUserKey } from '../users.js'
@@ -201,6 +201,79 @@ describe('ThreadStore.readAsReader', () => {
     // Page data with no replies never takes away the ones on screen.
     store.offer({ focused: st('300'), ancestors: [], descendants: [], contextFailed: true })
     expect(ids(store)).toEqual(['301'])
+  })
+})
+
+// Whoever is active when an answer lands, the store belongs to the account it
+// was made under.
+describe('a thread store after an account change', () => {
+  const st = (id: string) => ({ id, content: id, account: { id: '42' } }) as unknown as Status
+  const SEED = { focused: st('300'), ancestors: [], descendants: [], contextFailed: true }
+  function held() {
+    const out: { ok: () => void; fail: () => void }[] = []
+    const ask = (data: unknown) => vi.fn(() => new Promise<never>((res, rej) => {
+      out.push({ ok: () => { res(data as never) }, fail: () => { rej(new CaribouError('not_found', 'gone')) } })
+    }))
+    const client = {
+      userKey: 'a@example.social',
+      fetchStatus: ask(st('secret-post')), fetchThread: ask({ ancestors: [st('secret-up')], descendants: [st('secret-reply')] }),
+    }
+    return { client: client as unknown as CaribouClient, calls: client, out }
+  }
+  const code = (x: { status: string; error?: { code: string } }) => x.status === 'error' ? x.error!.code : x.status
+
+  beforeEach(() => {
+    statusCache.value = new Map()
+    activeUserKey.value = 'a@example.social'
+  })
+  afterEach(() => { activeUserKey.value = null })
+
+  for (const how of ['ok', 'fail'] as const) {
+    it(`load(): both halves drop a late answer (${how}) and do not stay loading`, async () => {
+      const { client, out } = held()
+      const store = createThreadStore(client, '300', {})
+      const done = store.load()
+      activeUserKey.value = 'b@example.social'
+      for (const o of out) o[how]()
+      await done
+      expect([code(store.focused.value), code(store.context.value)]).toEqual(['unknown', 'unknown'])
+      expect([...statusCache.value.keys()]).toEqual([])
+    })
+
+    it(`readAsReader() after contextFailed drops a late answer (${how}) and does not stay loading`, async () => {
+      const { client, out } = held()
+      const store = createThreadStore(client, '300', { initial: SEED })
+      const done = store.readAsReader()
+      activeUserKey.value = 'b@example.social'
+      out[0]![how]()
+      await done
+      expect(code(store.context.value)).toBe('unknown')
+      expect(store.focused.value.status).toBe('ready')
+      expect([...statusCache.value.keys()]).toEqual(['300'])
+    })
+  }
+
+  it('an account change and back (A, B, A) drops the answer too', async () => {
+    const { client, out } = held()
+    const store = createThreadStore(client, '300', {})
+    const done = store.load()
+    activeUserKey.value = 'b@example.social'
+    activeUserKey.value = 'a@example.social'
+    for (const o of out) o.ok()
+    await done
+    expect([code(store.focused.value), code(store.context.value)]).toEqual(['unknown', 'unknown'])
+  })
+
+  it('asks nothing more with the earlier account\'s client', async () => {
+    const { client, calls } = held()
+    const empty = createThreadStore(client, '300', {})
+    const failed = createThreadStore(client, '300', { initial: SEED })
+    const ready = createThreadStore(client, '300', { initial: { ...SEED, contextFailed: false } })
+    activeUserKey.value = 'b@example.social'
+    await Promise.all([empty.load(), failed.readAsReader(), ready.readAsReader()])
+    expect(calls.fetchStatus).not.toHaveBeenCalled()
+    expect(calls.fetchThread).not.toHaveBeenCalled()
+    expect([code(empty.focused.value), code(empty.context.value), code(ready.context.value)]).toEqual(['unknown', 'unknown', 'ready'])
   })
 })
 

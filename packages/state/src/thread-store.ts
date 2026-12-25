@@ -37,6 +37,12 @@ export interface ThreadStore {
    * client's server is the one the page data came from.
    */
   readAsReader(): Promise<void>
+  /**
+   * True once the active account changed after this store was made. Its
+   * client is the earlier account's, so it asks nothing more and drops every
+   * answer that is still on its way.
+   */
+  isStale(): boolean
 
   /** Test-only — do not use in production code. Injects descendants directly
    *  into the context signal so integration tests can drive descendant-arrival
@@ -85,21 +91,33 @@ export function createThreadStore(
         }
   }
 
+  const madeFor = ownerGeneration()
+  const isStale = () => madeFor !== ownerGeneration()
+
   // One half of the thread: published as soon as it is here. A half that is
   // ready is not asked for again, and one on its way is shared, so a retry
   // of the half that failed does not wait for the other.
   function partLoader<T>(part: Signal<AsyncState<T>>, fetch: () => Promise<T>, cache: (data: T, source: CopySource) => void) {
     let running: Promise<void> | null = null
+    // An error, not "loading": the view may stay, and nothing else will come.
+    function settleStale() {
+      if (part.peek().status !== 'ready') {
+        part.value = { status: 'error', error: new CaribouError('unknown', 'the account changed') }
+      }
+    }
     async function run() {
+      if (isStale()) return settleStale()
       part.value = { status: 'loading' }
       const source = readSource(client.userKey)
       try {
         const data = await fetch()
+        if (isStale()) return settleStale()
         batch(() => {
           cache(data, source)
           part.value = { status: 'ready', data }
         })
       } catch (err) {
+        if (isStale()) return settleStale()
         // `offer` may have filled this half meanwhile; a late failure keeps it.
         if (part.peek().status !== 'ready') part.value = { status: 'error', error: err as CaribouError }
       }
@@ -126,10 +144,9 @@ export function createThreadStore(
 
   async function readAsReader(): Promise<void> {
     if (context.peek().status !== 'ready') return loadContext()
-    if (Date.now() - askedAt < READER_READ_MS) return
+    if (isStale() || Date.now() - askedAt < READER_READ_MS) return
     askedAt = Date.now()
     const source = readSource(client.userKey)
-    const generation = ownerGeneration()
     let fresh: ThreadContext
     try {
       fresh = await client.fetchThread(statusId)
@@ -138,7 +155,7 @@ export function createThreadStore(
       return
     }
     // The account changed meanwhile: these posts are not for this reader.
-    if (generation !== ownerGeneration()) return
+    if (isStale()) return
     batch(() => {
       const first = !ownContext
       cacheContext(fresh, source)
@@ -187,5 +204,5 @@ export function createThreadStore(
     context.value = { status: 'ready', data: { ancestors: currentAncestors, descendants: xs } }
   }
 
-  return { focused, context, load, offer, readAsReader, _testOnlySetDescendants }
+  return { focused, context, load, offer, readAsReader, isStale, _testOnlySetDescendants }
 }
