@@ -6,7 +6,7 @@ import {
   type Account,
 } from '@beatzball/caribou-mastodon-client'
 import { prefsKey } from './prefs.js'
-import { bindGenerations, isSignedOut, markSignedOut, noteLeft } from './signed-out.js'
+import { bindGenerations, isSignedOut, markSignedOut, noteLeft, noteSignIn } from './signed-out.js'
 import { pruneDraftFiles } from './draft-files.js'
 import { blueskyDriver, deferredBlueskyClient, isBlueskySession } from './bluesky-session.js'
 
@@ -193,7 +193,7 @@ function signOut(key: UserKey): void {
   else if (readStoredActive() === key) writeActive(nextKey)
   dropLocalData(key)
   noteLeft(key)
-  markSignedOut(generations)
+  markSignedOut(key, generations)
 }
 
 function dropLocalData(key: UserKey): void {
@@ -382,7 +382,9 @@ export function isSignedInAnywhere(userKey: UserKey): boolean {
 // lost write cannot bring a token back.
 function changeStored(userKey: UserKey, change: (stored: Map<UserKey, UserSession>) => void): void {
   const stored = readStoredUsers() ?? new Map(users.value)
+  noteSignIn(userKey, stored.get(userKey)?.generation)
   change(stored)
+  noteSignIn(userKey, stored.get(userKey)?.generation)
   writeStored(stored)
   adoptStored(stored, userKey)
 }
@@ -476,6 +478,7 @@ export function loadFromStorage(): void {
     if (rawUsers) {
       const map = readStoredUsers()
       if (!map) throw new Error('unreadable caribou.users')
+      for (const [k, v] of map) noteSignIn(k, v.generation)
       users.value = map
     }
     if (rawActive) {

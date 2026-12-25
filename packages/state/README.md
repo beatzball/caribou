@@ -119,7 +119,11 @@ the tab becomes visible, and when a page comes back from the page cache.
   accounts changes. The account shown here stays.
 
 A sign-out is known by a mark in `caribou.signedOut`: a hash of the
-`generation`, with no name and no token; the last 50 are kept. The read and
+`generation`, with no name and no token; the last 200 are kept. A tab can
+show an older sign-in than the stored one, so a sign-out marks every sign-in
+of the account that this browser has seen (`caribou.signInsSeen`, hashes
+too). When storage refuses the mark, the sign-out still finishes; the other
+tabs then see it as a 401. The read and
 the write are one task, but not one step for other tabs, so two writes at the
 same moment can lose one. The mark covers the case that matters: a stored
 entry with a mark is dropped at the next read, so a token never comes back.

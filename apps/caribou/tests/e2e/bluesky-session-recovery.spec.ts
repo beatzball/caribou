@@ -131,6 +131,28 @@ test.describe('Bluesky session recovery', () => {
     for (const privateText of [ALICE, 'access-', 'refresh-']) expect(log).not.toContain(privateText)
   })
 
+  test('signed in again in another tab, then signed out there: the tab with the older sign-in leaves (#214)', async ({ page, context, baseURL }) => {
+    const origin = loopbackOrigin(baseURL)
+    const auth = await installFixtureAuth(page)
+    await signIn(page, origin)
+    const generation = () => page.evaluate(() => (JSON.parse(localStorage.getItem('caribou.users')!) as [string, { generation: string }][])[0]![1].generation)
+    const first = await generation()
+    const other = await context.newPage()
+    await installFixtureAuth(other, { state: auth })
+    await other.goto(`${origin}/?add`)
+    await other.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+    await other.getByRole('tab', { name: 'Bluesky' }).click()
+    await other.getByLabel('Bluesky handle').fill('alice.example.com')
+    await other.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+    await waitForSignedInHome(other, origin)
+    expect(await generation()).not.toBe(first)
+    expect(new URL(page.url()).pathname).toBe('/home')
+    await other.goto(`${origin}/settings`)
+    await other.locator('caribou-settings-account').getByRole('button', { name: /Sign out of/ }).click()
+    await other.waitForURL(`${origin}/`)
+    await page.waitForURL(`${origin}/`)
+  })
+
   test('rule 4: invalid_grant records a safe reason visible in Settings', async ({ page, baseURL }) => {
     const origin = loopbackOrigin(baseURL)
     const auth = await installFixtureAuth(page)

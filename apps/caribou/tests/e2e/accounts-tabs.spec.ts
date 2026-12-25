@@ -124,6 +124,47 @@ test('rule 1: the last sign-out moves the other tab to the start page', async ({
   expect((await local(one)).keys).toEqual([])
 })
 
+test('rule 1: signed in again in another tab, then signed out there: this tab with the older sign-in leaves', async ({ context }) => {
+  await setup(context, [ALICE])
+  const [one, two] = [await context.newPage(), await context.newPage()]
+  await open(one)
+  await open(two)
+  await expect(privatePost(one, 'alice')).toBeVisible()
+  await draft(one, 'a secret draft')
+  const loaded = loads(one)
+  // As the page that ends a sign-in writes it; then the app loads.
+  await two.evaluate((s) => {
+    localStorage.setItem('caribou.users', JSON.stringify([[s.userKey, s]]))
+  }, { ...session(ALICE), generation: 'GEN-2' })
+  await open(two)
+  await quiet(one)
+  expect(loaded()).toBe(0)
+  await signOut(two)
+  await one.waitForURL((u) => u.pathname === '/')
+  const now = await local(one)
+  expect([now.keys, now.drafts]).toEqual([[], []])
+  expect(now.all).not.toContain('a secret draft')
+})
+
+test('a page restored after a switch elsewhere keeps the account it shows', async ({ context }) => {
+  await setup(context, [ALICE, BOB])
+  const [one, two] = [await context.newPage(), await context.newPage()]
+  await open(one)
+  await open(two)
+  const loaded = loads(one)
+  await expect(privatePost(one, 'alice')).toBeVisible()
+  // The browser under test keeps no page cache, so the event stands in for it.
+  const restored = () => one.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })) })
+  await accounts(two).click()
+  await rail(two).getByRole('button', { name: /^Switch to @?bob/ }).click()
+  await expect(privatePost(two, 'bob')).toBeVisible()
+  await restored()
+  await quiet(one)
+  expect(loaded()).toBe(0)
+  await expect(privatePost(one, 'alice')).toBeVisible()
+  await expect(accounts(one)).toHaveAccessibleName(/alice/)
+})
+
 test('rule 2: a 401 in another tab leaves this one as it is, until its own next request', async ({ context }) => {
   const server = await setup(context, [ALICE, BOB])
   const [one, two] = [await context.newPage(), await context.newPage()]

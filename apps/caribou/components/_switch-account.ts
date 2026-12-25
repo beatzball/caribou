@@ -290,22 +290,31 @@ export function resetLanding(): LandRequest | null {
 }
 
 /**
- * A page left with `location.replace` can come back from the back-forward
- * cache with its module state: a finished landing and sign-out would make
- * sign-out dead there, and the in-memory accounts may be older than storage,
- * so a later save would write them back. On such a restore, forget both and
- * read the accounts again. A landing that was still running is stopped and
- * started again for the state just read, without its gates (a request from
- * before the restore may never settle). When the reader signed out of the
- * account this page shows meanwhile, the page is left as after a sign-out.
+ * A page can come back from the back-forward cache with its module state,
+ * after other pages changed the accounts. It must never show one account and
+ * act as another:
+ * - It keeps the account it shows, and takes over the list (state README,
+ *   "Other tabs").
+ * - When the reader signed out of that account meanwhile, it leaves, as after
+ *   a sign-out.
+ * - When this document was already leaving (a switch, a sign-out or a 401 had
+ *   changed its account), its content is of the old account: it loads again
+ *   as the account that is active now. A landing that was still running is
+ *   stopped first, without its gates (a request from before the restore may
+ *   never settle).
+ * - A signed-out page takes the active account, as it always did.
  */
 export function installRestoreHandler(target: EventTarget, deps: LandDeps = {}): void {
   target.addEventListener('pageshow', (event) => {
     if (!(event as PageTransitionEvent).persisted) return
+    const leaving = landing
+    const from = leaving ? leaving.from : activeUser.peek()?.server ?? null
     const unfinished = resetLanding()
-    const from = activeUser.peek()?.server ?? null
     const left = followOtherTabs() === 'signed-out'
-    loadFromStorage()
-    if (left || unfinished) void land(unfinished ?? { from }, deps)
+    if (leaving || activeUserKey.peek() === null) loadFromStorage()
+    if (!left && !leaving) return
+    // A Sign out click now means the account the page shows, which is gone.
+    claimSignOut()
+    void land(unfinished ?? { from }, deps)
   })
 }

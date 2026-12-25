@@ -1831,6 +1831,7 @@ active. Accounts live in the browser; the server keeps no session.
 | `caribou.prefs.<userKey>` | that account's settings: `theme`, `defaultTimeline`, `shortcuts`, `lastSeenNotificationId` (removed on its sign-out; a 401 keeps it) |
 | `caribou.drafts.<userKey>` | that account's compose drafts (removed on its sign-out; a 401 keeps them) |
 | `caribou.signedOut` | marks of the sign-outs the reader asked for, for the other tabs: hashes, with no name and no token |
+| `caribou.signInsSeen` | hashes of each account's sign-ins in this browser, until its sign-out marks them all |
 | `caribou.textSize` | the text size, for this device and every account: `xs`, `sm`, `md`, `lg` or `xl` as plain text (not through `caribou-state`; see Settings) |
 | `caribou.accent` | the accent color, for this device and every account: `blue`, `purple`, `pink`, `red`, `orange` or `green` as plain text (not through `caribou-state`; see Settings) |
 
@@ -1851,7 +1852,8 @@ no cookie is written for it.
 other tabs store. When the reader signs out of an account, every tab that
 shows it lands too, so a shared computer keeps no private posts on screen. A
 401 in another tab, a switch, a sign-in, or a sign-out of another account
-moves nothing here: only the account list changes. A page asks
+moves nothing here: only the account list changes. A page that comes back
+from the page cache follows the same rules (`installRestoreHandler`). A page asks
 `activeUserKey` who is signed in, never `localStorage`: another tab can have
 another active account. The rules are "Other tabs" in
 `packages/state/README.md`.

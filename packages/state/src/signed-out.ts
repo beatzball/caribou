@@ -4,7 +4,11 @@
 import type { UserKey } from '@beatzball/caribou-auth'
 
 export const K_SIGNED_OUT = 'caribou.signedOut'
-const MAX = 50
+// The sign-ins of each account that this browser has seen, until its
+// sign-out: `<hash of the account>.<mark of the sign-in>`. A tab can stay on
+// an older sign-in than the stored one, and a sign-out must end that too.
+const K_SEEN = 'caribou.signInsSeen'
+const MAX = 200
 
 // Accounts this document showed or listed that were signed out since.
 const left = new Set<UserKey>()
@@ -15,11 +19,11 @@ export function bindGenerations(find: typeof generationOf): void { generationOf 
 
 // A sign-in is named by a hash of its generation (cyrb53): an old entry's
 // generation is its token, which must not stay behind. No account name.
-function markOf(generation: string): string {
+function markOf(text: string): string {
   let a = 0xdeadbeef
   let b = 0x41c6ce57
-  for (let i = 0; i < generation.length; i++) {
-    const c = generation.charCodeAt(i)
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
     a = Math.imul(a ^ c, 2654435761)
     b = Math.imul(b ^ c, 1597334677)
   }
@@ -28,24 +32,49 @@ function markOf(generation: string): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
 }
 
-function read(): string[] {
+function read(key: string): string[] {
   try {
-    const list = JSON.parse(localStorage.getItem(K_SIGNED_OUT) ?? '[]') as unknown
+    const list = JSON.parse(localStorage.getItem(key) ?? '[]') as unknown
     return Array.isArray(list) ? list.filter((m): m is string => typeof m === 'string') : []
   } catch {
     return []
   }
 }
 
-/** Marks these sign-ins as signed out by the reader. */
-export function markSignedOut(generations: readonly string[]): void {
-  const marks = new Set([...read(), ...generations.map(markOf)])
-  localStorage.setItem(K_SIGNED_OUT, JSON.stringify([...marks].slice(-MAX)))
+// Storage can be full. No caller stops for that: a sign-out must finish. The
+// newest entries alone may still fit.
+function write(key: string, list: string[], newest: number): void {
+  for (const n of [MAX, newest]) {
+    try {
+      localStorage.setItem(key, JSON.stringify(list.slice(-n)))
+      return
+    } catch { /* try fewer, then go on without */ }
+  }
+}
+
+/** Remembers a sign-in of the account, so its sign-out can end it in every tab. */
+export function noteSignIn(userKey: UserKey, generation: string | undefined): void {
+  if (!generation) return
+  const entry = `${markOf(userKey)}.${markOf(generation)}`
+  const seen = read(K_SEEN)
+  if (!seen.includes(entry)) write(K_SEEN, [...seen, entry], 1)
+}
+
+/** Marks every sign-in of the account that this browser has seen, and these, as signed out by the reader. */
+export function markSignedOut(userKey: UserKey, generations: readonly string[]): void {
+  const account = `${markOf(userKey)}.`
+  const seen = read(K_SEEN)
+  const ended = new Set([
+    ...seen.filter((s) => s.startsWith(account)).map((s) => s.slice(account.length)),
+    ...generations.map(markOf),
+  ])
+  write(K_SIGNED_OUT, [...read(K_SIGNED_OUT).filter((m) => !ended.has(m)), ...ended], ended.size)
+  write(K_SEEN, seen.filter((s) => !s.startsWith(account)), 0)
 }
 
 /** Whether the reader signed out of this sign-in, here or in another tab. */
 export function isSignedOut(generation: string | undefined): boolean {
-  return !!generation && read().includes(markOf(generation))
+  return !!generation && read(K_SIGNED_OUT).includes(markOf(generation))
 }
 
 export function noteLeft(userKey: UserKey): void { left.add(userKey) }

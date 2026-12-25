@@ -766,6 +766,105 @@ describe('two tabs', () => {
   })
 })
 
+// This tab stays on an older sign-in, by the rules above. A sign-out of the
+// account in any tab ends that one too (review of #467).
+describe('a sign-out ends the older sign-ins of the account in other tabs', () => {
+  const alice = toUserKey('alice', 'example.social')
+  const did = 'did:plc:alice'
+  const mastodon = (g: string): UserSession => ({
+    userKey: alice, server: 'example.social', token: `T-${g}`, generation: g, vapidKey: '', account: null, createdAt: 1,
+  })
+  const bluesky = (g: string): UserSession => ({
+    network: 'bluesky', userKey: `${did}@bsky` as UserSession['userKey'], did, handle: 'alice.example.com',
+    pds: 'https://pds.example', generation: g, account: null, createdAt: 1,
+  })
+
+  async function otherTab() {
+    vi.resetModules()
+    const there = await import('../users.js')
+    there.loadFromStorage()
+    return there
+  }
+  async function expectGone(session: UserSession) {
+    const { saveDraft, emptyDraft } = await import('../compose.js')
+    expect(followOtherTabs()).toBe('signed-out')
+    expect(activeUserKey.value).toBeNull()
+    saveDraft(session.userKey, 'new', emptyDraft({ text: 'secret' }))
+    expect(localStorage.getItem(`caribou.drafts.${session.userKey}`)).toBeNull()
+  }
+
+  for (const [name, make] of [['Mastodon', mastodon], ['Bluesky', bluesky]] as const) {
+    it(`${name}: signed in again there, then signed out there`, async () => {
+      addUserSession(make('G1'))
+      const there = await otherTab()
+      there.addUserSession(make('G2'))
+      there.addUserSession(make('G3'))
+      expect(followOtherTabs()).toBe('same')
+      expect(activeUser.value?.generation).toBe('G1')
+      there.signOutActive()
+      await expectGone(make('G1'))
+    })
+
+    it(`${name}: the older sign-in had expired in both tabs`, async () => {
+      addUserSession(make('G1'))
+      markExpired(make('G1').userKey, 'G1')
+      const there = await otherTab()
+      there.addUserSession(make('G2'))
+      there.signOutActive()
+      await expectGone(make('G1'))
+    })
+
+    it(`${name}: a 401 removed the entry there before the new sign-in`, async () => {
+      addUserSession(make('G1'))
+      const there = await otherTab()
+      there.removeSession(make('G1').userKey, 'G1')
+      there.addUserSession(make('G2'))
+      expect(followOtherTabs()).toBe('same')
+      there.signOutActive()
+      await expectGone(make('G1'))
+    })
+  }
+
+  it('the sign-in page wrote the new entry, not the app', async () => {
+    addUserSession(mastodon('G1'))
+    localStorage.setItem('caribou.users', JSON.stringify([[alice, mastodon('G2')]]))
+    const there = await otherTab()
+    there.signOutActive()
+    await expectGone(mastodon('G1'))
+  })
+
+  it('a sign-out of one account does not end another', async () => {
+    addUserSession(mastodon('G1'))
+    const there = await otherTab()
+    there.addUserSession(bluesky('B1'))
+    there.signOutActive()
+    expect(followOtherTabs()).toBe('same')
+    expect(activeUser.value?.generation).toBe('G1')
+  })
+
+  it('storage refuses the mark: the sign-out still finishes', () => {
+    addUserSession(mastodon('G1'))
+    localStorage.setItem(`caribou.drafts.${alice}`, '{"new":{"text":"x"}}')
+    const real = localStorage
+    const setItem = vi.fn((k: string, v: string) => {
+      if (k === 'caribou.signedOut') throw new DOMException('full', 'QuotaExceededError')
+      real.setItem(k, v)
+    })
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => real.getItem(k), removeItem: (k: string) => { real.removeItem(k) }, setItem,
+    })
+    try {
+      expect(signOutActive()).toBeNull()
+      expect(setItem).toHaveBeenCalledWith('caribou.signedOut', expect.anything())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(users.value.size).toBe(0)
+    expect(localStorage.getItem('caribou.users')).toBe('[]')
+    expect(localStorage.getItem(`caribou.drafts.${alice}`)).toBeNull()
+  })
+})
+
 describe('kept data (#215)', () => {
   const alice = toUserKey('alice', 'example.social')
   it('lists what a 401 kept, never a signed-in account, and deletes it', () => {
