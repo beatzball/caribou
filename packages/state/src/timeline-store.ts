@@ -75,6 +75,12 @@ export const TIMELINE_POLL_PAGE = 40
 export const TIMELINE_POLL_MAX_PAGES = 3
 
 /**
+ * A first page this long may be a full one that the server made shorter (it
+ * hides posts after the limit), so the check reads the page under it too.
+ */
+export const TIMELINE_POLL_LONG_PAGE = TIMELINE_POLL_PAGE / 2
+
+/**
  * How many checks in a row may bring nothing before one also reads the
  * newest page: a page of posts that the server hid after it applied the
  * limit is empty too, and would stop the checks there.
@@ -394,7 +400,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
         // A server can also send its newest page and leave posts out under
         // it (`min_id` ignored, or read as `since_id`). The page after the
         // first one tells: it must hold nothing newer than the asked post.
-        if (i === 0 && full && page.nextCursor) {
+        if (i === 0 && !joined && page.length >= TIMELINE_POLL_LONG_PAGE && page.nextCursor) {
           const [below] = await runFetch({ cursor: page.nextCursor, limit: TIMELINE_POLL_PAGE }, client)
           if (stale()) return
           if (newerThan(below, first)) return gapAt([page, source])
@@ -403,9 +409,10 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       emptyChecks = top === first ? emptyChecks + 1 : 0
       if (full || emptyChecks >= TIMELINE_POLL_EMPTY_LIMIT) {
         // Too many to page through, or maybe stuck: read the newest page.
-        emptyChecks = 0
         const [newest, source] = await runFetch({ limit: TIMELINE_POLL_PAGE }, client)
         if (stale()) return
+        // Only now: after a failed read the next check tries it again.
+        emptyChecks = 0
         if (newerThan(newest, top) && !reaches(newest, newest.nextCursor ?? null, top, compare)) {
           return gapAt([newest, source])
         }

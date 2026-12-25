@@ -128,6 +128,17 @@ describe.each([
     expect(store.statusIds.value).toEqual(range(80, 1))
   })
 
+  it('a first page one hidden post short is a gap too, and no other post is lost', async () => {
+    const { state, store, toEnd } = await odd()
+    state.top = 80
+    state.hidden.add(60)
+    await store.poll()
+    expect(store.gap.value).toBe(true)
+    store.applyNewPosts()
+    await toEnd()
+    expect(store.statusIds.value).toEqual(range(80, 1).filter((id) => id !== '60'))
+  })
+
   it.each([5, TIMELINE_POLL_PAGE])('%i new posts are no gap', async (count) => {
     const { state, store } = await odd()
     state.top = 20 + count
@@ -151,6 +162,20 @@ describe('pages the server emptied after the limit', () => {
     await store.poll()
     expect(store.newPosts.value.map((s) => s.id)).toEqual(range(70, 61))
     expect(store.gap.value).toBe(true)
+  })
+
+  it('a newest-page read that fails is tried again on Retry', async () => {
+    const { state, store, fetchTimeline } = await opened(20)
+    state.top = 70
+    for (let n = 21; n <= 60; n++) state.hidden.add(n)
+    await polls(store, TIMELINE_POLL_EMPTY_LIMIT - 1)
+    const real = fetchTimeline.getMockImplementation()!
+    fetchTimeline.mockImplementationOnce(real).mockImplementationOnce(async () => { throw new Error('offline') })
+    await store.poll()
+    expect(store.failedOp.value).toBe('poll')
+    await store.retry()
+    expect(store.error.value).toBeNull()
+    expect(store.newPosts.value.map((s) => s.id)).toEqual(range(70, 61))
   })
 
   it('a quiet timeline asks once more only now and then, and shows nothing', async () => {

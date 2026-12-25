@@ -192,9 +192,10 @@ both networks. These add to them:
   lose the posts under it. When the pages run out it reads the newest page:
   if that page does not reach the posts already read, it is a gap. Page data
   that does not reach the newest known post is a gap too.
-  Not every server knows `min_id`. So after a full first page the check reads
-  the page under it: a post there that is newer than the asked one was left
-  out, and the first page is a gap answer. After `TIMELINE_POLL_EMPTY_LIMIT`
+  Not every server knows `min_id`. So after a long first page
+  (`TIMELINE_POLL_LONG_PAGE` posts or more) the check reads the page under
+  it: a post there that is newer than the asked one was left out, and the
+  first page is a gap answer. After `TIMELINE_POLL_EMPTY_LIMIT`
   checks in a row with nothing new, one check also reads the newest page: the
   server can empty a page when it hides posts after the limit.
   `elsewhere` is for a feed page from a server that is not the reader's: its
