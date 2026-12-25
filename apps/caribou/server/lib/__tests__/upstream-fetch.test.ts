@@ -197,7 +197,7 @@ describe('startSignin with a server name that cannot be one', () => {
 
   it.each([['münchen.social', 'xn--mnchen-3ya.social'], ['https://Fosstodon.org/', 'fosstodon.org'], ['fosstodon.org.', 'fosstodon.org']])(
     '%s signs in to %s', async (server, host) => {
-      const storage = { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
+      const storage = { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, getKeys: async () => [] }
       const registerApp = vi.fn(async () => ({ client_id: 'C', client_secret: 'S', vapid_key: '' }))
       const { authorizeUrl } = await startSignin({ server, origin: 'https://c.example.com' }, { storage, registerApp, checkApp: async () => 'known' })
       expect(registerApp).toHaveBeenCalledWith(expect.objectContaining({ server: host }))

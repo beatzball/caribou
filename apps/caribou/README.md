@@ -1911,9 +1911,14 @@ another active account. The rules are "Other tabs" in
 server (`apps:<server>:<origin>`). Every sign-in through one registration
 gets the same token, so a registration stays as long as its server knows it.
 A sign-in with one that is a day old or older first asks the server
-(`checkMastodonApp`, 5 s): 401 means unknown, and Caribou registers again. No
-answer changes nothing. A server that cannot tell (another 4xx) gets a new
-registration after 7 days. The state of a sign-in holds the registration it
+(`checkMastodonApp`, 5 s). A 401 with the error `invalid_client` means
+unknown, and Caribou registers again. A 200 counts only when a made-up
+registration, asked about at the same time, is refused: some servers say yes
+to everything. No answer changes nothing. A server that cannot tell gets a
+new registration after 7 days, and the old one is kept (below), because its
+tokens can still live. The same happens at once when the scopes or the
+callback address in the code are not those the registration was made with.
+The state of a sign-in holds the registration it
 started with, so a replacement in between does not break it. One that issued
 a token is also kept under `kept-apps:<server>:`, at most 5 for each server;
 the oldest go first. A sign-in that nobody finished keeps nothing.
@@ -1939,7 +1944,7 @@ separate button for that, one for each Mastodon account
    another one since, Retry asks again and nothing is sent for the new one.
 3. **The right registration.** A sign-in stores the `clientId` of its
    registration, and the server keeps that one ("The app registration"
-   below). An older sign-in has no `clientId`; for it the current
+   above). An older sign-in has no `clientId`; for it the current
    registration and then the kept ones of the same server are tried, newest
    first, within 10 s.
 4. **The words never promise all devices.** Two sign-ins through different
@@ -2454,7 +2459,9 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
 4. **Limits.** 5 s for each page data request and 10 s for each sign-in
    request, from the DNS lookup to the last byte. 2 MB of body after
    decompression; more is a failure, not a cut. The body of an answer that is
-   not a 2xx is not read, so it cannot hide a 401 or a redirect.
+   not a 2xx is not read, so it cannot hide a 401 or a redirect. Only the
+   check of an app registration asks for it (`errorBody`); one that cannot be
+   read is empty there.
 5. **Errors stay here.** `pageError` logs the reason (no query string, no
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile"), and

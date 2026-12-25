@@ -10,6 +10,7 @@ function mem(): Pick<StartSigninDeps, 'storage'> {
       getItem: async <T = unknown>(k: string) => (store.get(k) ?? null) as T | null,
       setItem: async (k, v) => { store.set(k, v) },
       removeItem: async (k) => { store.delete(k) },
+      getKeys: async (prefix = '') => [...store.keys()].filter((k) => k.startsWith(prefix)),
     },
   }
 }
@@ -54,9 +55,9 @@ describe('startSignin', () => {
     const NOW = 1_700_000_000_000
     const DAY = 24 * 60 * 60 * 1000
     const server = 's.example.com'
-    async function start(ageDays: number, check: AppCheck) {
+    async function start(ageDays: number, check: AppCheck, over: object = {}) {
       const d = deps({ checkApp: vi.fn(async () => check) })
-      const app = { client_id: 'OLD', client_secret: 'S', vapid_key: '', registered_at: NOW - ageDays * DAY }
+      const app = { client_id: 'OLD', client_secret: 'S', vapid_key: '', registered_at: NOW - ageDays * DAY, ...over }
       await d.storage.setItem(appKey(server, 'https://c'), app)
       const { authorizeUrl } = await startSignin({ server, origin: 'https://c' }, d)
       return { d, app, id: new URL(authorizeUrl).searchParams.get('client_id') }
@@ -87,7 +88,44 @@ describe('startSignin', () => {
 
     it('lives 7 days on a server that cannot check it', async () => {
       expect((await start(6, 'unsupported')).id).toBe('OLD')
-      expect((await start(8, 'unsupported')).id).toBe('CID')
+      const { d, app, id } = await start(8, 'unsupported')
+      expect(id).toBe('CID')
+      // Its tokens can still live, and only it can end them.
+      expect(await d.storage.getItem(keptAppKey(server, 'OLD'))).toEqual(app)
+    })
+
+    it('is not kept when the server does not know it: its tokens are gone too', async () => {
+      const { d } = await start(8, 'unknown')
+      expect(await d.storage.getItem(keptAppKey(server, 'OLD'))).toBeNull()
+    })
+
+    it.each([
+      ['scopes', { scopes: 'read' }],
+      ['redirect address', { redirect_uri: 'https://c/old/callback' }],
+    ])('is replaced and kept when it was made with another %s', async (_name, over) => {
+      const { d, id } = await start(0, 'known', over)
+      expect(id).toBe('CID')
+      expect(await d.storage.getItem(keptAppKey(server, 'OLD'))).toMatchObject({ client_id: 'OLD' })
+      // The new one says what it was made with, and stays.
+      expect(await d.storage.getItem(appKey(server, 'https://c'))).toMatchObject({
+        scopes: 'read write follow push', redirect_uri: 'https://c/api/signin/callback',
+      })
+      await startSignin({ server, origin: 'https://c' }, d)
+      expect(d.registerApp).toHaveBeenCalledOnce()
+    })
+
+    it.each([[NOW + DAY], ['soon'], [null], [undefined]])('counts as old with the date %j', async (registered_at) => {
+      const { d, id } = await start(0, 'known', { registered_at })
+      expect(d.checkApp).toHaveBeenCalledOnce()
+      expect(id).toBe('OLD')
+      expect((await start(0, 'unsupported', { registered_at })).id).toBe('CID')
+    })
+
+    it('a storage error while keeping the old one does not stop the sign-in', async () => {
+      const d = deps({ checkApp: async () => 'unsupported' as const })
+      await d.storage.setItem(appKey(server, 'https://c'), { client_id: 'OLD', client_secret: 'S', vapid_key: '', registered_at: 1 })
+      d.storage.getKeys = async () => { throw new Error('disk') }
+      expect((await startSignin({ server, origin: 'https://c' }, d)).authorizeUrl).toContain('client_id=CID')
     })
   })
 
@@ -98,7 +136,7 @@ describe('startSignin', () => {
     expect(await d.storage.getItem('state:STATE-TOKEN')).toMatchObject({ app: { client_id: 'CID', client_secret: 'SECRET' } })
   })
 
-  it.each([{}, { client_id: '' }, { client_id: 5 }])('a stored registration without a usable id (%j) is replaced', async (bad) => {
+  it.each([{}, { client_id: '', client_secret: 'S' }, { client_id: 5, client_secret: 'S' }, { client_id: 'X' }, { client_id: 'X', client_secret: '' }])('a stored registration without a usable id and secret (%j) is replaced', async (bad) => {
     for (const registered_at of [1, 1_700_000_000_000]) {
       const d = deps()
       await d.storage.setItem(appKey('s.example.com', 'https://c'), { ...bad, registered_at })
@@ -107,8 +145,8 @@ describe('startSignin', () => {
     }
   })
 
-  it('a new registration without a usable id is not stored', async () => {
-    const d = deps({ registerApp: vi.fn(async () => ({}) as never) })
+  it.each([{}, { client_id: 'X' }])('a new registration without an id and a secret (%j) is not stored', async (bad) => {
+    const d = deps({ registerApp: vi.fn(async () => bad as never) })
     await expect(startSignin({ server: 's.example.com', origin: 'https://c' }, d)).rejects.toThrow()
     expect(await d.storage.getItem(appKey('s.example.com', 'https://c'))).toBeNull()
   })

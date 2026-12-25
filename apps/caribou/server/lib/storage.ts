@@ -40,12 +40,15 @@ export interface OAuthApp {
   client_secret: string
   vapid_key: string
   registered_at: number
+  // What it was made with. Absent on one from before these fields.
+  scopes?: string
+  redirect_uri?: string
 }
 
 /** Whether a stored or new registration can be used. A server can answer nonsense. */
 export function isUsableApp(app: unknown): app is OAuthApp {
-  const id = (app as OAuthApp | null)?.client_id
-  return typeof id === 'string' && id !== ''
+  const { client_id, client_secret } = (app ?? {}) as Partial<OAuthApp>
+  return [client_id, client_secret].every((s) => typeof s === 'string' && s !== '')
 }
 
 export interface StateEntry {
@@ -88,7 +91,7 @@ export type AppStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'g
 export async function readKeptApps(storage: Pick<AppStorage, 'getItem' | 'getKeys'>, server: string): Promise<OAuthApp[]> {
   const keys = await storage.getKeys(keptAppsOf(server))
   return (await Promise.all(keys.map((key) => storage.getItem<OAuthApp>(key))))
-    .filter(isUsableApp).sort((a, b) => b.registered_at - a.registered_at)
+    .filter(isUsableApp).sort((a, b) => (Number(b.registered_at) || 0) - (Number(a.registered_at) || 0))
 }
 
 /** Keeps a registration that issued a token. Past the limit the oldest others go. */
