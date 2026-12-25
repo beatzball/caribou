@@ -1,5 +1,22 @@
 # @beatzball/caribou-state
 
+## 0.7.0
+
+### Minor Changes
+
+- [#482](https://github.com/beatzball/caribou/pull/482) [`4f36a60`](https://github.com/beatzball/caribou/commit/4f36a60b606647bd55a653f42f3c7f8fce00891a) Thanks [@beatzball](https://github.com/beatzball)! - Remember, per account in this browser, up to where Home was read. A timeline store can read older pages ahead, and `loadMore` then takes them with no new request.
+
+- [#512](https://github.com/beatzball/caribou/pull/512) [`e3abe11`](https://github.com/beatzball/caribou/commit/e3abe11f103cfdb06be39694719af1331f021dbb) Thanks [@beatzball](https://github.com/beatzball)! - `homeOldestOf(prefs)` says whether Home starts at the oldest new post.
+
+- [#517](https://github.com/beatzball/caribou/pull/517) [`41381ff`](https://github.com/beatzball/caribou/commit/41381fff3ba7211e918649c25e1520ca051d2b12) Thanks [@beatzball](https://github.com/beatzball)! - New `saveServerNote`, `localNote`, `saveLocalNote` and `noteCount` for the reader's private notes. A sign-out and `deleteKeptData` remove the notes in the browser, and `keptData()` counts them.
+
+- [#477](https://github.com/beatzball/caribou/pull/477) [`e222a0a`](https://github.com/beatzball/caribou/commit/e222a0aace388c8dd827a1c094d9eb22f4b75aeb) Thanks [@beatzball](https://github.com/beatzball)! - New: `signInsOf` and `signOutOf`, for a sign-out that revokes the token first. A Mastodon session can hold `clientId`, the app registration that issued its token.
+
+### Patch Changes
+
+- Updated dependencies [[`41381ff`](https://github.com/beatzball/caribou/commit/41381fff3ba7211e918649c25e1520ca051d2b12), [`0bef353`](https://github.com/beatzball/caribou/commit/0bef353ce3550a76925f553b90897cfb7f8a0aab)]:
+  - @beatzball/caribou-mastodon-client@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

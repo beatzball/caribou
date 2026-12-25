@@ -1,5 +1,20 @@
 # @beatzball/caribou-bluesky-client
 
+## 0.4.0
+
+### Minor Changes
+
+- [#485](https://github.com/beatzball/caribou/pull/485) [`a9cdcea`](https://github.com/beatzball/caribou/commit/a9cdceaf6f1c4b50efe7bfcc512c3995a7f525f8) Thanks [@beatzball](https://github.com/beatzball)! - `beginSignIn` takes a `signal` and a `navigate` function. After the signal aborts, it never sends the reader away, and it takes the request back. It now uses the SDK's `authorize` and not its `signIn`.
+
+- [#501](https://github.com/beatzball/caribou/pull/501) [`a3448ed`](https://github.com/beatzball/caribou/commit/a3448ed6a643443294da941ec1a0a4f927fc75a6) Thanks [@beatzball](https://github.com/beatzball)! - Add `signedOutFeed`: the newest page of a public feed, read without an account and guarded like the other signed-out pages.
+
+- [#507](https://github.com/beatzball/caribou/pull/507) [`0bef353`](https://github.com/beatzball/caribou/commit/0bef353ce3550a76925f553b90897cfb7f8a0aab) Thanks [@beatzball](https://github.com/beatzball)! - New `fetchAbout(accountId)`: the whole account and the people the reader follows who follow it, from one `getProfile`.
+
+### Patch Changes
+
+- Updated dependencies [[`41381ff`](https://github.com/beatzball/caribou/commit/41381fff3ba7211e918649c25e1520ca051d2b12), [`0bef353`](https://github.com/beatzball/caribou/commit/0bef353ce3550a76925f553b90897cfb7f8a0aab)]:
+  - @beatzball/caribou-mastodon-client@0.7.0
+
 ## 0.3.0
 
 ### Minor Changes
