@@ -324,11 +324,14 @@ matter: `/@<name>@<host>/<id>?origin=<id on host>`.
 feeds only to a request with a token. Mastodon then answers 422 with "This
 method requires an authenticated user".
 
-1. A 422 to one of these feed reads, a 401 and a 403 make the page data `{ kind: 'refused' }`
+1. A 422 to one of these feed reads, a 401 and a 403 make the page data `{ kind: 'refused', needsToken }`
    (`isFeedRefusal` in `server/lib/upstream-cache.ts`), and the server keeps
    the refusal for `REFUSAL_TTL_MS`. The server never reads the text of an
    error answer, so the feed reads are marked (`cachedFetch`, `feed`). A 422
    to any other read, as for a profile or a thread, is an error page.
+   `needsToken` is true for the 422 only. A 401 or a 403 can also mean that
+   the server blocks this one, so the page gives no sure reason, and the
+   operator gets a log line (`feedRefusal` in `server/lib/page-error.ts`).
 2. The server render and the first client render are the heading and
    "Loading…" (`components/_refused-feed.ts`). Without JavaScript a
    line that CSS shows (`scripting: none`) says that the feed needs a sign-in.
@@ -337,6 +340,8 @@ method requires an authenticated user".
    with its token. The shell gets that server as its `instance`. A failure
    there has the timeline's own Retry.
 4. **Else** the message names the server and links to the sign-in page.
+5. **The loading screen** of a forward from `/` stays until that timeline has
+   something to show, or until no account can read the feed.
 
 Retry on the error page of these feeds is a plain `<a>`: the router does
 nothing for a link to the address it is already on.

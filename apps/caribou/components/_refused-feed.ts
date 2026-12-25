@@ -48,15 +48,20 @@ export const refusedFeedStyles = css`
  * What the page shows when it has no feed to show. One live region, the same
  * node from "Loading…" to the message, so a screen reader announces it. The
  * sign-in link goes to the add-account page: with an account active, `/`
- * forwards to Home.
+ * forwards to Home. Without `needsToken` the server gave no reason, so the
+ * text does not say one.
  */
-export function refusedFeedNotice(server: string, reader: string | null | undefined): TemplateResult {
+export function refusedFeedNotice(server: string, reader: string | null | undefined, needsToken: boolean): TemplateResult {
   const out = reader === null
   return html`<div>
     <p class="refused" role="status" aria-busy=${out ? 'false' : 'true'}>${out
-      ? html`<span>${server} shows this feed only to people who are signed in.
-          <litro-link href="/?add">Sign in</litro-link> with an account on ${server} to see it.</span>`
+      ? html`<span>${needsToken
+          ? `${server} shows this feed only to people who are signed in.`
+          : `${server} did not give Caribou this feed. It may be only for people who are signed in.`}
+          <litro-link href="/?add">Sign in</litro-link> with an account on ${server} to ${needsToken ? 'see it' : 'try again'}.</span>`
       : 'Loading…'}</p>
-    <p class="refused no-js">This server shows the feed only to people who are signed in. To sign in, turn on JavaScript.</p>
+    <p class="refused no-js">${needsToken
+      ? 'This server shows the feed only to people who are signed in.'
+      : 'This server did not give Caribou the feed. It may be only for people who are signed in.'} To sign in, turn on JavaScript.</p>
   </div>`
 }
