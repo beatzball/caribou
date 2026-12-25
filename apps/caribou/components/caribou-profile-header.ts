@@ -61,7 +61,7 @@ export class CaribouProfileHeader extends LitElement {
        at the largest text size. Each count keeps its number and its word
        together. */
     .counts {
-      display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4);
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4);
       padding: 0 var(--space-3) var(--space-3); color: var(--fg-1);
     }
     .counts > span { white-space: nowrap; }
