@@ -1,0 +1,48 @@
+# Weekly dependency updates, grouped so that a week brings a few pull
+# requests: packages, the atproto packages, and actions. Security fixes do not wait for the week;
+# they need the alerts and security updates in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    # Most bad releases are found and pulled within days.
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: chore }
+    groups:
+      # 0.x packages: each minor version may break something, so they do not
+      # hold up the rest. The first group that matches takes the package.
+      atproto:
+        applies-to: version-updates
+        patterns: ['@atproto/*']
+      packages:
+        applies-to: version-updates
+        patterns: ['*']
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+    ignore:
+      # A new major version is a job of its own, done by hand. This does not
+      # hold back a security fix.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # patches/ holds a patch for one exact version. An update has to move
+      # the patch too.
+      - dependency-name: '@beatzball/litro'
+      - dependency-name: '@beatzball/litro-router'
+
+  # Actions are pinned to a commit, so a moved tag cannot change what runs.
+  # Dependabot updates the commit and the version in the comment beside it.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: ci }
+    groups:
+      actions:
+        patterns: ['*']
+    ignore:
+      # Version 2 needs Changesets CLI 3 (see release.yml).
+      - dependency-name: changesets/action
+        update-types: ['version-update:semver-major']

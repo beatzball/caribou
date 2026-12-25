@@ -81,25 +81,33 @@ export async function phoneFocus(page: Page, browserName: string, theme: string,
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   await page.locator('litro-outlet').focus()
   let reached = 0
-  const measure = () => page.locator('caribou-timeline').evaluate((tl) => {
-    let active = document.activeElement
-    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
-    if (!active || !tl.shadowRoot?.contains(tl.shadowRoot.activeElement)) return null
-    const rect = active.getBoundingClientRect()
-    const bar = tl.closest('caribou-app-shell')!.shadowRoot!.querySelector('caribou-nav-rail')!
-      .shadowRoot!.querySelector('nav')!.getBoundingClientRect()
-    return { top: rect.top, bottom: rect.bottom, bar: bar.top, tag: active.localName }
-  })
   for (let i = 0; i < 110; i++) {
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
-    if (!await measure()) continue
+    const stop = (await page.locator('caribou-timeline').evaluateHandle((tl) => {
+      let active = document.activeElement
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+      return active && tl.shadowRoot?.contains(tl.shadowRoot.activeElement) ? active : null
+    })).asElement()
+    if (!stop) continue
     reached++
     // The browser may scroll to the focused element a frame after the key.
+    // The element itself must keep focus: another one in view does not count.
+    let kept = true
     await expect(async () => {
-      const result = (await measure())!
+      const result = await stop.evaluate((el) => {
+        let active = document.activeElement
+        while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+        const rect = el.getBoundingClientRect()
+        const bar = document.querySelector('litro-outlet > *')!.shadowRoot!.querySelector('caribou-app-shell')!
+          .shadowRoot!.querySelector('caribou-nav-rail')!.shadowRoot!.querySelector('nav')!.getBoundingClientRect()
+        return { top: rect.top, bottom: rect.bottom, bar: bar.top, tag: el.localName, focused: active === el }
+      })
+      kept &&= result.focused
       expect(result.top, JSON.stringify(result)).toBeLessThan(result.bar)
       expect(result.bottom, JSON.stringify(result)).toBeGreaterThan(0)
     }).toPass({ timeout: 2000, intervals: [50] })
+    expect(kept, 'the element keeps focus while the page scrolls').toBe(true)
+    await stop.dispose()
   }
   expect(reached).toBeGreaterThan(40)
 }
