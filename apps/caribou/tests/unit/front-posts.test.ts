@@ -30,7 +30,16 @@ const many = (make: (n: number) => Status) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) =
 async function load(server = 'home.zz') {
   vi.resetModules()
   vi.stubEnv('FRONT_PAGE_SERVER', server)
-  return import('../../server/lib/front-posts.js')
+  return { ...await import('../../server/lib/front-lists.js'), ...await import('../../server/lib/front-posts.js') }
+}
+
+/** What a page shows once the lists that the first call asked for are loaded. */
+async function shown(server?: string) {
+  const { frontPosts } = await load(server)
+  expect(frontPosts()).toEqual({ posts: [], server: '' })
+  await vi.dynamicImportSettled()
+  await new Promise((r) => setTimeout(r))
+  return frontPosts()
 }
 
 beforeEach(() => { popular.mockReset().mockResolvedValue([]); discover.mockReset().mockResolvedValue([]) })
@@ -40,7 +49,7 @@ describe('frontPosts', () => {
   it('mixes three and three, and names the server', async () => {
     popular.mockResolvedValue(many(masto))
     discover.mockResolvedValue(many(bsky))
-    const { posts, server } = await (await load()).frontPosts()
+    const { posts, server } = await shown()
     expect(posts.map((p) => p.text)).toEqual(['masto 1', 'bsky 1', 'masto 2', 'bsky 2', 'masto 3', 'bsky 3'])
     expect(server).toBe('home.zz')
     expect(posts[0]).toMatchObject({ href: '/@m1@home.zz/1', acct: 'm1@home.zz', network: 'mastodon' })
@@ -49,7 +58,7 @@ describe('frontPosts', () => {
 
   it('without the setting: six from Bluesky, and no request to a Mastodon server', async () => {
     discover.mockResolvedValue(many(bsky))
-    const { posts, server } = await (await load('')).frontPosts()
+    const { posts, server } = await shown('')
     expect(posts).toHaveLength(6)
     expect(server).toBe('')
     expect(popular).not.toHaveBeenCalled()
@@ -58,17 +67,37 @@ describe('frontPosts', () => {
   it('a short or failed list is filled up from the other; both failed is empty', async () => {
     popular.mockResolvedValue([masto(1)])
     discover.mockResolvedValue(many(bsky))
-    expect((await (await load()).frontPosts()).posts.map((p) => p.network)).toEqual(['mastodon', ...Array(5).fill('bluesky')])
+    expect((await shown()).posts.map((p) => p.network)).toEqual(['mastodon', ...Array(5).fill('bluesky')])
     popular.mockRejectedValue(new Error('down'))
-    expect(await (await load()).frontPosts()).toMatchObject({ posts: { length: 6 }, server: '' })
+    expect(await shown()).toMatchObject({ posts: { length: 6 }, server: '' })
     discover.mockRejectedValue(new Error('down'))
-    expect(await (await load()).frontPosts()).toEqual({ posts: [], server: '' })
+    expect(await shown()).toEqual({ posts: [], server: '' })
   })
 
   it('an answer that is not a list of posts is empty', async () => {
     popular.mockResolvedValue({ error: 'x' } as unknown as Status[])
     discover.mockResolvedValue([null, { id: 1 }] as unknown as Status[])
-    expect((await (await load()).frontPosts()).posts).toEqual([])
+    expect((await shown()).posts).toEqual([])
+  })
+
+  const ODD = { toString: null }
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['a name', {}, { displayName: ODD }],
+    ['a user name with no name', {}, { displayName: '', username: ODD }],
+    ['an emoji of the name', {}, { emojis: [{ shortcode: ODD }] }],
+    ['the alt text of a picture', { mediaAttachments: [{ type: 'image', previewUrl: 'https://cdn.example/1.jpg', description: ODD, meta: { small: { width: 4, height: 2 } } }] }, {}],
+    ['the size of a picture', { mediaAttachments: [{ type: 'image', previewUrl: 'https://cdn.example/1.jpg', meta: { small: { width: ODD, height: 2 } } }] }, {}],
+    ['the text', { content: ODD }, {}],
+    ['the address', { url: ODD }, { acct: 'm1@else.example' }],
+  ])('%s that is not text drops only that post', async (_name, over, account) => {
+    popular.mockResolvedValue([masto(1, over, account), null as unknown as Status, masto(2)])
+    expect((await shown()).posts.map((p) => p.text)).toEqual(['masto 2'])
+  })
+
+  it('a source that never answers: the call answers at once, with the other list', async () => {
+    popular.mockResolvedValue([masto(1)])
+    discover.mockReturnValue(new Promise(() => {}))
+    expect(await shown()).toMatchObject({ posts: [{ text: 'masto 1' }], server: 'home.zz' })
   })
 
   const label = [{ val: 'spam' }]
@@ -107,7 +136,7 @@ describe('frontPosts', () => {
       masto(3, { url: 'https://else.example/@m3/33' }, { acct: 'm3@else.example', avatarStatic: 'javascript:x' }),
       masto(4, { mediaAttachments: [{ ...image, meta: {} }] }),
     ])
-    const { posts } = await (await load()).frontPosts()
+    const { posts } = await shown()
     expect(posts.map((p) => p.href)).toEqual(['/@m1@home.zz/1', '/@m3@else.example/3?origin=33', '/@m4@home.zz/4'])
     expect(posts[0]).toMatchObject({ image: { src: 'https://cdn.example/1.jpg', alt: 'A hill', width: 40, height: 20 }, more: '1 more in the post' })
     expect(posts[1]!.avatar).toBe('')
@@ -116,39 +145,47 @@ describe('frontPosts', () => {
 })
 
 describe('sharedList', () => {
-  it('waits one second; a late answer is for the next visitor', async () => {
-    vi.useFakeTimers()
-    const { sharedList, WAIT_MS } = await load()
+  it('answers at once; one request at a time; a late answer is for the next visitor', async () => {
+    const { sharedList } = await load()
     let answer!: (v: number[]) => void
     const ask = vi.fn(() => new Promise<number[]>((r) => { answer = r }))
     const get = sharedList(ask)
-    const first = get(), second = get()
-    await vi.advanceTimersByTimeAsync(WAIT_MS)
-    expect(await first).toEqual([])
-    expect(await second).toEqual([])
+    expect([get(), get()]).toEqual([[], []])
     answer([1])
-    await vi.advanceTimersByTimeAsync(0)
-    expect(await get()).toEqual([1])
+    await new Promise((r) => setTimeout(r))
+    expect(get()).toEqual([1])
     expect(ask).toHaveBeenCalledTimes(1)
   })
 
-  it('shows the old list while it asks again, rests after a failure, and drops a list that is too old', async () => {
-    vi.useFakeTimers()
+  it('shows the old list for an hour while no new one comes, and rests after a failure', async () => {
     const { sharedList, FRESH_MS, KEEP_MS, REST_MS } = await load()
+    vi.useFakeTimers()
+    const later = (ms: number) => vi.advanceTimersByTimeAsync(ms)
     const ask = vi.fn(async () => [1])
     const get = sharedList(ask)
-    expect(await get()).toEqual([1])
-    await vi.advanceTimersByTimeAsync(FRESH_MS)
+    get()
+    await later(FRESH_MS - 1)
+    expect(get()).toEqual([1])
+    expect(ask).toHaveBeenCalledTimes(1)
+    await later(1)
     ask.mockRejectedValue(new Error('down'))
-    expect(await get()).toEqual([1])
-    await vi.advanceTimersByTimeAsync(0)
-    expect(await get()).toEqual([1])
+    expect(get()).toEqual([1])
+    await later(0)
+    expect(get()).toEqual([1])
     expect(ask).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(REST_MS)
-    await get()
+    await later(REST_MS)
+    expect(get()).toEqual([1])
     expect(ask).toHaveBeenCalledTimes(3)
-    await vi.advanceTimersByTimeAsync(KEEP_MS)
-    expect(await get()).toEqual([])
+    expect(KEEP_MS).toBe(3_600_000)
+    await later(KEEP_MS - FRESH_MS - REST_MS - 1)
+    expect(get()).toEqual([1])
+    await later(1)
+    expect(get()).toEqual([])
+    ask.mockResolvedValue([2])
+    await later(REST_MS)
+    get()
+    await later(0)
+    expect(get()).toEqual([2])
   })
 })
 

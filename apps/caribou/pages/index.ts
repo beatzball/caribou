@@ -18,9 +18,10 @@ export interface IndexData {
 export const pageData = definePageData<IndexData>(async (event) => {
   const add = getQuery(event).add !== undefined
   if (add) return { add, popular: NO_FRONT_POSTS }
-  // Dynamic: it brings jsdom and the atproto SDK, which no browser needs.
-  const { frontPosts } = await import('../server/lib/front-posts.js')
-  return { add, popular: await frontPosts() }
+  // Dynamic: no browser needs it. It answers at once with what is loaded, so
+  // the sign-in never waits for another server.
+  const { frontPosts } = await import('../server/lib/front-lists.js')
+  return { add, popular: frontPosts() }
 })
 
 @customElement('page-index')

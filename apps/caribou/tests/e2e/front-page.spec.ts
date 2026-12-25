@@ -8,7 +8,8 @@ import { expect, test, type Page } from './_fixtures.js'
 import { onConsoleError } from './_console.js'
 
 // The popular posts on `/` (app README, "The front page"). Three test
-// servers: both networks, Bluesky only, and none that answers.
+// servers: both networks, Bluesky only, none that answers, and one where
+// Bluesky never answers. The stub's first popular posts are broken ones.
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SERVER = resolve(here, '../../dist/server/server/index.mjs')
@@ -18,14 +19,17 @@ test.describe.configure({ mode: 'default' })
 
 const started: ChildProcess[] = []
 let storage = ''
-let both = '', bluesky = '', none = ''
+let both = '', bluesky = '', none = '', hangs = ''
 
 const freePort = () => new Promise<number>((res) => {
   const srv = createServer()
   srv.listen(0, () => { const { port } = srv.address() as { port: number }; srv.close(() => res(port)) })
 })
 
-async function start(env: Record<string, string>): Promise<string> {
+const html = (url: string) => fetch(url).then((r) => r.text())
+
+/** `ready`: words that the server's page has once its lists are loaded. */
+async function start(env: Record<string, string>, ...ready: string[]): Promise<string> {
   const port = await freePort()
   started.push(spawn(process.execPath, ['--import', STUB, SERVER], {
     env: { ...process.env, PORT: String(port), STORAGE_DIR: storage, BLUESKY_PUBLIC_APPVIEW: 'https://appview.zz', ...env },
@@ -33,15 +37,17 @@ async function start(env: Record<string, string>): Promise<string> {
   }))
   const base = `http://localhost:${port}`
   await expect.poll(() => fetch(`${base}/api/health`).then((r) => r.ok, () => false), { timeout: 25_000 }).toBe(true)
+  await expect.poll(async () => { const page = await html(base); return ready.filter((w) => !page.includes(w)) }, { timeout: 10_000 }).toEqual([])
   return base
 }
 
 test.beforeAll(async () => {
   storage = mkdtempSync(join(tmpdir(), 'caribou-front-page-'));
-  [both, bluesky, none] = await Promise.all([
-    start({ FRONT_PAGE_SERVER: 'popular.zz' }), start({ FRONT_PAGE_SERVER: '' }),
+  [both, bluesky, none, hangs] = await Promise.all([
+    start({ FRONT_PAGE_SERVER: 'popular.zz' }, 'First bread', 'Tea first'), start({ FRONT_PAGE_SERVER: '' }, 'Tea first'),
     start({ FRONT_PAGE_SERVER: 'https://not a name', E2E_APPVIEW_DOWN: '1' }),
-  ]) as [string, string, string]
+    start({ FRONT_PAGE_SERVER: 'popular.zz', E2E_APPVIEW_HANGS: '1' }),
+  ]) as [string, string, string, string]
 })
 test.afterAll(() => {
   for (const s of started) s.kill('SIGTERM')
@@ -91,6 +97,18 @@ test('when no list comes: only the sign-in, no error; the same on /?add', async 
     await expect(page.getByRole('heading', { name: 'What people read today' })).toHaveCount(0)
     await expect(page.getByRole('alert')).toHaveCount(0)
   }
+})
+
+test('a source that never answers holds nothing up, and the other one shows', async ({ page }) => {
+  // Each read is a page of its own: none of them waits for the list.
+  for (let i = 0; i < 3; i++) {
+    const from = Date.now()
+    expect(await html(hangs)).toContain('id="account"')
+    expect(Date.now() - from).toBeLessThan(700)
+  }
+  await open(page, hangs)
+  await expect(page.getByRole('article').locator('strong')).toHaveText(['Alice', 'Bob', 'Carol'])
+  await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
 })
 
 test.describe('without JavaScript', () => {

@@ -1,51 +1,18 @@
-// The popular posts on the front page (app README, "The front page"). Every
-// visitor gets the same lists: nothing about the reader is read or sent.
-// Load it with a dynamic `import()` inside `pageData`: it brings jsdom and
-// the atproto SDK.
+// Chooses the popular posts of the front page (app README, "The front page")
+// and makes them ready to show. Only `front-lists.ts` loads it: it brings
+// jsdom and the atproto SDK.
 
 import type { Status } from '@beatzball/caribou-mastodon-client'
-import type { FrontPost, FrontPosts } from '../../components/_front-post.js'
+import type { FrontPost } from '../../components/_front-post.js'
 import { originId, postPath } from '../../components/_profile-path.js'
 import { isWholePost } from '../../components/_post-route.js'
 import { asksHidden, blueskySsrEnabled, fetchDiscoverFeed } from './bluesky-public.js'
-import { frontPageServer } from './front-page-server.js'
+import { FRONT_POSTS } from './front-lists.js'
 import { fetchPopularStatuses } from './mastodon-public.js'
 import { plainText } from './sanitize.js'
 
-export const FRONT_POSTS = 6
-/** How long a page waits for a list. A slower answer is for the next visitor. */
-export const WAIT_MS = 1_000
-/** A list is asked for again after this. */
-export const FRESH_MS = 5 * 60_000
-/** While a new list does not come, the last one shows for this long at most. */
-export const KEEP_MS = 15 * 60_000
-/** After a failure, no request for this long. */
-export const REST_MS = 60_000
 // More than are shown: many are left out.
 const ASK_FOR = 40
-
-/** One shared list. `get` never throws, and answers within WAIT_MS. */
-export function sharedList<T>(load: () => Promise<T[]>): () => Promise<T[]> {
-  let list: T[] = []
-  let at = -Infinity
-  let restUntil = 0
-  let pending: Promise<void> | null = null
-  const kept = () => (Date.now() - at < KEEP_MS ? list : [])
-  return async () => {
-    if (Date.now() - at < FRESH_MS) return list
-    if (!pending && Date.now() >= restUntil) {
-      pending = load().then((next) => { list = next; at = Date.now() })
-        .catch(() => { restUntil = Date.now() + REST_MS })
-        .finally(() => { pending = null })
-    }
-    // An older list shows at once; the new one is for the next visitor.
-    if (!pending || kept().length) return kept()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    await Promise.race([pending, new Promise((r) => { timer = setTimeout(r, WAIT_MS) })])
-    clearTimeout(timer)
-    return kept()
-  }
-}
 
 /**
  * May every visitor see this post on the front page? Not with a warning, a
@@ -101,36 +68,35 @@ function toFrontPost(post: Status, server: string): FrontPost | null {
   }
 }
 
+/** Every field is what the page needs it to be: the values come from another server. */
+function isShowable({ image, ...card }: FrontPost): boolean {
+  return Object.values(card).every((v) => typeof v === 'string')
+    && (!image || (typeof image.alt === 'string' && [image.width, image.height].every((n) => Number.isFinite(n) && n > 0)))
+}
+
 function choose(posts: Status[], server: string): FrontPost[] {
   const authors = new Set<string>()
   const out: FrontPost[] = []
   for (const post of Array.isArray(posts) ? posts : []) {
     if (out.length === FRONT_POSTS) break
-    if (!isWholePost(post) || authors.has(post.account.id) || !fitForAll(post)) continue
-    const card = toFrontPost(post, server)
-    if (!card) continue
-    authors.add(post.account.id)
-    out.push(card)
+    // One odd post (a name that is not text) is left out, and only that one.
+    try {
+      if (!isWholePost(post) || authors.has(post.account.id) || !fitForAll(post)) continue
+      const card = toFrontPost(post, server)
+      if (!card || !isShowable(card)) continue
+      authors.add(post.account.id)
+      out.push(card)
+    } catch { /* left out */ }
   }
   return out
 }
 
-/** Half of each network, one after the other. A short list is filled up from the other. */
-export function mix(a: FrontPost[], b: FrontPost[]): FrontPost[] {
-  const half = FRONT_POSTS / 2
-  const fromA = a.slice(0, Math.max(half, FRONT_POSTS - b.length))
-  const fromB = b.slice(0, FRONT_POSTS - Math.min(fromA.length, FRONT_POSTS))
-  const out: FrontPost[] = []
-  for (let i = 0; i < Math.max(fromA.length, fromB.length); i++) out.push(...fromA.slice(i, i + 1), ...fromB.slice(i, i + 1))
-  return out
+/** The popular posts of a Mastodon server, ready to show. */
+export async function popularOn(server: string): Promise<FrontPost[]> {
+  return choose(await fetchPopularStatuses({ instance: server, limit: ASK_FOR }), server)
 }
 
-const server = frontPageServer() ?? ''
-const mastodon = sharedList(async () => choose(await fetchPopularStatuses({ instance: server, limit: ASK_FOR }), server))
-const bluesky = sharedList(async () => choose(await fetchDiscoverFeed(ASK_FOR), ''))
-
-/** Up to six posts. Empty when no list came: the page then has only the sign-in. */
-export async function frontPosts(): Promise<FrontPosts> {
-  const [m, b] = await Promise.all([server ? mastodon() : [], blueskySsrEnabled() ? bluesky() : []])
-  return { posts: mix(m, b), server: m.length ? server : '' }
+/** Bluesky's Discover feed, ready to show. */
+export async function discover(): Promise<FrontPost[]> {
+  return blueskySsrEnabled() ? choose(await fetchDiscoverFeed(ASK_FOR), '') : []
 }
