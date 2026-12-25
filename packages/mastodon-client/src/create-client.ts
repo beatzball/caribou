@@ -55,10 +55,11 @@ export interface CaribouClient {
   }>
   lookupAccount(handle: string): Promise<Account>
   verifyCredentials(): Promise<AccountCredentials>
+  /** A profile tab. Only the first page of `posts` has `pinned`. */
   fetchAccountStatuses(
     accountId: string,
     params: { tab: 'posts' | 'replies' | 'media'; cursor?: string; limit?: number },
-  ): Promise<TimelinePage>
+  ): Promise<ProfilePage>
 
   // Status actions. Each takes the post's ref (`statusRef`) and resolves to
   // the post itself as the server now has it, never the reblog wrapper
@@ -329,8 +330,38 @@ export type Page<T> = T[] & { nextCursor: string | null }
 /** A page of a timeline or of a profile's posts. */
 export type TimelinePage = Page<Status>
 
+/**
+ * A page of a profile. `pinned`: the posts the account pinned, in its order;
+ * they are not among the page's items. Left out when there are none.
+ */
+export type ProfilePage = TimelinePage & { pinned?: Status[] }
+
+/** Puts `pinned` on a page and takes those posts out of its items. The cursor stays. */
+export function withPinned(page: TimelinePage, pinned: Status[]): ProfilePage {
+  if (pinned.length === 0) return page
+  const ids = new Set(pinned.map((s) => s.id))
+  return Object.assign(page.filter((s) => !ids.has(s.id)), { nextCursor: page.nextCursor, pinned })
+}
+
 /** A page of accounts (mutes, blocks, follower lists). */
 export type AccountPage = Page<Account>
+
+/** How long a profile that is ready waits for its pinned posts. */
+const PINS_WAIT_MS = 1000
+
+/**
+ * The posts of a `pinned=true` answer. They are extra: an answer that fails,
+ * is late or has a bad shape costs the pins, never the page. Ask first, then
+ * call this when the page itself is there: the wait starts at the call.
+ */
+export async function pinsInTime(asked: Promise<unknown>): Promise<Status[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, PINS_WAIT_MS, null) })
+  const answer = await Promise.race([asked.catch(() => null), late])
+  clearTimeout(timer)
+  if (!Array.isArray(answer)) return []
+  return (answer as (Status | null)[]).filter((s): s is Status => typeof s?.id === 'string' && !!s.account)
+}
 
 /** Which list: who follows the account, or whom it follows. */
 export type FollowsKind = 'followers' | 'following'
@@ -571,14 +602,19 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
     },
     async fetchAccountStatuses(accountId, { tab, cursor, limit }) {
       const key = `acct-statuses:${accountId}:${tab}:${cursor ?? ''}:${limit ?? ''}`
-      return run(key, async (c) => pageByLastId(
-        await c.v1.accounts.$select(accountId).statuses.list({
+      return run(key, async (c) => {
+        const { statuses } = c.v1.accounts.$select(accountId)
+        // Both at once. A failure is no pins, also when the list fails first.
+        const pins = tab === 'posts' && !cursor
+          ? Promise.resolve(statuses.list({ pinned: true })).catch(() => null) : null
+        const page = pageByLastId(await statuses.list({
           ...(tab === 'posts' ? { excludeReplies: true } : {}),
           ...(tab === 'media' ? { onlyMedia: true } : {}),
           ...(cursor ? { maxId: cursor } : {}),
           ...(limit ? { limit } : {}),
-        }),
-      ))
+        }))
+        return pins ? withPinned(page, await pinsInTime(pins)) : page
+      })
     },
 
     // --- status actions ---

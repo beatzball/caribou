@@ -1,7 +1,7 @@
 import type { Agent, AppBskyFeedDefs } from '@atproto/api'
 import type { UserKey } from '@beatzball/caribou-auth'
 import {
-  CaribouError, createDedup,
+  CaribouError, createDedup, withPinned,
   type Account, type AccountCredentials, type AccountPage, type BlueskyBlobRef, type BlueskyFacet, type BlueskyGates,
   type BlueskyModerationResult, type BlueskyOwnPost, type BlueskyPostRecord,
   type CaribouClient, type Capabilities, type Notification, type NotificationPage, type Role, type SavedFeed, type Search,
@@ -14,7 +14,7 @@ import { answerCoverage, commonLabelers } from './content-labelers.js'
 import { BlueskyBlobNotFound, BlueskyDeleteUnknown, normalizeXrpcError } from './errors.js'
 import { mapAccount, mapRelationship, type ProfileView } from './map/account.js'
 import type { MapContext } from './map/context.js'
-import { feedEntryId, mapFeedEntry } from './map/feed-entry.js'
+import { feedEntryId, isPin, mapFeedEntry } from './map/feed-entry.js'
 import { mapNotification, notificationPostUri, reasonsFor, type NotificationView } from './map/notification.js'
 import { mapPost } from './map/post.js'
 import { HOME_FEED_DEFAULTS, homeFeedPrefs, replyContextViews, showInHome, type HomeFeedPrefs } from './home-feed.js'
@@ -826,10 +826,18 @@ export function createBlueskyClient(opts: BlueskyClientOptions): CaribouClient {
     async fetchAccountStatuses(accountId, { tab, cursor, limit }) {
       return run(`author:${accountId}:${tab}:${cursor ?? ''}:${limit ?? ''}`, async () => {
         const { data, coverage } = await answer(() => agent.getAuthorFeed({
-          actor: accountId, filter: author[tab], includePins: false,
+          actor: accountId, filter: author[tab], includePins: tab === 'posts' && !cursor,
           ...(cursor ? { cursor } : {}), ...(limit ? { limit } : {}),
         }))
-        return feedPage(data.feed, entries(data.feed, coverage), data.cursor)
+        const c = ctxFor(coverage)
+        const pinned: Status[] = []
+        // The split is in the guarded step: a bad item costs itself only.
+        const all = each(data.feed, (e) => e?.post?.uri ?? '', (e) => {
+          const status = mapFeedEntry(e, c)
+          if (isPin(e)) pinned.push(status)
+          return status
+        })
+        return withPinned(feedPage(data.feed, all.filter((s) => !pinned.includes(s)), data.cursor), pinned)
       })
     },
 
