@@ -8,23 +8,29 @@ vi.mock('h3', async () => {
   return { ...actual, getQuery: () => query.value }
 })
 
+const popular = { posts: [], server: 'home.zz' }
+const frontPosts = vi.hoisted(() => vi.fn())
+vi.mock('../../server/lib/front-posts.js', () => ({ frontPosts }))
+
 describe('/ pageData', () => {
-  it('add is true for /?add (empty value) and /?add=1', async () => {
+  it('add is true for /?add (empty value) and /?add=1, with no posts and no request for them', async () => {
     const { pageData } = await import('../../pages/index.js')
     const event = {} as Parameters<typeof pageData.fetcher>[0]
     query.value = { add: '' }
-    expect(await pageData.fetcher(event)).toEqual({ add: true })
+    expect(await pageData.fetcher(event)).toEqual({ add: true, popular: { posts: [], server: '' } })
     query.value = { add: '1' }
-    expect(await pageData.fetcher(event)).toEqual({ add: true })
+    expect(await pageData.fetcher(event)).toEqual({ add: true, popular: { posts: [], server: '' } })
+    expect(frontPosts).not.toHaveBeenCalled()
   })
 
-  it('add is false without the parameter', async () => {
+  it('add is false without the parameter, and the popular posts are there', async () => {
+    frontPosts.mockResolvedValue(popular)
     const { pageData } = await import('../../pages/index.js')
     const event = {} as Parameters<typeof pageData.fetcher>[0]
     query.value = {}
-    expect(await pageData.fetcher(event)).toEqual({ add: false })
+    expect(await pageData.fetcher(event)).toEqual({ add: false, popular })
     query.value = { error: 'denied' }
-    expect(await pageData.fetcher(event)).toEqual({ add: false })
+    expect(await pageData.fetcher(event)).toEqual({ add: false, popular })
   })
 })
 
