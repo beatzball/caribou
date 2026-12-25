@@ -100,7 +100,7 @@ const stored = (page: Page) => page.evaluate(() =>
 async function confirm(page: Page, key: string) {
   await button(page, key).click()
   const ask = page.getByRole('dialog', { name: `End this sign-in of @${key}?` })
-  await expect(ask).toContainText('that one stays')
+  await expect(ask).toContainText('Another sign-in can stay')
   await ask.getByRole('button', { name: 'End this sign-in' }).click()
 }
 
@@ -144,7 +144,7 @@ test('a sign-in ends at the server, then here and in the other tab; the start pa
   expect(calls).toBe(1)
   expect(await stored(one)).toEqual([])
   const said = one.locator('litro-outlet').getByRole('status').filter({ hasText: `Signed out of @${alice} here` })
-  await expect(said).toContainText('Another browser can still be signed in')
+  await expect(said).toContainText('Another sign-in can stay')
   await expect(said.getByRole('link')).toHaveAttribute('href', 'https://ends.example.com/oauth/authorized_applications')
   await shot(one, 'done')
   await one.reload()
@@ -195,15 +195,36 @@ test('no answer: still signed in, and Retry works', async ({ context }) => {
   await shot(page, 'no-answer')
   const retry = part(page).getByRole('button', { name: `Retry for @${carol}` })
   // Caribou's own server says no this time: focus stays on Retry.
-  await page.route('**/api/signout-all', (route) => route.fulfill({ status: 429, body: '' }), { times: 1 })
+  let answer!: () => void
+  const held = new Promise<void>((r) => { answer = r })
+  await page.route('**/api/signout-all', async (route) => { await held; await route.fulfill({ status: 429, body: '' }) }, { times: 1 })
   await retry.focus()
   await page.keyboard.press('Enter')
+  await expect(retry).toHaveAttribute('aria-busy', 'true')
+  await expect(part(page).getByRole('button', { name: `Sign out only here: @${carol}` })).toBeDisabled()
+  answer()
   await expect(retry).not.toHaveAttribute('aria-busy', 'true')
   await expect(part(page).getByRole('alert')).toContainText('not confirmed')
   await expect(retry).toBeFocused()
   await retry.click()
   await page.waitForURL((u) => u.pathname === '/')
   expect(await stored(page)).toEqual([])
+})
+
+test('focus stays where the reader moved it while a sign-out runs', async ({ context }) => {
+  const [alice, bob] = ['alice@ends.example.com', 'bob@ends.example.com']
+  await setup(context, [alice, bob])
+  const page = await context.newPage()
+  await open(page)
+  let answer!: () => void
+  const held = new Promise<void>((r) => { answer = r })
+  await page.route('**/api/signout-all', async (route) => { await held; await route.continue() })
+  await confirm(page, bob)
+  await expect(button(page, bob)).toHaveAttribute('aria-busy', 'true')
+  await button(page, alice).focus()
+  answer()
+  await expect(part(page).getByRole('status')).toContainText(`Signed out of @${bob} here`)
+  await expect(button(page, alice)).toBeFocused()
 })
 
 test('refused: the way by hand, and a sign-out only here; it fits a small phone', async ({ context }) => {

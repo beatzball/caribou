@@ -82,6 +82,21 @@ const STATUSES = {
   'quoting-pending': post('quoting-pending', account, { quote: { state: 'pending', quoted_status: null } }),
 }
 
+// Threads for conversation.spec.ts: three people, then one from another
+// server, then one of many people.
+const carol = { ...account, id: 'c1', username: 'carol', acct: 'carol@far.example.com', display_name: 'Carol Example', url: 'https://far.example.com/@carol' }
+const picture = { id: 'm1', type: 'image', url: `https://${HOST}/m1.png`, preview_url: `https://${HOST}/m1.png`, remote_url: null, description: 'a quay', blurhash: null, meta: { original: { width: 400, height: 300 } } }
+const talk = (root, author, people) => {
+  STATUSES[root] = post(root, author, { replies_count: people.length, in_reply_to_id: null })
+  CONTEXTS[root] = people.map((p, i) => post(`${root}-${i + 1}`, p, {
+    in_reply_to_id: root, ...(i === 1 ? { media_attachments: [picture], content: '<p>a <a href="https://example.org/">link</a> here</p>' } : {}),
+  }))
+}
+const CONTEXTS = {}
+talk('talk', account, [bob, account, carol])
+talk('talk-far', carol, [bob])
+talk('talk-many', account, Array.from({ length: 24 }, (_, i) => ({ ...bob, id: `p${i}`, username: `p${i}`, acct: `p${i}`, display_name: `Person ${i}` })))
+
 const ok = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
 
 function answer(url) {
@@ -89,13 +104,18 @@ function answer(url) {
     const body = url.searchParams.get('max_id') ? [] : pollPosts()
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   }
+  // Public, for page-data-ssr.spec.ts: two posts with quiet hours between them.
+  if (url.pathname === '/api/v1/timelines/public') {
+    return ok(url.searchParams.get('max_id') ? []
+      : [post('after-quiet', bob, { created_at: '2024-01-01T09:07:00.000Z' }), post('before-quiet', account, { created_at: '2024-01-01T05:00:00.000Z' })])
+  }
   const m = /^\/api\/v1\/timelines\/tag\/([^/]+)$/.exec(url.pathname)
   if (m) return ok(tagTimeline(decodeURIComponent(m[1]), url.searchParams.get('max_id')))
   const s = /^\/api\/v1\/statuses\/([^/]+)(\/context)?$/.exec(url.pathname)
   // For thread-token.spec.ts: a post whose context the server cannot read.
   if (s && s[1] === 'context-down' && s[2]) return new Response('{"error":"down"}', { status: 500 })
   const found = s && STATUSES[decodeURIComponent(s[1])]
-  if (found) return ok(s[2] ? { ancestors: [], descendants: [] } : found)
+  if (found) return ok(s[2] ? { ancestors: [], descendants: CONTEXTS[found.id] ?? [] } : found)
   return new Response('{"error":"not stubbed"}', { status: 404 })
 }
 

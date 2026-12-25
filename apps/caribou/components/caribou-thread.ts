@@ -14,6 +14,8 @@ import { isCachedSnapshot } from './_page-cache.js'
 import { findShell, isElsewhere, loadReaderViewFrom, readerClientFor } from './_shell.js'
 import { isPostBy } from './_post-route.js'
 import { currentBlueskyReader } from './_bluesky-moderation.js'
+import { conversationLink, conversationOf, type ConversationLink } from './_conversation.js'
+import type { CaribouStatusCard } from './caribou-status-card.js'
 
 const MAX_DEPTH = 3
 
@@ -110,6 +112,16 @@ export class CaribouThread extends LitElement {
     .loading { padding: var(--space-4); color: var(--fg-muted); }
     .failed { display: flex; align-items: center; gap: var(--space-2); padding-inline-end: var(--space-4); }
     [role="alert"] { flex: 1; padding: var(--space-4); color: var(--danger); }
+    /* The chosen person's posts (README, "In this conversation"). The others
+       keep text the reader can read: the quiet text color, not opacity. Only
+       pictures fade. The side bar is there from 1024px. */
+    @media (min-width: 1024px) {
+      li[data-part="other"] { --fg-0: var(--fg-muted); --fg-1: var(--fg-muted); --accent: var(--fg-muted); --caribou-picture: 0.35; }
+      li[data-part="chosen"] { box-shadow: inset 3px 0 var(--accent); }
+    }
+    @media (min-width: 1024px) and (forced-colors: active) {
+      li[data-part="chosen"] { outline: 2px solid Highlight; outline-offset: -2px; }
+    }
     ul:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   `]
 
@@ -132,6 +144,10 @@ export class CaribouThread extends LitElement {
   @state() private retryingPost = false
   @state() private retryingContext = false
 
+  // The person chosen in the side bar (`_conversation.ts`).
+  @state() private chosen: string | null = null
+
+  private link: ConversationLink | null = null
   private store: ThreadStore | null = null
   private dispose: (() => void) | null = null
 
@@ -228,10 +244,42 @@ export class CaribouThread extends LitElement {
       if (this.post.status !== 'loading') this.retryingPost = false
       if (this.context.status !== 'loading') this.retryingContext = false
     })
+    const link = this.link = conversationLink(this)
+    const stopChoice = effect(() => { this.chosen = link?.chosen.value ?? null })
+    void this.tellPeople()
     this.dispose = () => {
+      stopChoice()
+      if (link) link.shown.value = link.chosen.value = null
       window.removeEventListener('caribou:posted', onPosted)
       stop()
     }
+  }
+
+  protected override updated(changed: PropertyValues) {
+    if (this.store && (changed.has('post') || changed.has('context'))) void this.tellPeople()
+  }
+
+  // The side bar lists the people of the posts on screen, so a post that is
+  // hidden or covered names nobody there. Told once every card has drawn.
+  private telling = false
+  private tellPeople = async () => {
+    if (this.telling) return
+    this.telling = true
+    const cards = () => [...this.renderRoot.querySelectorAll<CaribouStatusCard>('ul > li > caribou-status-card')]
+    await Promise.all(cards().map((card) => card.updateComplete))
+    this.telling = false
+    const { link, post, context } = this
+    if (!link || !this.dispose) return // moved off the page
+    // Not whole yet, failed, or gone: no list, and no choice without one.
+    if (post.status !== 'ready' || context.status !== 'ready') {
+      link.shown.value = link.chosen.value = null
+      return
+    }
+    // Read again: a reply may have come meanwhile. One not drawn yet tells us itself.
+    const authors = new Map(cards().map((card) => [card.status?.id, card.shownAuthor]))
+    const shown = conversationOf({ focused: post.data, ...context.data }, this.instance, (s) => authors.get(s.id) ?? null)
+    link.shown.value = shown
+    if (!shown.people.some((p) => p.id === link.chosen.peek())) link.chosen.value = null
   }
 
   // The Retry button goes when its half of the thread comes. Focus on it must
@@ -306,9 +354,10 @@ export class CaribouThread extends LitElement {
     return html`
       <div>
         <h1 class="reading-heading">Thread</h1>
-        <ul>
+        <ul @caribou:shown-author=${this.tellPeople}>
           ${repeat(threadItems(thread), (item) => item.status.id, ({ status, variant, depth }) => html`<li
             data-depth=${depth ?? nothing}
+            data-part=${this.chosen === null ? nothing : status.account.id === this.chosen ? 'chosen' : 'other'}
             style=${depth === null ? nothing : `margin-inline-start:calc(var(--space-4) * ${depth})`}
             ><caribou-status-card variant=${variant} data-id=${status.id} data-depth=${depth ?? nothing}
               filter-context="thread" .status=${status}></caribou-status-card

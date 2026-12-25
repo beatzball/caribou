@@ -81,6 +81,7 @@ export class CaribouStatusMedia extends LitElement {
     }
     .thumb { position: relative; display: block; width: 100%; height: 100%; }
     img, video { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .grid img, .grid video { opacity: var(--caribou-picture, 1); }
     .grid[data-count="1"] img, .grid[data-count="1"] video { object-fit: contain; }
     audio { width: 100%; padding: var(--space-2); }
     .file { padding: var(--space-3); color: var(--accent); overflow-wrap: anywhere; }

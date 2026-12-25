@@ -408,6 +408,11 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
         })
         return
       }
+      if (req.url === '/refused') {
+        res.writeHead(401)
+        res.end('{"error":"invalid_client"}')
+        return
+      }
       if (req.url?.startsWith('/unread-')) {
         const [, status, kind] = req.url.slice(1).split('-')
         res.writeHead(Number(status), {
@@ -527,6 +532,20 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
       })
       expect(res).toEqual({ status, location: 'https://bob.example.com/', retryAfter: '7', body: '' })
     })
+
+  describe('errorBody', () => {
+    const get = (path: string, errorBody?: boolean) => createHttpsTransport({ ca })({
+      ip: '127.0.0.1', port, host: 'alice.example.com', path, signal: AbortSignal.timeout(3000), maxBytes: 2048,
+      headers: { 'accept-encoding': 'gzip' }, ...(errorBody ? { errorBody } : {}),
+    })
+    it('gives the body of an error, only when asked', async () => {
+      expect(await get('/refused', true)).toMatchObject({ status: 401, body: '{"error":"invalid_client"}' })
+      expect(await get('/refused')).toMatchObject({ status: 401, body: '' })
+    })
+    it.each(['/unread-401-large', '/unread-401-broken', '/unread-302-slow'])('never hides the status (%s)', async (path) => {
+      expect(await get(path, true)).toMatchObject({ status: Number(path.split('-')[1]), body: '' })
+    })
+  })
 
   it.each(['/trickle', '/trickle-gzip'])('the deadline stops a body that trickles, and closes the socket (%s)', async (path) => {
     const closed = new Promise<void>((r) => { trickleClosed = r })

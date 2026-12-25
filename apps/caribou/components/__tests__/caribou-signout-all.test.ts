@@ -196,7 +196,7 @@ describe('caribou-signout-all', () => {
     expect(confirm).toHaveBeenCalledOnce()
     expect(sent).toHaveLength(2)
     expect(all('.all')).toHaveLength(1)
-    expect(all('[role="status"]')[0]!.textContent).toMatch(/^Signed out of @bob@one.example here and in the browsers that share this sign-in/)
+    expect(all('[role="status"]')[0]!.textContent).toMatch(/^Signed out of @bob@one.example here and in every browser that shares this sign-in/)
     expect(all('[role="status"]')[0]!.textContent).not.toContain('all devices')
   })
 
@@ -242,10 +242,13 @@ describe('caribou-signout-all', () => {
     retry.click()
     await settle()
     expect(all('.retry')[0]).toBe(retry)
+    // Its answer is still to come.
+    expect((all('.here')[0] as unknown as { disabled: boolean }).disabled).toBe(true)
     const alert = all('[role="alert"]')[0]
     go(Response.json({ outcome: 'failed' }))
     await settle()
     expect(all('.retry')[0]).toBe(retry)
+    expect((all('.here')[0] as unknown as { disabled: boolean }).disabled).toBe(false)
     // A new element, so a screen reader says it again.
     expect(all('[role="alert"]')[0]).not.toBe(alert)
   })

@@ -145,6 +145,33 @@ tab. A new control in the post's body that is not a link or a button goes in
 `OWN_MEANING` there. A component with a popover calls `watchPopovers`
 (`components/_open-popovers.ts`), so that a press knows one is open.
 
+## In this conversation
+
+`<caribou-conversation>` in the side bar of a thread (1024 px and wider)
+lists the people in it. The page puts it in the shell's `aside` slot.
+
+1. It uses the thread that is already loaded. It makes no request.
+2. It lists the authors of the posts on screen. A post that is hidden,
+   covered or waits for a check names nobody: each card says whose post it
+   shows (`shownAuthor`), and the thread tells the list. Before that the
+   server's list shows, behind the same veil as the posts.
+3. The list changes only when the reader chooses, or when the thread itself
+   changes. It never follows the scroll. It stays in reach, so a choice can
+   be ended from anywhere. One person alone makes no list. A long thread
+   shows eight people first.
+4. Choosing a person dims the posts of the others. Dimmed text takes `--fg-muted`,
+   so it stays at 4.5:1; links in a post's text keep their color. Only
+   pictures fade (`--caribou-picture`). Never dim with `opacity` on text. The chosen
+   posts have a line at their edge, so color is not the only sign. Nothing
+   moves.
+5. Choosing the person again, or Escape, ends it. Escape does nothing here
+   while the reader types, or while a menu or a dialog is open. The start and
+   the end of a choice are announced.
+6. It says when replies can be missing: the thread started on another server,
+   or the post counts more replies than there are.
+7. The choice lives in `_conversation.ts`, one for each app shell. It ends
+   when the reader leaves the thread, and is never stored.
+
 ## Conventions
 
 **Keyboard focus rules (#289), for Mastodon and Bluesky in both themes.**
@@ -816,6 +843,21 @@ where the reader last caught up. The other timelines have no end.
    the screen, Home has an end.
 6. **Off** (Settings, Timeline; `homeEnds: false` in the prefs): there is no
    `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
+
+**Quiet hours** (#494; `components/_quiet-gaps.ts`). On Home, lists, Local and
+Public, a line between two posts says "No posts here for 4 hours 7 minutes"
+when that is 3 hours or more. It does not say that nobody posted: the server
+can leave out replies or reposts that the reader turned off.
+
+1. It is about the list on the page. The time is between the oldest post above
+   and the newest post under the line, so a post that is out of its time never
+   makes a false line. A post that the page does not draw (a filter, an older
+   post of a Bluesky thread) counts as a post.
+2. It is never where the list has a hole. New posts that do not join the list
+   replace it, and older pages always join.
+3. It is a length of time and reads no clock, so the server render and the
+   first client render are equal, and it shows without JavaScript.
+4. There is none beside the end of Home, which already parts the posts.
 
 **Server-only code stays out of the client bundle.** A page's `pageData`
 fetcher runs only on the server; reach heavy server modules (the jsdom-backed
@@ -1960,6 +2002,22 @@ from the page cache follows the same rules (`installRestoreHandler`). A page ask
 another active account. The rules are "Other tabs" in
 `packages/state/README.md`.
 
+**The app registration.** Caribou registers itself once at each Mastodon
+server (`apps:<server>:<origin>`). Every sign-in through one registration
+gets the same token, so a registration stays as long as its server knows it.
+A sign-in with one that is a day old or older first asks the server
+(`checkMastodonApp`, 5 s). A 401 with the error `invalid_client` means
+unknown, and Caribou registers again. A 200 counts only when a made-up
+registration, asked about at the same time, is refused: some servers say yes
+to everything. No answer changes nothing. A server that cannot tell gets a
+new registration after 7 days, and the old one is kept (below), because its
+tokens can still live. The same happens at once when the scopes or the
+callback address in the code are not those the registration was made with.
+The state of a sign-in holds the registration it
+started with, so a replacement in between does not break it. One that issued
+a token is also kept under `kept-apps:<server>:`, at most 5 for each server;
+the oldest go first. A sign-in that nobody finished keeps nothing.
+
 **Sign out on all devices** (#365). Mastodon gives the same token to each
 browser that signs in through the same app registration, so a normal sign-out
 never revokes it: that would sign out the other browsers. /settings has a
@@ -1980,14 +2038,13 @@ separate button for that, one for each Mastodon account
    A yes counts for the sign-ins the account had at the question. When it has
    another one since, Retry asks again and nothing is sent for the new one.
 3. **The right registration.** A sign-in stores the `clientId` of its
-   registration. Every registration stays under `kept-apps:` after a newer
-   one takes its place (`keptAppKey`), because a Mastodon token has no end
-   date. An older sign-in has no `clientId`; for it the current registration
-   and then the kept ones of the same server are tried, newest first, at
-   most 5, within 10 s.
-4. **The words never promise all devices.** Sign-ins from before and after a
-   new registration have different tokens, and one revoke ends one of them.
-   The text says so, and links to the list where the reader can end them all.
+   registration, and the server keeps that one ("The app registration"
+   above). An older sign-in has no `clientId`; for it the current
+   registration and then the kept ones of the same server are tried, newest
+   first, within 10 s.
+4. **The words never promise all devices.** Two sign-ins through different
+   registrations have different tokens, and one revoke ends one of them. The
+   text says so, and links to the list where the reader can end them all.
 5. **Limits.** Same-origin only, 10 calls a minute for each address, 10 s for
    each request. The token and the client secret go to the account's own
    server only, and into no log, error, URL or answer.
@@ -2536,7 +2593,9 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
 4. **Limits.** 5 s for each page data request and 10 s for each sign-in
    request, from the DNS lookup to the last byte. 2 MB of body after
    decompression; more is a failure, not a cut. The body of an answer that is
-   not a 2xx is not read, so it cannot hide a 401 or a redirect.
+   not a 2xx is not read, so it cannot hide a 401 or a redirect. Only the
+   check of an app registration asks for it (`errorBody`); one that cannot be
+   read is empty there.
 5. **Errors stay here.** `pageError` logs the reason (no query string, no
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile"), and

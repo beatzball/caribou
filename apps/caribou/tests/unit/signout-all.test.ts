@@ -89,14 +89,14 @@ describe('signoutAll', () => {
     expect(asked).toEqual([REVOKE, REVOKE, VERIFY])
   })
 
-  it('it tries at most 5, the newest first, each once, and only of that server', async () => {
+  it('it tries at most 6, the newest first, each once, and only of that server', async () => {
     store.set(keptAppKey(HOST, 'NEW'), app('NEW'))
     for (let i = 2; i < 9; i++) store.set(keptAppKey(HOST, `K${i}`), app(`K${i}`, i))
     store.set(keptAppKey(HOST, 'bad'), 'damaged')
     store.set(keptAppKey('two.example.com', 'OTHER'), app('OTHER', 99))
     expect(await run({ clientId: undefined })).toBe('refused')
-    expect(ids).toEqual(['NEW', 'K8', 'K7', 'K6', 'K5'])
-    expect(asked).toEqual(Array(5).fill(REVOKE))
+    expect(ids).toEqual(['NEW', 'K8', 'K7', 'K6', 'K5', 'K4'])
+    expect(asked).toEqual(Array(6).fill(REVOKE))
     expect(alive.has(TOKEN)).toBe(true)
   })
 
@@ -137,8 +137,9 @@ describe('signoutAll', () => {
   })
 
   it('the log has no token and no secret', async () => {
-    answer = () => Promise.reject(new Error('socket closed'))
+    answer = () => Promise.reject(Object.assign(new Error(`bad request ${TOKEN} OLD-secret`), { code: 'ECONNRESET' }))
     await run()
+    expect(warned[0]).toMatch(/ECONNRESET$/)
     answer = () => new Response('', { status: 403 })
     await run()
     expect(warned).toHaveLength(2)

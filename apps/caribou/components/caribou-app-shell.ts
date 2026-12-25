@@ -53,7 +53,7 @@ export class CaribouAppShell extends LitElement {
       <div class="shell-grid">
         <caribou-nav-rail></caribou-nav-rail>
         <main id="caribou-main" tabindex="-1"><slot></slot></main>
-        <caribou-right-rail instance=${this.instance}></caribou-right-rail>
+        <caribou-right-rail instance=${this.instance}><slot name="aside"></slot></caribou-right-rail>
       </div>
       <caribou-toaster></caribou-toaster>
       <caribou-compose-dialog></caribou-compose-dialog>
