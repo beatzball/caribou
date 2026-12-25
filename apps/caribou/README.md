@@ -124,13 +124,20 @@ head: there they compete with the posts and with the forward from `/` (issue
 `import()`, like the router, must be added to the map by hand.
 `tests/e2e/module-preload.spec.ts` compares the links with what a page loads.
 
+**The compose dialog loads on first use** (`components/_composer.ts`). The
+shell prints only its tag. The code loads when a signed-in reader's page is
+idle, or on the first `caribou:compose`, which is kept and sent again when the
+dialog can hear it. Do not import `caribou-compose-dialog.ts` from a page or a
+component: every reader would download it. Code that must not lose anything
+when compose cannot open (Delete & redraft) awaits `composerReady()` first.
+`tests/e2e/compose-load.spec.ts` covers this.
+
 **A deploy must not strand a browser on the old build.** Vite names every
 chunk under `/_litro/assets/` by its hash, and those are cached for a year;
 the entry `/_litro/app.js` keeps its name and is served `no-cache`. The page
-loads it as `app.js?v=<hash of app.js>` (`server/lib/app-entry.ts`, through
-the `appScriptUrl` option the litro patch adds), so a browser that kept an
-old entry never meets it again. That only works while no chunk imports
-`app.js`: `vite.config.ts` keeps lit-html and Vite's preload helper out of it.
+loads it as `app.js?v=<hash of app.js>` (Litro does this), so a browser that
+kept an old entry never meets it again. That only works while no chunk imports
+`app.js`: `litroEntryPlugin()` in `vite.config.ts` keeps shared code out of it.
 A tab that stays open across a deploy loads the target URL in full when a
 page chunk fails to load (`components/_stale-build.ts`). Not once the page
 is leaving: WebKit and Firefox fail a dynamic import still loading when the
@@ -375,6 +382,27 @@ answers people and hashtags, finds no posts, and refuses `resolve`
 server that refuses all tokenless search, the page shows the sign-in
 placeholder. The right rail has a search box (a plain GET form, so it works
 without JavaScript), and Search is in the nav rail, in More on a phone.
+
+**Follower lists** are `/@<handle>/followers` and `/@<handle>/following`
+(`<caribou-follow-list>`; the two counts on a profile open them). As for
+search, the server sends only whose list it is and which server to ask, so
+its render and the first client one say "Loading…", and the browser reads
+the list:
+1. A reader signed in on the account's network: through their own client,
+   with a Follow button in each row. `/@me/…` is always this case.
+2. Anyone else, a Mastodon account: from the server in the address, else the
+   cookie's, with no token (`fetchFollowsPublic`). A server that refuses
+   (401, 403) gives the sign-in placeholder.
+3. Anyone else, a Bluesky account: from the public AppView
+   (`signedOutFollows`). An account that asked not to be seen signed out is
+   left out, and a note at the end says that some are.
+
+"More people" loads the next page; nothing is added on its own. A Mastodon
+account can hide its lists: its server then answers an empty page and still
+sends the count, so an empty list with a count says "not available here",
+never "No followers yet". A server knows only some followers of an account
+from elsewhere; the end of that list says so and links to the account's own
+server. The rows are the ones of the People tab (`_account-row.ts`).
 
 **A content warning hides the post body.** When the shown post (the boosted
 one, for a boost) has a `spoilerText`, the card renders the warning and a
@@ -1804,7 +1832,10 @@ exchange, uses the state up either way, and clears the cookie
 goes to `/?error=state_mismatch`; a callback with no `caribou.signin` cookie
 at all (cookies blocked, or finished in another browser) goes to
 `/?error=no_cookie`. One sign-in at a time per browser: starting a second one
-replaces the cookie, so the first one's callback fails.
+replaces the cookie, so the first one's callback fails. A client IP can start
+30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
+finished are removed at start and every hour
+(`server/plugins/state-sweep.ts`).
 
 **Completing a sign-in.** On success the callback does not redirect. It
 answers `200` with the completion page itself
@@ -2186,7 +2217,10 @@ The rules, in order. Each one has a test in
    answers a public address to the check and a private one to the connect
    (DNS rebinding) cannot reach the private one. When the connection to one
    vetted address fails (refused, unreachable, timed out), the next vetted
-   address is tried. An HTTP answer or a TLS failure is final.
+   address is tried. An HTTP answer or a TLS failure is final. An address
+   that does not answer at all gets 1.5 s while another one is left. Its
+   connection is closed before anything is sent, and it is tried once more
+   if no other address connects.
 7. **Redirects are checked like the first hop.** At most 3. Each target must
    be `https:` on port 443 with no credentials. Its host name must pass all
    of rule 1 (syntax, no reserved TLD); an IP literal goes straight to the
@@ -2240,7 +2274,10 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile"), and
    so does a feed's 422 ("A feed that needs a sign-in").
-6. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
+6. **The cache of answers** (`server/lib/upstream-cache.ts`) keeps at most
+   5,000 answers and 32 M characters of JSON text. The least used go first,
+   and each one leaves the memory when its time is over.
+7. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
    `fetchFixedHost` has no address check. It has the same limits and takes a
    redirect as an error. Use it for nothing else.
 

@@ -10,7 +10,7 @@ import { createPageHandler } from '@beatzball/litro/runtime/create-page-handler.
 // How Litro sends a page: `patches/` makes it join the rendered strings into
 // pieces. A real server and a real client, with the render replaced.
 const KB = 1024
-const OPEN = 'style="outline:none">\n'
+const OPEN = '<litro-outlet id="_litro_main" tabindex="-1">\n'
 const FOOT = '</html>\n'
 
 let server: Server | undefined

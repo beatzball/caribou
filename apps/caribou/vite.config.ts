@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { litroEntryPlugin } from '@beatzball/litro/vite';
 
 // Client-bundle stubs for server-only modules.
 //
@@ -108,7 +109,10 @@ export default defineConfig({
   // Vite would also copy it into dist/client, which Nitro serves again under
   // /_litro/: a second copy of every icon in the image.
   publicDir: false,
-  plugins: [serverOnlyClientStubPlugin(STUB_RULES)],
+  // litroEntryPlugin keeps app.js free of code that other chunks import. The
+  // page loads the entry as `app.js?v=<hash>`, and Litro leaves the `?v=` out
+  // when a chunk imports `app.js` by name.
+  plugins: [serverOnlyClientStubPlugin(STUB_RULES), litroEntryPlugin()],
   resolve: {
     conditions: ['browser', 'module', 'import', 'default'],
   },
@@ -120,18 +124,8 @@ export default defineConfig({
       input: 'app.ts',
       output: {
         entryFileNames: '[name].js',
-        // Keep app.js a bootstrap that nothing imports. Left to itself, the
-        // bundler puts lit-html (the hydration support needs it) and Vite's
-        // preload helper into the entry, and every other chunk then imports
-        // `../app.js`. The page loads the entry as `app.js?v=<build>` (see
-        // server/lib/app-entry.ts), and a module under a second URL is a
-        // second copy, so the chunks must not ask for it by its bare name.
-        // lit-element stays out of this group: it must run after the
-        // hydration support, which app.ts guarantees by importing the app
-        // dynamically.
         codeSplitting: {
           groups: [
-            { name: 'boot', test: /lit-element-hydrate-support|[\\/]lit-html[\\/]|vite\/preload-helper/ },
             // The atproto libraries, in their own lazy chunk (Bluesky spec
             // 12.2). Without this group, rolldown puts its runtime helpers
             // inside the atproto chunk, app-main imports that chunk

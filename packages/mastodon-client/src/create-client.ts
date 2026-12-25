@@ -88,6 +88,12 @@ export interface CaribouClient {
   fetchMutes(params?: { cursor?: string; limit?: number }): Promise<AccountPage>
   /** The blocked accounts, newest first. Pages by the cursor in `nextCursor`. */
   fetchBlocks(params?: { cursor?: string; limit?: number }): Promise<AccountPage>
+  /**
+   * The accounts that follow an account, or that it follows, newest first.
+   * Pages by the cursor in `nextCursor`. A Mastodon account can hide both
+   * lists: the server then answers an empty page, not an error.
+   */
+  fetchFollows(accountId: string, kind: FollowsKind, params?: { cursor?: string; limit?: number }): Promise<AccountPage>
   /** The reader's filters (filters v2). An older server answers 404. */
   fetchFilters(): Promise<Filter[]>
 
@@ -274,6 +280,26 @@ export async function searchPublic(
   }
 }
 
+/** An account by its name on `server`, with no token. */
+export async function lookupAccountPublic(server: string, acct: string): Promise<Account> {
+  try {
+    return await createRestAPIClient({ url: `https://${server}` }).v1.accounts.lookup({ acct })
+  } catch (err) {
+    throw normalizeError(err)
+  }
+}
+
+/** `fetchFollows` on `server` with no token, for a reader who is not signed in. */
+export async function fetchFollowsPublic(
+  server: string, accountId: string, kind: FollowsKind, params: { cursor?: string; limit?: number } = {},
+): Promise<AccountPage> {
+  try {
+    return await followsPage(createRestAPIClient({ url: `https://${server}` }), accountId, kind, params)
+  } catch (err) {
+    throw normalizeError(err)
+  }
+}
+
 export interface FetchNotificationsParams {
   /** Only these types. Omitted or empty means every type. */
   types?: readonly NotificationType[]
@@ -317,8 +343,11 @@ export function withPinned(page: TimelinePage, pinned: Status[]): ProfilePage {
   return Object.assign(page.filter((s) => !ids.has(s.id)), { nextCursor: page.nextCursor, pinned })
 }
 
-/** A page of accounts (mutes, blocks). */
+/** A page of accounts (mutes, blocks, follower lists). */
 export type AccountPage = Page<Account>
+
+/** Which list: who follows the account, or whom it follows. */
+export type FollowsKind = 'followers' | 'following'
 
 /**
  * A page of single notifications. A Bluesky page also says what it read,
@@ -625,6 +654,10 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
     async fetchBlocks(params = {}) {
       return fetchAccountPage('blocks', params)
     },
+    async fetchFollows(accountId, kind, params = {}) {
+      return run(`${kind}:${accountId}:${params.cursor ?? ''}:${params.limit ?? ''}`,
+        (c) => followsPage(c, accountId, kind, params))
+    },
     async fetchFilters() {
       return run('filters', async (c) => c.v2.filters.list())
     },
@@ -817,6 +850,17 @@ function listBody(input: ListInput): { title: string; exclusive?: boolean } {
     ...(input.repliesPolicy ? { repliesPolicy: input.repliesPolicy } : {}),
     ...(input.exclusive !== undefined ? { exclusive: input.exclusive } : {}),
   }
+}
+
+// The next page's id is a follow's, not an account's: only the Link header has it.
+async function followsPage(
+  c: mastodon.rest.Client, accountId: string, kind: FollowsKind, params: { cursor?: string; limit?: number },
+): Promise<AccountPage> {
+  const res = await c.v1.accounts.$select(encodeURIComponent(accountId))[kind].list.$raw({
+    ...(params.cursor ? { maxId: params.cursor } : {}),
+    ...(params.limit ? { limit: params.limit } : {}),
+  })
+  return Object.assign(res.data, { nextCursor: nextCursorFromLink(res.headers.get('link')) })
 }
 
 function nextCursorFromLink(link: string | null): string | null {

@@ -59,6 +59,7 @@ export type BlueskyAgent = Pick<Agent,
     bsky: {
       bookmark: Pick<Agent['app']['bsky']['bookmark'], 'getBookmarks'>
       graph: Pick<Agent['app']['bsky']['graph'], 'getMutes' | 'getBlocks'>
+        & Partial<Pick<Agent['app']['bsky']['graph'], 'getFollowers' | 'getFollows'>>
       // Search (#192, #193), feeds (#194) and list feeds (#195). Optional so a fake agent without them still types.
       actor?: Pick<Agent['app']['bsky']['actor'], 'searchActors'>
       feed?: Pick<Agent['app']['bsky']['feed'], 'searchPosts' | 'getFeed' | 'getFeedGenerators' | 'getListFeed'>
@@ -846,6 +847,21 @@ export function createBlueskyClient(opts: BlueskyClientOptions): CaribouClient {
 
     fetchMutes: (params) => accountPage('mutes', params),
     fetchBlocks: (params) => accountPage('blocks', params),
+    async fetchFollows(accountId, kind, params = {}) {
+      return run(`${kind}:${accountId}:${params.cursor ?? ''}:${params.limit ?? ''}`, async () => {
+        const graph = agent.app.bsky.graph
+        const q = {
+          actor: accountId,
+          ...(params.cursor ? { cursor: params.cursor } : {}), ...(params.limit ? { limit: params.limit } : {}),
+        }
+        if (kind === 'followers') {
+          const { data, coverage } = await answer(() => graph.getFollowers!(q))
+          return page(data.followers.map((v) => account(v, coverage)), data.cursor)
+        }
+        const { data, coverage } = await answer(() => graph.getFollows!(q))
+        return page(data.follows.map((v) => account(v, coverage)), data.cursor)
+      })
+    },
     fetchFilters: async () => [],
 
     // Like, repost, bookmark, follow, mute, block (#188; README, "Actions").

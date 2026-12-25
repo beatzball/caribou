@@ -46,7 +46,9 @@ export class CaribouInstancePicker extends LitElement {
         body: JSON.stringify(this.add ? { server, add: true } : { server }),
       })
       if (!res.ok) {
-        this.error = 'Could not reach that instance. Check the spelling and try again.'
+        this.error = res.status === 429
+          ? 'Too many tries. Wait a minute and try again.'
+          : 'Could not reach that instance. Check the spelling and try again.'
         return
       }
       const { authorizeUrl } = (await res.json()) as { authorizeUrl: string }

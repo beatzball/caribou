@@ -1,0 +1,309 @@
+diff --git a/dist/adapter/stream.d.ts b/dist/adapter/stream.d.ts
+index c6b270e..23d8a1e 100644
+--- a/dist/adapter/stream.d.ts
++++ b/dist/adapter/stream.d.ts
+@@ -11,13 +11,27 @@
+  */
+ import { Readable } from 'node:stream';
+ /**
+- * Converts an AsyncIterable<string> into a Node.js Readable stream.
++ * Converts an AsyncIterable<string> into a Node.js Readable stream of UTF-8
++ * pieces.
++ *
++ * A render yields thousands of short strings. Sent one by one, each becomes a
++ * write of its own, and a proxy that compresses the response may flush after
++ * each, which makes the compressed page several times larger. So strings are
++ * joined until a piece has PIECE_LENGTH characters, with two exceptions:
++ *
++ *   - The first string is sent at once. It is the document head, and the
++ *     browser can start on it.
++ *   - Text never waits for a slow render. When the render has nothing ready,
++ *     what is held goes out as it is.
++ *
++ * A string is never split, so neither is a character.
+  *
+  * Respects backpressure: pauses iteration when the consumer signals it
+  * can't accept more data (highWaterMark reached), and resumes when drained.
++ * Destroying the stream ends the iteration.
+  *
+  * @param iterable - Async iterable of HTML string chunks.
+- * @returns A Node.js Readable that yields the same chunks.
++ * @returns A Node.js Readable that yields the same text.
+  */
+ export declare function iterableToReadable(iterable: AsyncIterable<string>): Readable;
+ //# sourceMappingURL=stream.d.ts.map
+\ No newline at end of file
+diff --git a/dist/adapter/stream.js b/dist/adapter/stream.js
+index 644a480..7161a52 100644
+--- a/dist/adapter/stream.js
++++ b/dist/adapter/stream.js
+@@ -11,32 +11,91 @@
+  */
+ import { Readable } from 'node:stream';
+ /**
+- * Converts an AsyncIterable<string> into a Node.js Readable stream.
++ * Least length of a piece, in characters. 16 K characters are 16 to 48 KB of
++ * UTF-8, and a proxy reads at most about 32 KB at a time.
++ */
++const PIECE_LENGTH = 16 * 1024;
++/**
++ * Converts an AsyncIterable<string> into a Node.js Readable stream of UTF-8
++ * pieces.
++ *
++ * A render yields thousands of short strings. Sent one by one, each becomes a
++ * write of its own, and a proxy that compresses the response may flush after
++ * each, which makes the compressed page several times larger. So strings are
++ * joined until a piece has PIECE_LENGTH characters, with two exceptions:
++ *
++ *   - The first string is sent at once. It is the document head, and the
++ *     browser can start on it.
++ *   - Text never waits for a slow render. When the render has nothing ready,
++ *     what is held goes out as it is.
++ *
++ * A string is never split, so neither is a character.
+  *
+  * Respects backpressure: pauses iteration when the consumer signals it
+  * can't accept more data (highWaterMark reached), and resumes when drained.
++ * Destroying the stream ends the iteration.
+  *
+  * @param iterable - Async iterable of HTML string chunks.
+- * @returns A Node.js Readable that yields the same chunks.
++ * @returns A Node.js Readable that yields the same text.
+  */
+ export function iterableToReadable(iterable) {
+     const iterator = iterable[Symbol.asyncIterator]();
+-    return new Readable({
+-        encoding: 'utf-8',
++    let held = '';
++    let first = true;
++    let wanted = false;
++    let pulling = false;
++    let idle;
++    const send = () => {
++        clearImmediate(idle);
++        idle = undefined;
++        if (!held || stream.destroyed) return;
++        const piece = Buffer.from(held);
++        held = '';
++        // Set before push(): push() may ask for more before it returns.
++        wanted = false;
++        if (stream.push(piece)) wanted = true;
++    };
++    const stream = new Readable({
+         async read() {
++            wanted = true;
++            // A piece sent while the render waits makes the stream ask again.
++            if (pulling) return;
++            pulling = true;
+             try {
+-                const { value, done } = await iterator.next();
+-                if (done) {
+-                    this.push(null);
+-                }
+-                else {
+-                    this.push(value);
++                while (wanted && !stream.destroyed) {
++                    const { value, done } = await iterator.next();
++                    if (done) {
++                        send();
++                        stream.push(null);
++                        return;
++                    }
++                    held += value;
++                    if (first || held.length >= PIECE_LENGTH) {
++                        first = false;
++                        send();
++                        // Let the piece reach the socket before the render goes on. Strings
++                        // that are ready would otherwise keep the event loop busy.
++                        await new Promise((resolve) => setImmediate(resolve));
++                    } else {
++                        // Strings that are ready arrive in microtasks, before this runs.
++                        idle ??= setImmediate(send);
++                    }
+                 }
++            } catch (err) {
++                send();
++                stream.destroy(err);
++            } finally {
++                pulling = false;
+             }
+-            catch (err) {
+-                this.destroy(err);
+-            }
++        },
++        destroy(err, callback) {
++            clearImmediate(idle);
++            held = '';
++            // Not awaited: a render that waits on something ends only after that.
++            iterator.return?.().catch(() => {});
++            callback(err);
+         },
+     });
++    return stream;
+ }
+ //# sourceMappingURL=stream.js.map
+\ No newline at end of file
+diff --git a/dist/plugins/path-to-route.d.ts b/dist/plugins/path-to-route.d.ts
+index 1663906..08bc823 100644
+--- a/dist/plugins/path-to-route.d.ts
++++ b/dist/plugins/path-to-route.d.ts
+@@ -42,12 +42,13 @@ export declare function fileToRoute(filePath: string, pagesDir: string): LitroRo
+  *   - Replace path separators (/) with hyphens
+  *   - Replace underscores with hyphens
+  *   - Lowercase everything
+- *   - index at the end → 'home' (for pages/index.ts → 'page-home')
++ *   - index at the end → 'index' (for pages/index.ts → 'page-index'; avoids
++ *     colliding with pages/home.ts → 'page-home' when an app has both)
+  *   - Collapse consecutive hyphens
+  *   - Prepend 'page-'
+  *
+  * Examples:
+- *   pages/index.ts           → page-home
++ *   pages/index.ts           → page-index
+  *   pages/about.ts           → page-about
+  *   pages/blog/index.ts      → page-blog
+  *   pages/blog/[slug].ts     → page-blog-slug
+@@ -80,8 +81,9 @@ export declare function compareRoutes(a: LitroRoute, b: LitroRoute): number;
+  * page module statically. Two pages that derive the same tag both call
+  * `customElements.define()` with it at module evaluation, before any request
+  * is served, and the server dies with "the name has already been used with
+- * this registry". The known pair is `pages/index.ts` (the root index is
+- * special-cased to `page-home`) next to `pages/home.ts`.
++ * this registry". The known pair was `pages/index.ts` (the root index was
++ * special-cased to `page-home`) next to `pages/home.ts`; the root index now
++ * maps to `page-index`, so that pair no longer collides.
+  *
+  * The message names the tag and every page file that claims it, as
+  * root-relative paths, one per line and sorted so the output is stable across
+diff --git a/dist/plugins/path-to-route.js b/dist/plugins/path-to-route.js
+index 0ffb55b..cfce295 100644
+--- a/dist/plugins/path-to-route.js
++++ b/dist/plugins/path-to-route.js
+@@ -239,12 +239,13 @@ export function fileToRoute(filePath, pagesDir) {
+  *   - Replace path separators (/) with hyphens
+  *   - Replace underscores with hyphens
+  *   - Lowercase everything
+- *   - index at the end → 'home' (for pages/index.ts → 'page-home')
++ *   - index at the end → 'index' (for pages/index.ts → 'page-index'; avoids
++ *     colliding with pages/home.ts → 'page-home' when an app has both)
+  *   - Collapse consecutive hyphens
+  *   - Prepend 'page-'
+  *
+  * Examples:
+- *   pages/index.ts           → page-home
++ *   pages/index.ts           → page-index
+  *   pages/about.ts           → page-about
+  *   pages/blog/index.ts      → page-blog
+  *   pages/blog/[slug].ts     → page-blog-slug
+@@ -269,9 +270,9 @@ export function fileToComponentTag(filePath, pagesDir) {
+         .replace(/[^a-z0-9-]/gi, '-') // replace non-alphanumeric-hyphen with hyphen
+         .toLowerCase())
+         .filter(Boolean);
+-    // Handle the root index case: ['index'] → 'home'
++    // Handle the root index case: ['index'] → 'page-index'
+     if (cleaned.length === 1 && cleaned[0] === 'index') {
+-        return 'page-home';
++        return 'page-index';
+     }
+     // Remove trailing 'index' segments (blog/index → blog)
+     while (cleaned.length > 1 && cleaned[cleaned.length - 1] === 'index') {
+@@ -343,8 +344,9 @@ function literalLength(route) {
+  * page module statically. Two pages that derive the same tag both call
+  * `customElements.define()` with it at module evaluation, before any request
+  * is served, and the server dies with "the name has already been used with
+- * this registry". The known pair is `pages/index.ts` (the root index is
+- * special-cased to `page-home`) next to `pages/home.ts`.
++ * this registry". The known pair was `pages/index.ts` (the root index was
++ * special-cased to `page-home`) next to `pages/home.ts`; the root index now
++ * maps to `page-index`, so that pair no longer collides.
+  *
+  * The message names the tag and every page file that claims it, as
+  * root-relative paths, one per line and sorted so the output is stable across
+diff --git a/dist/runtime/create-page-handler.js b/dist/runtime/create-page-handler.js
+index e6d9818..c2ede5d 100644
+--- a/dist/runtime/create-page-handler.js
++++ b/dist/runtime/create-page-handler.js
+@@ -14,7 +14,6 @@
+  * The adapter is resolved at handler creation time and determines how
+  * components are rendered on the server (DSD for Lit/FAST, plain HTML for Elena).
+  */
+-import { PassThrough } from 'node:stream';
+ import { defineEventHandler, setResponseHeader, sendStream, getRequestHeader, getRequestURL } from 'h3';
+ import { buildShell } from './shell.js';
+ import { appEntryUrl } from './app-entry.js';
+@@ -225,31 +224,29 @@ export function createPageHandler(options) {
+             // frameworks (Lit, FAST) or plain HTML for light DOM (Elena).
+             const serverData = serverDataJson ? JSON.parse(serverDataJson) : undefined;
+             const ssrIterable = adapter.renderPage(route.componentTag, serverData);
+-            // Convert the async iterable to a Node.js Readable stream.
+-            const ssrReadable = iterableToReadable(ssrIterable);
+-            // Use a PassThrough stream to combine head + SSR output + foot into a
+-            // single Readable that Nitro's sendStream() can consume.
+-            const combined = new PassThrough();
+-            // Write shell head synchronously. The browser starts parsing immediately.
+-            combined.write(shell.head);
+-            // Pipe the SSR Readable into combined without auto-closing so we can
+-            // append the foot after the SSR stream ends.
+-            ssrReadable.pipe(combined, { end: false });
+-            ssrReadable.on('end', () => {
+-                // Write the shell foot after the SSR output finishes, then close combined.
+-                combined.write(shell.foot);
+-                combined.end();
+-            });
+-            ssrReadable.on('error', (err) => {
+-                // If the SSR stream errors mid-flight, log it and end the combined
+-                // stream. The browser will receive a truncated response, which is
+-                // preferable to a hanging connection.
+-                console.warn('[litro] SSR stream error for', route.componentTag, err);
+-                combined.end();
+-            });
+-            // Hand the combined stream to Nitro. sendStream() pipes it to the
++            // The whole document as one iterable: head, SSR output, foot.
++            async function* renderDocument() {
++                yield shell.head;
++                try {
++                    yield* ssrIterable;
++                } catch (err) {
++                    // If the render fails mid-flight, log it and end the response after the
++                    // text that was ready. The browser receives a truncated response, which
++                    // is preferable to a hanging connection.
++                    console.warn('[litro] SSR stream error for', route.componentTag, err);
++                    return;
++                }
++                yield shell.foot;
++            }
++            const body = iterableToReadable(renderDocument());
++            // A client that goes away must end the render too. A response without a
++            // socket (Nitro's local calls) is read later, so leave its stream alone.
++            if (event.node.res.socket) {
++                event.node.res.once('close', () => body.destroy());
++            }
++            // Hand the stream to Nitro. sendStream() pipes it to the
+             // underlying Node.js ServerResponse, respecting backpressure.
+-            return sendStream(event, combined);
++            return sendStream(event, body);
+         }
+         catch (err) {
+             // SSR setup failure (e.g., dynamic import threw, or component accesses
+diff --git a/dist/runtime/shell.js b/dist/runtime/shell.js
+index 4de2c78..2bd134f 100644
+--- a/dist/runtime/shell.js
++++ b/dist/runtime/shell.js
+@@ -62,12 +62,11 @@ export function buildShell(_componentTag, _ssrContent, options) {
+     const title = options?.title ?? 'Litro';
+     const extraHead = options?.head ?? '';
+     const bodyAttrs = options?.bodyAttrs ? ` ${options.bodyAttrs}` : '';
+-    // Escape </script sequences so the HTML parser does not terminate the
+-    // <script type="application/json"> element early. This happens when page
+-    // data includes rendered HTML (e.g. CHANGELOG entries mentioning </script>
+-    // in code spans). JSON parsers treat \/ as /, so the data round-trips
+-    // correctly: JSON.parse('<\/script>') === '</script>'.
+-    const safeJson = options?.serverDataJson?.replace(/<\/script/gi, '<\\/script') ?? '';
++    // Escape every `<` in the page data. The HTML parser gives some text that
++    // starts with `<` a meaning inside a script element; without `<` the element
++    // always ends at its own closing tag. `<` occurs in JSON only inside strings,
++    // where JSON.parse reads \u003c as `<`, so the data round-trips unchanged.
++    const safeJson = options?.serverDataJson?.replace(/</g, '\\u003c') ?? '';
+     const serverDataScript = options?.serverDataJson
+         ? `\n  <script type="application/json" id="__litro_data__">${safeJson}</script>`
+         : '';

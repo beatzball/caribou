@@ -45,7 +45,14 @@ export function isFeedRefusal(err: unknown): boolean {
   return isRefusal(err) || (err instanceof UpstreamError && err.needsToken)
 }
 
-const lru = new LRUCache<string, { value: unknown; expiresAt: number }>({ max: 5_000 })
+/** The most JSON text (in characters) that the answers in the cache may come from. */
+export const MAX_CACHED_CHARS = 32 * 1024 * 1024
+
+// `ttlAutopurge`: an answer leaves the memory when its time is over, also
+// when nobody asks for it again. Exported for the tests.
+export const answers = new LRUCache<string, { value: unknown }>({
+  max: 5_000, maxSize: MAX_CACHED_CHARS, ttlAutopurge: true,
+})
 const inflight = new Map<string, Promise<unknown>>()
 // A refusal is kept this long, by URL (host and path): a host that refused
 // this server is not asked again on every visit, Back or tab click.
@@ -61,11 +68,10 @@ const refusals = new LRUCache<string, { error: UpstreamError; expiresAt: number 
  * body of an error), so the read itself says what its 422 means.
  */
 export async function cachedFetch<T>(url: string, ttlMs: number, opts: { fixedHost?: boolean; feed?: boolean } = {}): Promise<T> {
-  const now = Date.now()
-  const cached = lru.get(url)
-  if (cached && cached.expiresAt > now) return cached.value as T
+  const cached = answers.get(url)
+  if (cached) return cached.value as T
   const refused = refusals.get(url)
-  if (refused && refused.expiresAt > now) throw refused.error
+  if (refused && refused.expiresAt > Date.now()) throw refused.error
 
   const existing = inflight.get(url)
   if (existing) return existing as Promise<T>
@@ -81,7 +87,7 @@ export async function cachedFetch<T>(url: string, ttlMs: number, opts: { fixedHo
         throw error
       }
       const value = parseJson<T>(res.body)
-      lru.set(url, { value, expiresAt: Date.now() + ttlMs })
+      answers.set(url, { value }, { ttl: ttlMs, size: res.body.length })
       return value
     } finally {
       inflight.delete(url)

@@ -3,6 +3,7 @@ import { expect } from '@playwright/test'
 import { MASTODON_CAPABILITIES, type Status } from '@beatzball/caribou-mastodon-client'
 import { BLUESKY_CAPABILITIES } from '@beatzball/caribou-bluesky-client'
 import { emptyDraft } from '@beatzball/caribou-state'
+import { loadComposeDialog } from './_compose-load.js'
 
 export type Network = 'mastodon' | 'bluesky'
 export type Theme = 'dark' | 'light'
@@ -82,6 +83,7 @@ export async function compose(page: Page, network: Network, poll = false) {
     media: !poll && network === 'mastodon' ? [media] : [],
     ...(network === 'bluesky' ? { bluesky: { images: [{ id: 'image', alt: '', name: 'image.png', mime: 'image/png', size: 1, aspectRatio: null, blob: { $type: 'blob' as const, ref: { $link: 'bafyfixture' }, mimeType: 'image/png', size: 1 } }], labels: [], reply: null, quote: null, rkey: null, sent: null } } : {}),
   })
+  await loadComposeDialog(page)
   return mount(page, 'caribou-compose-dialog', {
     ready: true, draft,
     client: { capabilities: network === 'bluesky' ? BLUESKY_CAPABILITIES : MASTODON_CAPABILITIES },

@@ -27,6 +27,7 @@ import {
 } from './_bluesky-moderation.js'
 import { confirmBlock, confirmDialog } from './caribou-confirm-dialog.js'
 import { openActAs } from './caribou-act-as-dialog.js'
+import { composerReady } from './_composer.js'
 import { POLL_EDIT_REFUSED, redraftOf } from './_redraft.js'
 import { showStatusHistory } from './caribou-status-history.js'
 import { spaClick } from './_spa-link.js'
@@ -179,6 +180,7 @@ function withEdit(post: Status, edit: Status | null): Status {
   return out as unknown as Status
 }
 
+const NO_COMPOSER = 'Could not open the composer, so the post was not deleted. Check your connection and try again.'
 const REDRAFT_UNKNOWN = 'Could not tell whether the post was deleted. Your redraft is saved and opens the next time you write a new post. '
   + 'Check your profile first, so it is not posted twice.'
 
@@ -976,6 +978,12 @@ export class CaribouStatusCard extends LitElement {
       confirmLabel: 'Delete & redraft',
     })
     if (!ok || !stillOwner(owner)) return
+    // Before the delete: the dialog is what keeps the deleted post's text.
+    if (!(await composerReady())) {
+      toast('error', NO_COMPOSER)
+      return
+    }
+    if (!stillOwner(owner)) return
     const gone = await this.deleteAndMoveFocus(owner, post)
     if (!gone || !stillOwner(owner)) return
     const draft = redraftOf(gone, post)
@@ -1002,6 +1010,13 @@ export class CaribouStatusCard extends LitElement {
   }
 
   private async runBlueskyRedraft(owner: Owner, post: Status): Promise<void> {
+    // The dialog says at once whether it opened (`detail.opened`), so its
+    // code must be here first.
+    if (!(await composerReady())) {
+      toast('error', NO_COMPOSER)
+      return
+    }
+    if (!stillOwner(owner)) return
     // A redraft of this post is stored already (a delete in doubt): it wins,
     // as it may hold the reader's edits. It opens; nothing is read or deleted.
     const kept = findRedraftOf(owner.client.userKey, post.bluesky?.uri ?? post.id)

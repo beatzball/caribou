@@ -2,12 +2,13 @@ import { LitElement, html, css, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { effect } from '@preact/signals-core'
-import { canActOn, resourceNetwork, type Account, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
+import { canActOn, resourceNetwork, type Account, type Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUser, createAccountCache, createProfileStore,
   type ProfileStore, type ProfileTab,
 } from '@beatzball/caribou-state'
 import { createIntersectionObserver, type CaribouIntersectionObserver } from '@beatzball/caribou-ui-headless'
+import { resolveAccount } from './_resolve-account.js'
 import { isElsewhere, loadReaderViewFrom } from './_shell.js'
 import './caribou-button.js'
 import './caribou-profile-header.js'
@@ -28,15 +29,6 @@ export interface ProfileInitial {
 
 const EMPTY: Record<ProfileTab, string> = {
   posts: 'No posts yet.', replies: 'No posts or replies yet.', media: 'No media yet.',
-}
-
-// A remote account the reader's server has not seen yet: a search with
-// `resolve` makes the server fetch it. Only an exact match counts. A failed
-// search throws: that is a fault, not "not found".
-async function resolveAccount(client: CaribouClient | null, handle: string): Promise<Account | null> {
-  if (!client || !handle.includes('@')) return null
-  const found = await client.search({ q: handle, type: 'accounts', resolve: true, limit: 1 })
-  return found.accounts.find((a) => a.acct.toLowerCase() === handle.toLowerCase()) ?? null
 }
 
 function sameItems(a: readonly Status[], b: readonly Status[]): boolean {

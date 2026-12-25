@@ -586,6 +586,7 @@ definitions). It imports the SDK for types only; `./browser` exports it.
   `posts_with_replies`, `media` = `posts_with_media`);
   `fetchRelationships` → `getProfiles` (25 per request, in the order
   asked); `fetchMutes`, `fetchBlocks` → `getMutes`, `getBlocks`;
+  `fetchFollows` → `getFollowers` or `getFollows`;
   `fetchFilters` → `[]` (Bluesky has no server filters).
 - **Writes:** like, repost, bookmark, follow, mute and block are in
   "Actions (#188)" below; compose is in "Compose".
