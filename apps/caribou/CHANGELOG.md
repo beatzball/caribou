@@ -1,5 +1,36 @@
 # caribou-app
 
+## 0.18.0
+
+### Minor Changes
+
+- [#401](https://github.com/beatzball/caribou/pull/401) [`33efdad`](https://github.com/beatzball/caribou/commit/33efdadae9e597bc9afc45de0de2324c31110774) Thanks [@beatzball](https://github.com/beatzball)! - The post menu has "Copy link", and "Share" where the device has it. It works signed in or out.
+
+### Patch Changes
+
+- [#388](https://github.com/beatzball/caribou/pull/388) [`b0386a1`](https://github.com/beatzball/caribou/commit/b0386a1362a10a352a2301a40b621c7b6ccda8b6) Thanks [@beatzball](https://github.com/beatzball)! - Small Bluesky avatars now download as thumbnails. The profile header still loads the sharp one.
+
+- [#396](https://github.com/beatzball/caribou/pull/396) [`ecd7430`](https://github.com/beatzball/caribou/commit/ecd74308c2a8e7a30e33e40f72535ef150954da5) Thanks [@beatzball](https://github.com/beatzball)! - Local, Public and tag pages now work for servers that give these feeds only to signed-in people. With an account on Mastodon active, the browser loads the feed itself. Signed out, the page says that the server needs a sign-in. Retry on these pages now loads the page again; before, it did nothing.
+
+- [#390](https://github.com/beatzball/caribou/pull/390) [`3f1dbb5`](https://github.com/beatzball/caribou/commit/3f1dbb56fb53895c7ba633566dd3b2d82fc462ec) Thanks [@beatzball](https://github.com/beatzball)! - Home, Local, Public, tags and lists no longer lose posts when many arrive between two checks. When there are too many to read at once, the banner says "Many new posts" and shows the newest ones.
+
+- [#395](https://github.com/beatzball/caribou/pull/395) [`171bb3f`](https://github.com/beatzball/caribou/commit/171bb3f64a0fa819d65da732da7738f38b87c908) Thanks [@beatzball](https://github.com/beatzball)! - Pages and scripts arrive in fewer bytes: the server sends its HTML in larger pieces, which compress better, and scripts are compressed at build. The server also stops rendering a page when the reader leaves.
+
+- [#401](https://github.com/beatzball/caribou/pull/401) [`33efdad`](https://github.com/beatzball/caribou/commit/33efdadae9e597bc9afc45de0de2324c31110774) Thanks [@beatzball](https://github.com/beatzball)! - A long name or handle no longer makes the page scroll sideways on a phone.
+
+- [#405](https://github.com/beatzball/caribou/pull/405) [`c355e34`](https://github.com/beatzball/caribou/commit/c355e34fecb7822fb42afe456f7d95ea57861209) Thanks [@beatzball](https://github.com/beatzball)! - Pages are ready sooner on a first visit: the HTML now names all the scripts of its page, so the browser asks for them at once and not step by step.
+
+- [#406](https://github.com/beatzball/caribou/pull/406) [`aaa5c39`](https://github.com/beatzball/caribou/commit/aaa5c39e62bce8439eb97c6ba686100073179479) Thanks [@beatzball](https://github.com/beatzball)! - Links to Mastodon posts now open for visitors who are not signed in, and for people on another server. The link names the author's server and the post's id there, and Caribou reads the post from that server. A post by another author is never shown in its place. When Caribou cannot read the post, the page links to the author's server. The check of an address is stricter, and posts from another server stay out of the reader's cache.
+
+- [#389](https://github.com/beatzball/caribou/pull/389) [`7d317db`](https://github.com/beatzball/caribou/commit/7d317db8f5c8805aa9012ee1000903da1f9989bd) Thanks [@beatzball](https://github.com/beatzball)! - A thread shows the post as soon as it is ready. When the post or its replies cannot load, the page says so and has a Retry button, and a later visit loads the thread again.
+
+- [#403](https://github.com/beatzball/caribou/pull/403) [`a262da3`](https://github.com/beatzball/caribou/commit/a262da32c3a10478c9e0880d75f4dac4f0f12751) Thanks [@beatzball](https://github.com/beatzball)! - Followers-only and direct posts open as a thread when your Mastodon account can read them, and a thread shows the private replies you may see. When a page has the post but not its replies, it says so and has a Retry button.
+
+- Updated dependencies [[`b0386a1`](https://github.com/beatzball/caribou/commit/b0386a1362a10a352a2301a40b621c7b6ccda8b6), [`3f1dbb5`](https://github.com/beatzball/caribou/commit/3f1dbb56fb53895c7ba633566dd3b2d82fc462ec), [`aaa5c39`](https://github.com/beatzball/caribou/commit/aaa5c39e62bce8439eb97c6ba686100073179479), [`3f1dbb5`](https://github.com/beatzball/caribou/commit/3f1dbb56fb53895c7ba633566dd3b2d82fc462ec), [`7d317db`](https://github.com/beatzball/caribou/commit/7d317db8f5c8805aa9012ee1000903da1f9989bd), [`a262da3`](https://github.com/beatzball/caribou/commit/a262da32c3a10478c9e0880d75f4dac4f0f12751)]:
+  - @beatzball/caribou-bluesky-client@0.2.2
+  - @beatzball/caribou-mastodon-client@0.5.1
+  - @beatzball/caribou-state@0.5.2
+
 ## 0.17.2
 
 ### Patch Changes
