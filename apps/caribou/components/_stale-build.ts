@@ -46,12 +46,29 @@ export interface StaleBuildEnv {
   /** The build this document runs, from the entry's `?v=`. */
   version: () => string
   online: () => boolean
+  /** Whether the server answers now. Asks the network, not the browser's flag. */
+  answers: () => Promise<boolean>
+}
+
+const ANSWER_LIMIT_MS = 5000
+
+async function serverAnswers(): Promise<boolean> {
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(), ANSWER_LIMIT_MS)
+  try {
+    return (await fetch('/api/health', { cache: 'no-store', signal: limit.signal })).ok
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 const browserEnv: StaleBuildEnv = {
   assign: (href) => location.assign(href),
   version: documentBuildVersion,
   online: () => navigator.onLine !== false,
+  answers: serverAnswers,
 }
 
 /**
@@ -119,18 +136,32 @@ interface RouteWithAction {
  * `location.href` is the page the reader asked for. A module that loaded and
  * threw is a bug in this build, not a stale tab, so its error goes on to the
  * router as before.
+ *
+ * When a load would not help (offline, or this build's chunk stays missing),
+ * `failed` tells the reader and returns true. The router then waits; a move to
+ * another page overtakes the wait. `failed` gets the function for its Retry:
+ * that asks the server, and loads the page when it answers. The reader asked,
+ * so neither `navigator.onLine` (some systems get it wrong) nor an earlier
+ * try stops it. Without `failed`, or when it returns false, the error goes on
+ * to the router.
  */
-export function withStaleBuildReload<R extends RouteWithAction>(routes: R[], env?: StaleBuildEnv): R[] {
+export function withStaleBuildReload<R extends RouteWithAction>(
+  routes: R[], env: StaleBuildEnv = browserEnv, failed?: (retry: () => Promise<boolean>) => boolean,
+): R[] {
   return routes.map((route) => {
     const action = route.action
     if (!action) return route
     return {
       ...route,
       action: async () => {
+        const { pathname } = location
         try {
           await action()
         } catch (err) {
           if (!isModuleLoadError(err)) throw err
+          // The reader went on to another page while this one loaded. The
+          // router has dropped this move; its failure is not theirs to see.
+          if (location.pathname !== pathname) return new Promise<never>(() => {})
           // The browser dropped the import because the page is leaving: the
           // reader's own navigation is under way. Keep the router waiting,
           // as below; a load now would cancel that navigation.
@@ -140,6 +171,15 @@ export function withStaleBuildReload<R extends RouteWithAction>(routes: R[], env
           // The page is going away. Keep the router waiting rather than let
           // it mount an element whose class never loaded.
           if (reloadOnce(location.href, env)) return new Promise<never>(() => {})
+          const retry = async () => {
+            if (!await env.answers()) return false
+            if (location.pathname === pathname) {
+              reloading = true
+              env.assign(location.href)
+            }
+            return true
+          }
+          if (failed?.(retry)) return new Promise<never>(() => {})
           throw err
         }
       },

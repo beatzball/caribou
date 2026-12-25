@@ -18,6 +18,7 @@ import {
 } from './components/_switch-account.js'
 import { installPreloadErrorReload, withStaleBuildReload } from './components/_stale-build.js'
 import { earlyPresses, holdWhilePressed } from './components/_swap-hold.js'
+import { showLoadFailed } from './components/caribou-load-failed.js'
 import { startTheme } from './components/_theme.js'
 import { startTextSize } from './components/_text-size.js'
 import { startAccent } from './components/_accent.js'
@@ -96,7 +97,7 @@ if (outlet) {
   // (`server/lib/press-head.ts`).
   outlet.beforeSwap = holdWhilePressed(window, earlyPresses())
   startRouteTitles(outlet)
-  outlet.routes = withStaleBuildReload(routes)
+  outlet.routes = withStaleBuildReload(routes, undefined, (retry) => showLoadFailed(outlet, retry))
 } else {
   console.warn('[litro] <litro-outlet> not found — router will not start.')
 }
