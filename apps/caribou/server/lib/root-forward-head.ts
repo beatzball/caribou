@@ -55,7 +55,7 @@ var k=JSON.parse(localStorage.getItem('caribou.activeUserKey')||'null');
 var u=JSON.parse(localStorage.getItem('caribou.users')||'[]');
 if(typeof k!=='string'||!Array.isArray(u))return null;
 var p=k.split('@');if(p.length!==2||!p[0]||!p[1])return null;
-for(var i=0;i<u.length;i++){if(Array.isArray(u[i])&&u[i][0]===k)return timeline(k);}
+for(var i=0;i<u.length;i++){if(Array.isArray(u[i])&&u[i][0]===k&&u[i][1]&&typeof u[i][1]==='object')return timeline(k);}
 return null;}
 ${SPLASH_ES5}
 function show(to){

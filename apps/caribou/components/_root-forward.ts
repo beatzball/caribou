@@ -36,7 +36,8 @@ export function rootForwardTarget(
     // parts non-empty. `loadFromStorage` drops any other key.
     const [name, server, ...rest] = key.split('@')
     if (!name || !server || rest.length > 0) return null
-    if (!users.some((entry) => Array.isArray(entry) && entry[0] === key)) return null
+    // It also skips an account whose session is damaged.
+    if (!users.some((e) => Array.isArray(e) && e[0] === key && e[1] && typeof e[1] === 'object')) return null
     return defaultTimeline(local, key)
   } catch {
     return null

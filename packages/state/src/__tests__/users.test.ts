@@ -108,6 +108,16 @@ describe('persistence', () => {
     expect(activeUserKey.value).toBeNull()
   })
 
+  // One bad entry must not sign the reader out of every account (#340).
+  it('loadFromStorage skips a damaged entry and keeps the others', () => {
+    const other = toUserKey('bob', 'example.social')
+    localStorage.setItem('caribou.users', JSON.stringify([null, 7, [other, null], [other], [key, sampleSession()]]))
+    localStorage.setItem('caribou.activeUserKey', JSON.stringify(key))
+    loadFromStorage()
+    expect([...users.value.keys()]).toEqual([key])
+    expect(activeUserKey.value).toBe(key)
+  })
+
   it('removeActiveUser is a no-op when no user is active', () => {
     expect(() => removeActiveUser()).not.toThrow()
     expect(users.value.size).toBe(0)
