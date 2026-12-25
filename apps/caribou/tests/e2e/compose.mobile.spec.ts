@@ -76,7 +76,7 @@ test('rules 1 and 2: Reply and Cancel stay inside a shrinking and panning visual
     window.visualViewport!.dispatchEvent(new Event('scroll'))
   })
   await expect.poll(async () => (await dialog.boundingBox())!.y).toBeCloseTo(90, 0)
-  for (const name of ['Reply', 'Cancel']) {
+  for (const name of ['Reply on Mastodon', 'Cancel']) {
     const button = dialog.getByRole('button', { name, exact: true })
     const box = (await button.boundingBox())!
     expect(box.y).toBeGreaterThanOrEqual(90)
@@ -85,7 +85,7 @@ test('rules 1 and 2: Reply and Cancel stay inside a shrinking and panning visual
   const body = dialog.locator('.sheet-body')
   await expect(body).toHaveCSS('overscroll-behavior', 'contain')
   await body.evaluate((el) => { el.scrollTop = el.scrollHeight })
-  const post = (await dialog.getByRole('button', { name: 'Reply', exact: true }).boundingBox())!
+  const post = (await dialog.getByRole('button', { name: /^Reply on / }).boundingBox())!
   expect(post.y + post.height).toBeLessThanOrEqual(390)
 })
 
@@ -103,7 +103,7 @@ for (const close of ['Cancel', 'Escape', 'successful send'] as const) {
     else if (close === 'Escape') await page.keyboard.press('Escape')
     else {
       await dialog.getByRole('textbox', { name: 'Post text' }).fill('a reply')
-      await dialog.getByRole('button', { name: 'Reply', exact: true }).tap()
+      await dialog.getByRole('button', { name: /^Reply on / }).tap()
     }
     await expect(dialog).toBeHidden()
     await expect(invoker).toBeFocused()
@@ -127,7 +127,7 @@ for (const rejection of [
     const dialog = await replyFromTimeline(page)
     const text = dialog.getByRole('textbox', { name: 'Post text' })
     await text.fill('keep this reply')
-    await dialog.getByRole('button', { name: 'Reply', exact: true }).tap()
+    await dialog.getByRole('button', { name: /^Reply on / }).tap()
     await expectComposeAlert(page, dialog, `Could not post: ${rejection.trim()}`)
     await expect(text).toHaveValue('keep this reply')
     const body = dialog.locator('.sheet-body')
@@ -143,14 +143,35 @@ for (const rejection of [
       await expect(alert).toContainText('This post could not be accepted by the server.')
     }
     for (const control of [alert,
-      dialog.getByRole('button', { name: 'Reply', exact: true }),
+      dialog.getByRole('button', { name: /^Reply on / }),
       dialog.getByRole('button', { name: 'Cancel', exact: true })]) {
       const bounds = (await control.boundingBox())!
       expect(bounds.y).toBeGreaterThanOrEqual(90)
       expect(bounds.y + bounds.height).toBeLessThanOrEqual(390)
     }
     reject = false
-    await dialog.getByRole('button', { name: 'Reply', exact: true }).tap()
+    await dialog.getByRole('button', { name: /^Reply on / }).tap()
     await expect(dialog).toBeHidden()
   })
 }
+
+test('the toolbar is two rows, also where the visibility names are wide', async ({ page }) => {
+  const dialog = await replyFromTimeline(page)
+  // The select is as wide as its longest option, and that depends on the
+  // system's font. This stands for a wide one.
+  await dialog.locator('#compose-visibility').evaluate((el) => {
+    el.append(new Option('A visibility name in a much wider font'))
+  })
+  const top = async (selector: string) => {
+    const b = (await dialog.locator(selector).boundingBox())!
+    return b.y + b.height / 2
+  }
+  expect(Math.abs(await top('#compose-visibility') - await top('[data-action="toggle-cw"]'))).toBeLessThan(4)
+  expect(Math.abs(await top('.count') - await top('[data-action="post"]'))).toBeLessThan(4)
+  // The send button is at the end of its row.
+  const end = async (selector: string) => {
+    const b = (await dialog.locator(selector).boundingBox())!
+    return b.x + b.width
+  }
+  expect(Math.abs(await end('[data-action="post"]') - await end('.toolbar'))).toBeLessThan(2)
+})

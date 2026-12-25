@@ -10,6 +10,13 @@ import type { LandRequest } from './_switch-account.js'
 // session has another one.
 
 /**
+ * The accounts whose token "Sign out on all devices" is ending now. A 401 in
+ * that time is its own work: it finishes the sign-out itself
+ * (`_signout-all.ts`).
+ */
+export const revoking = new Set<string>()
+
+/**
  * Handles `caribou:unauthorized`, which a Mastodon client fires when its
  * request gets a 401. The event names that client's session; it is removed
  * only while it is still stored with the same generation. Its prefs and
@@ -30,7 +37,7 @@ export function installUnauthorizedHandler(
 ): void {
   target.addEventListener('caribou:unauthorized', (event) => {
     const detail = (event as CustomEvent<UnauthorizedDetail | null>).detail
-    if (!detail) return
+    if (!detail || revoking.has(detail.userKey)) return
     const order = Array.from(users.value.keys())
     const from = users.value.get(detail.userKey)?.server ?? null
     if (removeSession(detail.userKey, detail.generation) !== 'active') return

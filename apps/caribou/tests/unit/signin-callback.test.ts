@@ -38,6 +38,7 @@ describe('completeSignin', () => {
       server: 'fosstodon.org',
       session: {
         token: 'ACCESS-TOKEN-1', server: 'fosstodon.org', userKey: 'beatzball@fosstodon.org', vapidKey: 'VAPIDKEY',
+        clientId: 'CID',
       },
     })
   })
@@ -124,7 +125,7 @@ describe('completeSignin', () => {
     it('success is the same as a first sign-in', async () => {
       const res = await completeSignin({ code: 'C1', state: 'ADD', nonce: N }, addDeps())
       expect(res.kind === 'ok' && res.session)
-        .toEqual({ token: 'ACCESS-TOKEN-1', server: 'fosstodon.org', userKey: 'beatzball@fosstodon.org', vapidKey: 'VAPIDKEY' })
+        .toEqual({ token: 'ACCESS-TOKEN-1', server: 'fosstodon.org', userKey: 'beatzball@fosstodon.org', vapidKey: 'VAPIDKEY', clientId: 'CID' })
     })
   })
 

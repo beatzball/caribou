@@ -33,6 +33,9 @@ test('a Mastodon 4.3+ server: favourites on one post and follows show as one row
   await page.keyboard.press('Enter')
   const who = fav.getByRole('list', { name: 'Who' })
   await expect(who.getByRole('link')).toHaveCount(14)
+  // Mastodon's square, in the row of faces and in the list alike.
+  await expect(fav.locator('.avatars img').first()).toHaveCSS('border-radius', '4px')
+  await expect(fav.locator('.who img').first()).toHaveCSS('border-radius', '4px')
   await expect(who.getByRole('link').nth(2)).toHaveText('Carol Example')
   await expect(who).not.toContainText('more')
   await expect(who.getByRole('link', { name: 'Bob Example' })).toHaveAttribute('href', `/@bob@${INSTANCE}`)

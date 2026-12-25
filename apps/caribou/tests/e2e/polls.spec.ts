@@ -117,14 +117,14 @@ test('compose: a poll with three options, a duration and several choices is post
   await group.getByRole('textbox', { name: 'Option 1' }).fill('Tea')
   await group.getByRole('textbox', { name: 'Option 2' }).fill('tea')
   await expect(group).toContainText('Two options are the same.')
-  await expect(dialog.getByRole('button', { name: 'Post' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: /^Post on / })).toBeDisabled()
   await group.getByRole('textbox', { name: 'Option 2' }).fill('Coffee')
   await group.getByRole('button', { name: 'Add option' }).click()
   await expect(group.getByRole('textbox', { name: 'Option 3' })).toBeFocused()
   await page.keyboard.type('Water')
   await group.getByLabel('Ends in').selectOption({ label: '3 days' })
   await group.getByRole('checkbox', { name: 'Allow several choices' }).check()
-  await dialog.getByRole('button', { name: 'Post' }).click()
+  await dialog.getByRole('button', { name: /^Post on / }).click()
   await expect(dialog).toBeHidden()
   expect(posted).toEqual([{
     status: 'Which drink?', visibility: 'public',

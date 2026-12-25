@@ -18,6 +18,8 @@ export interface CompletedSession {
   server: string
   userKey: string
   vapidKey: string
+  /** The registration that issued the token (its public id), for "Sign out on all devices". */
+  clientId?: string
 }
 
 // The page has no design tokens, so it names the two themes' colours
@@ -66,7 +68,7 @@ const SCRIPT = `
         if (!s || !s.token || !s.server || !s.userKey) return showFallback();
         // A new entry: it replaces any stored one, expired included.
         var session = {
-          userKey: s.userKey, server: s.server, token: s.token, vapidKey: s.vapidKey || '',
+          userKey: s.userKey, server: s.server, token: s.token, vapidKey: s.vapidKey || '', clientId: s.clientId,
           generation: generation(), account: null, createdAt: Date.now(),
         };
         var users = new Map();
@@ -142,6 +144,7 @@ const FALLBACK = `  <p id="fallback"%HIDDEN%>
 export function completeSigninPage(session: CompletedSession): string {
   const data: CompletedSession = {
     token: session.token, server: session.server, userKey: session.userKey, vapidKey: session.vapidKey,
+    clientId: session.clientId,
   }
   return page(`  <p id="status">Signing in…</p>
 ${FALLBACK.replace('%HIDDEN%', ' hidden')}

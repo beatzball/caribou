@@ -3,7 +3,7 @@ import { toUserKey } from '@beatzball/caribou-auth'
 import {
   users, activeUserKey, activeUser,
   addUserSession, removeSession, switchAccount, signOutActive, nextAccountKey, isOwnAccount, userName, loadActiveAccount,
-  followOtherTabs, loadFromStorage, _testOnlySaveAccounts, markExpired, emitSessionExpired,
+  signInsOf, signOutOf, followOtherTabs, loadFromStorage, _testOnlySaveAccounts, markExpired, emitSessionExpired,
   type UserSession, type MastodonSession,
 } from '../users.js'
 import { deleteKeptData, keptData } from '../kept-data.js'
@@ -44,6 +44,31 @@ describe('users / activeUserKey', () => {
     expect(users.value.size).toBe(0)
     expect(activeUserKey.value).toBeNull()
     expect(activeUser.value).toBeNull()
+  })
+})
+
+describe('signInsOf / signOutOf', () => {
+  const other = toUserKey('alice', 'example.social')
+
+  it('gives this tab\'s sign-in and a newer stored one, once per token', () => {
+    addUserSession(sampleSession())
+    expect(signInsOf(key).map((s) => s.token)).toEqual(['TOKEN-1'])
+    localStorage.setItem('caribou.users', JSON.stringify([[key, { ...sampleSession(), token: 'TOKEN-2', generation: 'G2' }]]))
+    expect(signInsOf(key).map((s) => s.token)).toEqual(['TOKEN-1', 'TOKEN-2'])
+    expect(signOutOf(key, ['TOKEN-1'])).toBe('stale')
+    expect(users.value.size).toBe(1)
+    expect(signOutOf(key, ['TOKEN-1', 'TOKEN-2'])).toBe('active')
+    expect(localStorage.getItem('caribou.users')).toBe('[]')
+  })
+
+  it('signs out of an account that is not active, and the active one stays', () => {
+    addUserSession({ ...sampleSession(), userKey: other, token: 'A', generation: 'GA' })
+    addUserSession(sampleSession())
+    localStorage.setItem(`caribou.drafts.${other}`, '[]')
+    expect(signOutOf(other, ['A'])).toBe('inactive')
+    expect([...users.value.keys()]).toEqual([key])
+    expect(activeUserKey.value).toBe(key)
+    expect(localStorage.getItem(`caribou.drafts.${other}`)).toBeNull()
   })
 })
 

@@ -10,6 +10,7 @@ import {
 } from '@beatzball/caribou-state'
 import { boxReset } from './_shared-styles.js'
 import { accountPath } from './_profile-path.js'
+import { avatarShape } from './_network.js'
 import { spaClick } from './_spa-link.js'
 import { editListFlow, toastRemoved } from './_list-flows.js'
 import { blueskyDecisionSettled, uiOf } from './_bluesky-moderation.js'
@@ -65,6 +66,7 @@ export class CaribouListHeader extends LitElement {
     li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
     li:last-child { border-bottom: 0; }
     img, .no-avatar { inline-size: 40px; block-size: 40px; border-radius: var(--radius-md); flex-shrink: 0; }
+    .round { border-radius: 50%; }
     .no-avatar { display: block; background: var(--bg-2); }
     .who { flex: 1; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
     .who:hover strong { text-decoration: underline; }
@@ -238,8 +240,8 @@ export class CaribouListHeader extends LitElement {
         const show = memberRowView(a, this.settled.has(a.id))
         return html`<li data-account-id=${a.id}>
         ${show.avatar && (a.avatarStatic || a.avatar)
-          ? html`<img src=${a.avatarStatic || a.avatar} alt="" width="40" height="40" loading="lazy" decoding="async" />`
-          : html`<span class="no-avatar" aria-hidden="true"></span>`}
+          ? html`<img class=${avatarShape(a) || nothing} src=${a.avatarStatic || a.avatar} alt="" width="40" height="40" loading="lazy" decoding="async" />`
+          : html`<span class=${`no-avatar ${avatarShape(a)}`.trim()} aria-hidden="true"></span>`}
         <a class="who" href=${accountPath(a, this.server)} @click=${spaClick}>
           <strong>${show.name ? a.displayName || a.username : 'Content warning'}</strong><span>@${a.acct}</span></a>
         <caribou-button class="remove" variant="secondary"
