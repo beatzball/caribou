@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { submitBlueskySignin } from './_signin.js'
 import { ALICE, BOB, MALLORY, installFixtureAuth, loopbackOrigin } from './_bluesky-auth.js'
 
 // Bluesky sign-in through the real SDK and a real callback, against the
@@ -12,12 +13,10 @@ async function storedUsers(page: Page): Promise<[string, Record<string, unknown>
 
 async function startSignIn(page: Page, origin: string, handle: string, path = '/') {
   await page.goto(`${origin}${path}`)
-  // The panels are in the server HTML: wait for the router's mount swap, or
-  // the tab click lands on the mount it drops.
+  // The form is in the server HTML: wait for the router's mount swap, or
+  // the click lands on the mount it drops.
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill(handle)
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, handle)
 }
 
 test.describe('Bluesky sign-in', () => {
@@ -152,7 +151,7 @@ test.describe('Bluesky sign-in', () => {
     const origin = loopbackOrigin(baseURL)
     const auth = await installFixtureAuth(page)
     await startSignIn(page, origin, 'nobody.example.com')
-    await expect(page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('alert')).toContainText('Could not sign in')
+    await expect(page.getByRole('alert')).toContainText('Could not sign in')
     expect(auth.tokenRequests).toEqual([])
     expect(new URL(page.url()).pathname).toBe('/')
   })

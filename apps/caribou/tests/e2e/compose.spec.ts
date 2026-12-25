@@ -153,7 +153,7 @@ test('a reply shows the post, prefills the mentions and sends in_reply_to_id', a
   await expect(text).toHaveValue('@bob@example.net @carol ')
   await text.press('End')
   await text.pressSequentially('sounds good')
-  await dialog.getByRole('button', { name: 'Reply' }).click()
+  await dialog.getByRole('button', { name: /^Reply on / }).click()
   await expect(dialog).toBeHidden()
   expect(posted[0]!.body).toEqual({
     status: '@bob@example.net @carol sounds good', visibility: 'unlisted', in_reply_to_id: '42',
@@ -171,8 +171,8 @@ test('a failed post keeps the dialog open with the draft', async ({ page }) => {
   await page.keyboard.press('n')
   const dialog = page.getByRole('dialog', { name: 'New post' })
   await dialog.getByRole('textbox', { name: 'Post text' }).fill('keep this')
-  await dialog.getByRole('button', { name: 'Post', exact: true }).click()
-  await expect(dialog.getByRole('button', { name: 'Post', exact: true })).toBeEnabled()
+  await dialog.getByRole('button', { name: /^Post on / }).click()
+  await expect(dialog.getByRole('button', { name: /^Post on / })).toBeEnabled()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('textbox', { name: 'Post text' })).toHaveValue('keep this')
 })
@@ -246,7 +246,7 @@ test('the media button uploads the file the picker returns', async ({ page }) =>
   await dialog.getByRole('button', { name: 'Add images or video' }).click()
   await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: PIXEL })
   await expect(dialog.getByRole('list', { name: 'Attachments' }).getByRole('textbox', { name: 'Alt text' })).toHaveCount(1)
-  await expect(dialog.getByRole('button', { name: 'Post', exact: true })).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: /^Post on / })).toBeEnabled()
 })
 
 test('a failed upload offers Retry and Remove; Cancel closes from the keyboard', async ({ page }) => {
@@ -389,7 +389,7 @@ test('Tab stops once on each toolbar control; Space on Post publishes', async ({
       return (root instanceof ShadowRoot ? root.host : el).textContent!.trim()
     }))
   }
-  expect(order).toEqual(['Add images or video', 'Poll', 'Content warning', 'compose-visibility', 'Post'])
+  expect(order).toEqual(['Add images or video', 'Poll', 'Content warning', 'compose-visibility', 'Post on Mastodon'])
   await page.keyboard.press('Space')
   await expect(dialog).toBeHidden()
   expect(posted).toHaveLength(1)
@@ -414,7 +414,7 @@ test('Post is busy, not disabled, while it sends', async ({ page }) => {
   await page.keyboard.press('n')
   const dialog = page.getByRole('dialog', { name: 'New post' })
   await dialog.getByRole('textbox', { name: 'Post text' }).fill('slow')
-  await dialog.getByRole('button', { name: 'Post', exact: true }).focus()
+  await dialog.getByRole('button', { name: /^Post on / }).focus()
   await page.keyboard.press('Enter')
   const busy = dialog.getByRole('button', { name: 'Posting…' })
   await expect(busy).toHaveAttribute('aria-busy', 'true')
@@ -613,12 +613,12 @@ for (const rejection of ['Fixture rejection: try again', LONG_COMPOSE_ERROR]) {
     const dialog = page.getByRole('dialog', { name: 'New post' })
     const text = dialog.getByRole('textbox', { name: 'Post text' })
     await text.fill('keep my draft')
-    await dialog.getByRole('button', { name: 'Post', exact: true }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expectComposeAlert(page, dialog, `Could not post: ${rejection.trim()}`)
     await expect(text).toHaveValue('keep my draft')
-    await expect(dialog.getByRole('button', { name: 'Post', exact: true })).toBeEnabled()
+    await expect(dialog.getByRole('button', { name: /^Post on / })).toBeEnabled()
     reject = false
-    await dialog.getByRole('button', { name: 'Post', exact: true }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     expect(posted).toHaveLength(1)
   })

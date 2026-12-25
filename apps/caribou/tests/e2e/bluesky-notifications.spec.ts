@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { submitBlueskySignin } from './_signin.js'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
@@ -73,9 +74,7 @@ async function signIn(page: Page, origin: string) {
   // The panels are in the server HTML: wait for the router's mount swap, or
   // the tab click lands on the mount it drops.
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill('alice.example.com')
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, 'alice.example.com')
   await waitForSignedInHome(page, origin)
 }
 
@@ -124,5 +123,27 @@ test.describe('Bluesky notifications', () => {
     expect(pds.seen).toHaveLength(1)
     const prefs = await page.evaluate((key) => localStorage.getItem(`caribou.prefs.${key}`), `${ALICE}@bsky`)
     expect(JSON.parse(prefs!)).toMatchObject({ lastSeenNotificationAt: '2026-11-07T12:00:00.000Z' })
+  })
+
+  test('the faces of a group are round, also in its opened list', async ({ page, baseURL }) => {
+    const origin = loopbackOrigin(baseURL)
+    const pds = fixturePds()
+    const [like, ...rest] = NOTIFICATIONS.notifications as Array<Record<string, unknown> & { author: object }>
+    const second = {
+      ...like!, uri: 'at://did:plc:erin/app.bsky.feed.like/3lblike2',
+      author: { ...like!.author, did: 'did:plc:erin', handle: 'erin.example.com', displayName: 'Erin' },
+    }
+    await installFixtureAuth(page, { xrpc: (method, url, body) =>
+      method === 'app.bsky.notification.listNotifications' && !url.searchParams.get('cursor')
+        ? { body: { ...NOTIFICATIONS, notifications: [like, second, ...rest] }, headers: COVERED }
+        : pds.answer(method, url, body) })
+    await signIn(page, origin)
+    await page.locator('page-home caribou-nav-rail').getByRole('link', { name: /^Notifications/ }).click()
+    const group = page.locator('page-notifications caribou-notifications ul.rows > li').first()
+    await group.locator('button.expand').click()
+    for (const faces of ['.avatars img', '.who img']) {
+      await expect(group.locator(faces)).toHaveCount(2)
+      await expect(group.locator(faces).first()).toHaveCSS('border-radius', '50%')
+    }
   })
 })

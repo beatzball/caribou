@@ -761,6 +761,36 @@ its own `onBeforeEnter` override and, for a list, its own `createKeepAlive`.
 `tests/e2e/page-cache.spec.ts` and `page-cache.mobile.spec.ts` hold the
 requests and check the cached paint, the banner and the restored scroll.
 
+**Home ends** (#473; `components/_home-visit.ts`). Home stops at the place
+where the reader last caught up. The other timelines have no end.
+
+1. **The place** is in the account's prefs, in this browser (`packages/state`
+   README, "The place on Home"). It moves to the top post when the end is on
+   the screen, never before. When it is not clear if a post is above the end,
+   it is.
+2. **One visit has one end.** The end stays where it is while the reader
+   reads. It moves only when the reader applies new posts (up to what was read
+   before them) or presses "Start from today". `HomeVisit` lives as long as
+   the timeline's store, so Back shows the same page, and a reload within 30
+   minutes goes on with the same visit.
+3. **`<caribou-feed-size>`**, on top, says how many posts there are, from how
+   many people, and about how long they take to read. The numbers are real:
+   posts that a filter hides do not count, a Bluesky thread counts once, and
+   until the end is found it says "At least". To find it, Home reads up to
+   `HOME_LIMIT` (400) posts ahead in the background (`readAhead`). They wait
+   in the store and older pages come from there, so no post is asked for
+   twice. The line holds the room of its longest text while it counts, so
+   nothing under it moves.
+4. **`<caribou-feed-end>`** is the last row. What is under it waits behind
+   "Show older posts", and nothing older loads until then.
+5. **"Start from today"** puts the end at midnight. It shows on a first visit
+   and when some of the new posts are from before today. A first visit has no
+   end. The visit after it shows a line where the first one began, and all
+   older posts under it: nobody read down to there yet. Once that line was on
+   the screen, Home has an end.
+6. **Off** (Settings, Timeline; `homeEnds: false` in the prefs): there is no
+   `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
+
 **Server-only code stays out of the client bundle.** A page's `pageData`
 fetcher runs only on the server; reach heavy server modules (the jsdom-backed
 sanitizer) through a dynamic `import()` inside it.
@@ -839,7 +869,7 @@ renders as text. Nothing from the file is used as HTML. The unread dot is
 and one with `text` after the label (", new version" for a screen reader).
 In the nav rail, `dot: true` on an item does both, and on a `more` item the
 phone's More trigger gets them too. It is on Settings; the About section
-of `/settings` (`caribou-settings-about.ts`) and the right rail link to
+of `/settings` (`caribou-settings-about.ts`) and the nav rail's footer link to
 `/changelog`. The marker is
 `lastSeenChangelogVersion` in `caribou.prefs.<userKey>`
 (`components/_changelog-seen.ts`); `app-main.ts` starts it once.
@@ -869,10 +899,7 @@ shortcut there and in `onKey` together. `n` belongs here too: it sends
 `caribou:compose`, which the compose dialog answers.
 
 **Bluesky is on for everyone (#169).** The browser has no Bluesky flag. The
-landing page shows the Mastodon and Bluesky sign-in panels on the server and
-in the first client render, so the two match. A tab chosen or text typed
-before the router's swap carries over to the new page
-(`caribou-signin-panels.ts`). The atproto libraries load in three cases
+landing page has one sign-in field for both networks ("Signing in"). The atproto libraries load in three cases
 only: a Bluesky account restores, a reader starts a Bluesky sign-in, or a
 public Bluesky page is deferred because the AppView rate limited the server
 (#187; the browser then loads the moderation code itself). A Mastodon page
@@ -1965,6 +1992,20 @@ server (https://atproto.com/guides/account-management).
 /settings lists such accounts, also with no account left, with a delete
 button that asks first (`caribou-settings-kept.ts`).
 
+**The account plate** (#472) is the account menu's button at the top of the
+nav rail: the network in words, then the handle and its server on two lines.
+The server does not know the account, so it renders both network words and
+empty lines. The head script (`server/lib/network-head.ts`) sets
+`--caribou-plate` before the first paint, so the plate's room is there, or
+not, from the first frame. From 768 to 1023 px only the avatar shows and the
+words stay in the button's name. The version and the links are in the rail's
+footer, from 1024 px.
+
+**Avatar shape.** Round for Bluesky, square for Mastodon. A component adds
+the class `avatarShape(account)` (`components/_network.ts`) to each picture
+of a person and has a `.round` rule. It reads the account only, so the
+server render has the shape too. A feed's picture is not a person's.
+
 **Account names.** `fullHandle` is `@name@server` for Mastodon and `@handle`
 for Bluesky. A Bluesky account row, in the rail's account menu and on
 /settings, says "Bluesky" in its accessible name (`networkLabel`): the
@@ -1984,6 +2025,29 @@ feeds keep their server. At start, `app-main.ts` heals a stale cookie: when
 the page's instance came from the cookie and differs from the active
 account's server, it posts once (`healInstanceCookie`).
 
+**Signing in** is one field for both networks (`caribou-signin-form.ts`).
+
+1. `_signin-target.ts` reads the text. `@name@server`, or the address of a
+   Mastodon profile, is Mastodon. `@name.example.com`, `….bsky.social`, a DID
+   or a bsky.app profile is Bluesky. The page says in words where the reader
+   goes next, and sends nothing while they type.
+2. Any other name with a dot can be a Mastodon server or a Bluesky handle. On
+   Continue the form asks `POST /api/signin/check` once. It is same-origin
+   only, counts with the sign-in starts, and asks the name for Mastodon's
+   instance data through `upstream-fetch.ts` and the handle resolver for a
+   DID. When one says yes and the other a sure no, the sign-in goes on.
+   Anything else asks the reader: both, none, or a check that could not tell
+   (no answer in time, a 401, 403 or 429, a 5xx). When a start for such a name
+   fails, the page asks too.
+3. The text, the answer, a sign-in in flight and the focus are shared by the
+   two mounts of a full page load, so they survive the router's swap.
+4. New text, Cancel, leaving the page and Back from the page cache end a
+   sign-in on its way. Its late answer moves nobody. A second start waits for
+   the end of the first, because each sets the one sign-in cookie.
+5. Sign-in needs JavaScript: a script keeps the session in the browser.
+   Without it, the form says so. The field has no `name`, so Enter does not
+   put the text into the address.
+
 **Sign-in is bound to the browser that started it.** `POST /api/signin/start`
 is same-origin only (else `403`). It sets a random nonce in a `caribou.signin`
 cookie (HttpOnly, SameSite=Lax, path `/api/signin`, 10 minutes, Secure on
@@ -1995,7 +2059,7 @@ goes to `/?error=state_mismatch`; a callback with no `caribou.signin` cookie
 at all (cookies blocked, or finished in another browser) goes to
 `/?error=no_cookie`. One sign-in at a time per browser: starting a second one
 replaces the cookie, so the first one's callback fails. A client IP can start
-30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
+or check 30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
 finished are removed at start and every hour
 (`server/plugins/state-sweep.ts`).
 
@@ -2156,7 +2220,9 @@ in the dark theme and a crimson in the light one, Green is a lime. Use
 frame in both themes.
 
 **Default timeline**: Home, Local or Public. `/` forwards there (above), and
-the sign-in completion page goes there for an account that chose one.
+the sign-in completion page goes there for an account that chose one. Under
+it, "Home stops where I last caught up" (on by default) turns the end of Home
+on or off ("Home ends", above).
 
 **Keyboard**: the shortcuts are on by default; the box turns them off, at
 once. Show keyboard shortcuts opens the help sheet.

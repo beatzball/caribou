@@ -9,6 +9,7 @@ import {
 import { confirmBlock } from './caribou-confirm-dialog.js'
 import { boxReset } from './_shared-styles.js'
 import { profilePath } from './_profile-path.js'
+import { avatarShape } from './_network.js'
 import { spaClick } from './_spa-link.js'
 import './caribou-button.js'
 import './caribou-muted-words.js'
@@ -78,6 +79,7 @@ export class CaribouModerationSettings extends LitElement {
     .filter .meta { color: var(--fg-muted); font-size: 0.875rem; }
     .account { display: flex; align-items: center; gap: var(--space-3); }
     .account img, .no-avatar { border-radius: var(--radius-md); flex-shrink: 0; }
+    .account .round { border-radius: 50%; }
     .no-avatar { display: block; width: 40px; height: 40px; background: var(--bg-2); }
     .who {
       flex: 1; min-width: 0; display: flex; flex-direction: column;
@@ -246,8 +248,8 @@ export class CaribouModerationSettings extends LitElement {
         const name = a.displayName || a.username
         return html`<li class="account" data-account-id=${a.id}>
           ${a.avatarStatic || a.avatar
-            ? html`<img src=${a.avatarStatic || a.avatar} alt="" width="40" height="40" loading="lazy" decoding="async" />`
-            : html`<span class="no-avatar"></span>`}
+            ? html`<img class=${avatarShape(a) || nothing} src=${a.avatarStatic || a.avatar} alt="" width="40" height="40" loading="lazy" decoding="async" />`
+            : html`<span class=${`no-avatar ${avatarShape(a)}`.trim()}></span>`}
           <a class="who" href=${profilePath(a.acct, this.server, a.url)} @click=${spaClick}>
             <strong>${name}</strong><span>@${a.acct}</span>
           </a>

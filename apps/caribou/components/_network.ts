@@ -23,6 +23,15 @@ export function networkOf(user: { network?: string }): NetworkMark {
   return user.network === 'bluesky' ? 'bluesky' : 'mastodon'
 }
 
+/**
+ * The class of an avatar: `round` for a Bluesky account, and a square (the
+ * component's own radius) for Mastodon. From the account alone, so the
+ * server and the first client render agree.
+ */
+export function avatarShape(of: { bluesky?: unknown } | null | undefined): 'round' | '' {
+  return of?.bluesky ? 'round' : ''
+}
+
 /** Puts the network on `<html>`; null removes the attribute. */
 export function applyNetwork(doc: Document, network: NetworkMark | null): void {
   if (network) doc.documentElement.setAttribute(NETWORK_ATTR, network)

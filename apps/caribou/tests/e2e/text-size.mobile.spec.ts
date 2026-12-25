@@ -20,7 +20,7 @@ test('the sign-in page fits at the largest step', async ({ page }) => {
   await storeTextSize(page, 'xl')
   await gotoSettled(page, '/')
   await expect(page.locator('html')).toHaveAttribute('data-text-size', 'xl')
-  await expect(page.locator('caribou-instance-picker')).toBeVisible()
+  await expect(page.locator('caribou-signin-form')).toBeVisible()
   await expectNoSidewaysScroll(page, '/')
 })
 
@@ -49,8 +49,7 @@ for (const [size, check] of [
     await signIn(page)
     const seen: string[] = []
     const opens: Array<[string, () => Promise<unknown>]> = [
-      ['sign-in, Mastodon', () => openSignin(page, 'Mastodon')],
-      ['sign-in, Bluesky', () => openSignin(page, 'Bluesky')],
+      ['sign-in', () => openSignin(page)],
       ['search', () => openPage(page, '/search?q=bob', 'caribou-search')],
       ['muted words', () => openMutedWords(page)],
       ['new list', async () => {
@@ -72,8 +71,7 @@ for (const [size, check] of [
     // The fields the issue names: search, compose, sign-in, Muted words.
     expect(seen.join('\n')).toMatch(/search-q/)
     expect(seen.join('\n')).toMatch(/compose-text/)
-    expect(seen.join('\n')).toMatch(/server/)
-    expect(seen.join('\n')).toMatch(/bsky-handle/)
+    expect(seen.join('\n')).toMatch(/caribou-signin-form account/)
     expect(seen.join('\n')).toMatch(/caribou-muted-words value/)
   })
 }
@@ -108,7 +106,7 @@ test('the More menu and the compose dialog fit at the largest step', async ({ pa
   await rail.locator('.compose-btn').tap()
   const dialog = page.getByRole('dialog', { name: 'New post' })
   await expect(dialog).toBeVisible()
-  for (const name of ['Cancel', 'Post']) {
+  for (const name of ['Cancel', 'Post on Mastodon']) {
     const b = (await dialog.getByRole('button', { name, exact: true }).boundingBox())!
     expect(b.x, name).toBeGreaterThanOrEqual(0)
     expect(b.x + b.width, name).toBeLessThanOrEqual(320)

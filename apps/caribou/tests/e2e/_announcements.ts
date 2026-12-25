@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './_fixtures.js'
+import { submitBlueskySignin } from './_signin.js'
 import { installFixtureAuth, loopbackOrigin, waitForSignedInHome } from './_bluesky-auth.js'
 
 const account = {
@@ -90,9 +91,7 @@ export function announcementTests() {
           } })
           await page.goto(`${origin}/`)
           await page.locator('litro-outlet[data-litro-settled]').waitFor()
-          await page.getByRole('tab', { name: 'Bluesky' }).click()
-          await page.getByLabel('Bluesky handle').fill('alice.example.com')
-          await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+          await submitBlueskySignin(page, 'alice.example.com')
           await waitForSignedInHome(page, origin)
           await page.goto(`${origin}/notifications`)
         }

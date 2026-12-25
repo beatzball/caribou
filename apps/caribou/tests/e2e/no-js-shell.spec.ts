@@ -7,9 +7,14 @@ test.use({ javaScriptEnabled: false })
 test('landing page shows the heading and the sign-in form', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Caribou')
-  await expect(page.getByText('A Mastodon and Bluesky client. Pick a network to sign in.')).toBeVisible()
-  await expect(page.getByLabel(/your mastodon instance/i)).toBeVisible()
-  await expect(page.getByRole('button', { name: /sign in/i })).toBeEnabled()
+  await expect(page.getByText('A Mastodon and Bluesky client. Sign in with the account you have.')).toBeVisible()
+  await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
+  await expect(page.getByText('To sign in, turn on JavaScript.')).toBeVisible()
+  await expect(page.locator('caribou-signin-form #go')).toBeHidden()
+  // Enter still sends the form: what the reader typed must not be in the address.
+  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')])
+  expect(page.url()).not.toMatch(/alice|example|account/)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
@@ -30,7 +35,7 @@ test('privacy page shows its text inside the shell, with real links', async ({ p
 
 test('a shell link is followed as a full page load', async ({ page }) => {
   await page.goto('/privacy')
-  await page.locator('caribou-right-rail').getByRole('link', { name: 'About' }).click()
+  await page.locator('caribou-nav-rail').getByRole('link', { name: 'About' }).click()
   await expect(page).toHaveURL(/\/about$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('About')
 })

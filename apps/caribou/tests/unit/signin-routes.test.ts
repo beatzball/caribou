@@ -29,6 +29,11 @@ vi.mock('../../server/lib/signin-start.js', () => ({
   checkMastodonApp: vi.fn(),
   InvalidServer,
 }))
+const check = vi.fn(async (name: string) => (name === 'home.zz' ? { mastodon: true, bluesky: false } : null))
+vi.mock('../../server/lib/signin-check.js', async (original) => ({
+  ...(await original<object>()),
+  checkSigninName: (name: string) => check(name),
+}))
 vi.mock('../../server/lib/storage.js', async (original) => ({
   ...(await original<object>()),
   getStorage: () => ({}),
@@ -40,10 +45,12 @@ let base: string
 beforeAll(async () => {
   const { default: callback } = await import('../../server/routes/api/signin/callback.get.js')
   const { default: startRoute } = await import('../../server/routes/api/signin/start.post.js')
+  const { default: checkRoute } = await import('../../server/routes/api/signin/check.post.js')
   const { default: done } = await import('../../server/routes/signin/done.get.js')
   const router = createRouter()
     .get('/api/signin/callback', callback)
     .post('/api/signin/start', startRoute)
+    .post('/api/signin/check', checkRoute)
     .get('/signin/done', done)
   const app = createApp().use(router)
   server = createServer(toNodeListener(app))
@@ -252,6 +259,37 @@ describe('POST /api/signin/start', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ authorizeUrl: 'https://one.example/oauth/authorize?x=1' })
     expect(res.headers.getSetCookie()[0]).toMatch(/^caribou\.signin=NONCE;/)
+  })
+})
+
+describe('POST /api/signin/check', () => {
+  const post = (body: unknown, headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }, path = 'check') =>
+    fetch(`${base}/api/signin/${path}`, {
+      method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers },
+    })
+
+  it('answers what the name is, uncached', async () => {
+    const res = await post({ name: 'home.zz' })
+    expect(await res.json()).toEqual({ mastodon: true, bluesky: false })
+    expect(res.headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('refuses another site, and a name that is none', async () => {
+    check.mockClear()
+    expect((await post({ name: 'home.zz' }, { 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+    expect((await post({ name: 7 })).status).toBe(400)
+    expect(check).not.toHaveBeenCalled()
+    expect((await post({ name: 'x' })).status).toBe(400)
+  })
+
+  it('checks and starts share one limit', async () => {
+    const headers = { 'sec-fetch-site': 'same-origin', 'x-forwarded-for': '203.0.113.90' }
+    for (let i = 0; i < 15; i++) {
+      expect((await post({ name: 'home.zz' }, headers)).status).toBe(200)
+      expect((await post({ server: 'home.zz' }, headers, 'start')).status).toBe(200)
+    }
+    expect((await post({ name: 'home.zz' }, headers)).status).toBe(429)
+    expect((await post({ server: 'home.zz' }, headers, 'start')).status).toBe(429)
   })
 })
 

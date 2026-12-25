@@ -98,11 +98,13 @@ test('from 768px up every item is in the rail and More is gone', async ({ page }
   await openLocal(page, 900)
   await expect(trigger(page)).toBeHidden()
   await expect(rail(page).locator('nav > a[href="/public"]')).toBeVisible()
+  // The plate shows by the account's network on <html>.
+  await page.evaluate(() => document.documentElement.setAttribute('data-network', 'mastodon'))
   await expect(rail(page).locator('caribou-menu.account .trigger')).toBeVisible()
   const tree = await rail(page).ariaSnapshot()
   expect(tree).not.toContain('More')
   // Sign out is in the closed account menu.
-  expect(tree).toContain('button "Accounts"')
+  expect(tree).toContain('button "Accounts Mastodon"')
   expect(tree).not.toContain('Sign out')
   expect(tree.match(/link "Public"/g)).toHaveLength(1)
 })

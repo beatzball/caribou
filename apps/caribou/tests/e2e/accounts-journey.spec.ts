@@ -150,7 +150,7 @@ test('two accounts on two servers: add, switch, reload, sign out, 401', async ({
   await setup(page, context, [CAROL, ALICE])
   await authorizeSignsIn(page, ORIGIN, TWO, { token: 'NEW-BOB', server: TWO, userKey: BOB })
   await gotoSettled(page, '/home')
-  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts alice ${handle(ALICE)}`)
+  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts Mastodon ${handle(ALICE)}`)
 
   // 1. Add account, from the menu: a client-side navigation, not a load.
   const loads: string[] = []
@@ -165,13 +165,13 @@ test('two accounts on two servers: add, switch, reload, sign out, 401', async ({
   await expect(page.locator('caribou-landing')).toHaveCount(1)
   await expect(page.getByText(`You are signed in as ${handle(ALICE)}.`)).toBeVisible()
   // The router focuses its outlet after the swap; the field takes it back.
-  await expect.poll(() => deepActiveId(page)).toBe('server')
+  await expect.poll(() => deepActiveId(page)).toBe('account')
   expect(loads).toEqual([])
 
   // 2. Sign in to Bob on the other server. The start sets the sign-in cookie.
   const start = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/signin/start')
   const bobCookie = cookiePost(page)
-  await page.keyboard.type(TWO)
+  await page.keyboard.type(`@bob@${TWO}`)
   await page.keyboard.press('Enter')
   const started = await start
   expect(started.request().postDataJSON()).toEqual({ server: TWO, add: true })
@@ -183,7 +183,7 @@ test('two accounts on two servers: add, switch, reload, sign out, 401', async ({
   // 3. The menu shows all accounts, Bob (new) current and first.
   expect(await active(page)).toBe(BOB)
   expect(await stored(page)).toEqual([CAROL, ALICE, BOB])
-  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts bob ${handle(BOB)}`)
+  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts Mastodon ${handle(BOB)}`)
   await accountTrigger(page).click()
   const items = accountMenu(page).locator('.account-item')
   await expect(items).toHaveCount(3)
@@ -195,13 +195,13 @@ test('two accounts on two servers: add, switch, reload, sign out, 401', async ({
     accountMenu(page).getByRole('button', { name: `Switch to alice ${handle(ALICE)}`, exact: true }).click())
   await expectCookie(context, toAlice, ONE, browserName)
   expect(await active(page)).toBe(ALICE)
-  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts alice ${handle(ALICE)}`)
+  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts Mastodon ${handle(ALICE)}`)
 
   // 5. A reload stays Alice; the cookie still names her server.
   await page.reload()
   await settled(page)
   expect(await active(page)).toBe(ALICE)
-  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts alice ${handle(ALICE)}`)
+  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts Mastodon ${handle(ALICE)}`)
   if (browserName !== 'webkit') expect(await instanceCookie(context)).toBe(ONE)
 
   // 6. Sign out of Alice: the next account (Bob) is active after the reload.
@@ -211,7 +211,7 @@ test('two accounts on two servers: add, switch, reload, sign out, 401', async ({
   await expectCookie(context, toBob, TWO, browserName)
   expect(await active(page)).toBe(BOB)
   expect(await stored(page)).toEqual([CAROL, BOB])
-  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts bob ${handle(BOB)}`)
+  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts Mastodon ${handle(BOB)}`)
 
   // 7. A 401 for Carol (not active) removes only Carol: no reload, Bob stays.
   // Only the active account has a client, so the event a client sends on a
@@ -240,8 +240,8 @@ async function startedCallback(page: Page): Promise<string> {
     return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>authorize</p>' })
   })
   await gotoSettled(page, '/')
-  await page.getByLabel(/your mastodon instance/i).fill(TWO)
-  await page.getByRole('button', { name: /sign in/i }).click()
+  await page.getByLabel('Your handle, or your server').fill(`@bob@${TWO}`)
+  await page.getByRole('button', { name: `Continue to ${TWO}` }).click()
   const callback = await url
   // Let the authorize page arrive, so its navigation does not cut off the
   // next one.

@@ -299,7 +299,7 @@ describe('caribou-nav-rail', () => {
       const el = await mount()
       const order = [...el.shadowRoot!.querySelector('nav')!.children].map((c) =>
         c.getAttribute('href') ?? c.className)
-      expect(order).toEqual(['/home', '/local', '/notifications', '/search', '/public', '/bookmarks', '/lists', '/settings', 'compose-btn', '/@me', 'more', 'account signed-in-only'])
+      expect(order).toEqual(['account signed-in-only', '/home', '/local', '/notifications', '/search', '/public', '/bookmarks', '/lists', '/settings', 'compose-btn', '/@me', 'more', 'foot'])
     })
 
     it('marks the bar items the phone moves into the menu', async () => {
@@ -409,6 +409,13 @@ describe('caribou-nav-rail', () => {
     })
   })
 
+  it('has the version and the links in a small footer', async () => {
+    const foot = (await mount()).shadowRoot!.querySelector('.foot')!
+    expect([...foot.querySelectorAll('a')].map((a) => a.getAttribute('href')))
+      .toEqual(['/settings#keyboard', '/changelog', '/privacy', '/about', 'https://github.com/beatzball/caribou'])
+    expect(foot.textContent).toMatch(/Caribou v\d+\.\d+\.\d+/)
+  })
+
   describe('account menu', () => {
     const ALICE = toUserKey('alice', 'one.example')
     const BOB = toUserKey('bob', 'two.example')
@@ -451,7 +458,7 @@ describe('caribou-nav-rail', () => {
       const proto = CaribouNavRail.prototype as unknown as { firstUpdated(): void }
       const original = proto.firstUpdated
       const spy = vi.spyOn(proto, 'firstUpdated').mockImplementation(function (this: CaribouNavRail) {
-        atFirst = { items: items(this).length, name: text(menu(this).querySelector('[slot="trigger"] .who-name')) }
+        atFirst = { items: items(this).length, name: text(menu(this).querySelector('[slot="trigger"] .sr-only')) }
         original.call(this)
       })
       try {
@@ -474,10 +481,26 @@ describe('caribou-nav-rail', () => {
       expect(name(only)).toBe('Signed in as Alice @alice@one.example')
       expect(only!.querySelector('img.avatar')?.getAttribute('src')).toBe('https://one.example/a.png')
       expect(only!.querySelector('img.avatar')?.getAttribute('alt')).toBe('')
-      // The trigger shows the current account.
+      // The plate draws the handle on two lines and reads it as one.
       const trigger = menu(el).querySelector('[slot="trigger"]')!
-      expect(text(trigger.querySelector('.who-name'))).toBe('Alice')
-      expect(text(trigger.querySelector('.who-acct'))).toBe('@alice@one.example')
+      expect(text(trigger.querySelector('.sr-only'))).toBe('@alice@one.example')
+      expect([...trigger.querySelectorAll('.plate-line')].map(text)).toEqual(['@alice', '@one.example'])
+      expect([...trigger.querySelectorAll('.plate-line')].every((l) => l.getAttribute('aria-hidden') === 'true')).toBe(true)
+      expect(trigger.querySelector('.avatar')!.classList.contains('round')).toBe(false)
+    })
+
+    it('has both network words in the plate, before and after an account is known', async () => {
+      const words = (el: CaribouNavRail) => ['net-mastodon', 'net-bluesky']
+        .map((c) => text(menu(el).querySelector(`.plate-net .${c}`)))
+      expect(words(await mount())).toEqual(['Mastodon', 'Bluesky'])
+      document.body.replaceChildren()
+      seed([session(ALICE)], ALICE)
+      expect(words(await mount())).toEqual(['Mastodon', 'Bluesky'])
+    })
+
+    it('shows the plate by the style the head script picks', () => {
+      const css = (CaribouNavRail.styles as { cssText: string }).cssText
+      expect(css).toMatch(/\.account\s*\{\s*display:\s*var\(--caribou-plate,\s*none\)/)
     })
 
     it('with two accounts, puts the current one first and names the other "Switch to"', async () => {

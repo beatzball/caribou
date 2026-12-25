@@ -61,6 +61,11 @@ export function shortcutsOf(prefs: Record<string, unknown>): boolean {
   return prefs.shortcuts !== false
 }
 
+/** Whether Home ends where the reader last caught up. On is the default. */
+export function homeEndsOf(prefs: Record<string, unknown>): boolean {
+  return prefs.homeEnds !== false
+}
+
 /**
  * Whether this browser lets the app write to localStorage. False when
  * storage is blocked (a setting, some private windows) or full: then no

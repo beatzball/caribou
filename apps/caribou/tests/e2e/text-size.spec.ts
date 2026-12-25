@@ -260,11 +260,11 @@ test('at Smallest the search fields stay 16px; at Default they are the root size
   }
 })
 
-// The account menu opens above its button at the foot of the rail. On a
+// The account menu opens below its button at the top of the rail. On a
 // wide window the button shows the name and handle, so it grows with the
 // text, and the menu's place must grow with it.
 for (const [width, size] of [[1280, 'md'], [1280, 'xl'], [768, 'xl']] as const) {
-  test(`at ${width}px wide and ${size}, the account menu opens above its button`, async ({ page }) => {
+  test(`at ${width}px wide and ${size}, the account menu opens below its button`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await storeTextSize(page, size)
     await signIn(page)
@@ -275,8 +275,8 @@ for (const [width, size] of [[1280, 'md'], [1280, 'xl'], [768, 'xl']] as const) 
     await expect(panel).toBeVisible()
     const button = (await menu.locator('.trigger').boundingBox())!
     const box = (await panel.boundingBox())!
-    expect(box.y + box.height, 'the menu ends above the button').toBeLessThanOrEqual(button.y)
-    expect(button.y - (box.y + box.height), 'and close to it').toBeLessThanOrEqual(16)
+    expect(box.y, 'the menu starts below the button').toBeGreaterThanOrEqual(button.y + button.height)
+    expect(box.y - (button.y + button.height), 'and close to it').toBeLessThanOrEqual(16)
   })
 }
 

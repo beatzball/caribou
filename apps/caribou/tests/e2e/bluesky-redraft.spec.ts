@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { submitBlueskySignin } from './_signin.js'
 import { ALICE, installFixtureAuth, loopbackOrigin, type XrpcAnswer, waitForSignedInHome } from './_bluesky-auth.js'
 
 // Bluesky delete and redraft through the real SDK (#190; app README,
@@ -152,9 +153,7 @@ async function signIn(page: Page, origin: string) {
   // The panels are in the server HTML: wait for the router's mount swap, or
   // the tab click lands on the mount it drops.
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill('alice.example.com')
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, 'alice.example.com')
   await waitForSignedInHome(page, origin)
 }
 
@@ -189,7 +188,7 @@ test.describe('Bluesky delete and redraft', () => {
       `getRecord ${OLD_RKEY}`, `getBlob ${BLOB_CID}`, 'uploadBlob image/jpeg', `deleteRecord ${ALICE} app.bsky.feed.post ${OLD_RKEY}`,
     ])
 
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     expect(pds.creates).toHaveLength(1)
     expect(pds.creates[0]!.rkey).toMatch(TID)
@@ -224,7 +223,7 @@ test.describe('Bluesky delete and redraft', () => {
     // The two reads of each pair run at once: their order is not fixed.
     expect([...pds.gateReads].sort()).toEqual(['app.bsky.feed.postgate', 'app.bsky.feed.postgate', 'app.bsky.feed.threadgate', 'app.bsky.feed.threadgate'])
 
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     const sent = pds.applyWrites.at(-1)!
     expect(sent.map((w) => w.collection)).toEqual(['app.bsky.feed.post', 'app.bsky.feed.threadgate', 'app.bsky.feed.postgate'])

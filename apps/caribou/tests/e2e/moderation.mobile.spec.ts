@@ -21,7 +21,8 @@ test('the post menu opens inside the viewport, next to its button, and mutes', a
   const item = card(page, '1').getByRole('button', { name: 'Mute @bob' })
   await expect(item).toBeVisible()
   const viewport = page.viewportSize()!
-  // The panel is next to its button: measure its first item.
+  // The panel is next to its button, under it or, with no room there, above
+  // it: measure its first and its last item.
   const box = (await card(page, '1').getByRole('button', { name: 'Copy link' }).boundingBox())!
   const at = (await trigger.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
@@ -30,7 +31,11 @@ test('the post menu opens inside the viewport, next to its button, and mutes', a
   expect(tapped.x).toBeGreaterThanOrEqual(0)
   expect(tapped.x + tapped.width).toBeLessThanOrEqual(viewport.width)
   expect(tapped.y + tapped.height).toBeLessThanOrEqual(viewport.height)
-  expect(Math.abs(box.y - (at.y + at.height))).toBeLessThan(80)
+  const last = (await card(page, '1').getByRole('button', { name: 'Report post' }).boundingBox())!
+  const under = box.y - (at.y + at.height)
+  const above = at.y - (last.y + last.height)
+  expect(Math.max(under, above)).toBeGreaterThanOrEqual(0)
+  expect(Math.max(under, above)).toBeLessThan(80)
   await item.tap()
   await expect(card(page, '1')).toContainText('You muted @bob.')
   expect(errors).toEqual([])
