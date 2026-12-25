@@ -6,6 +6,7 @@ import { boxReset } from './_shared-styles.js'
 import { spaClick } from './_spa-link.js'
 import './caribou-error-banner.js'
 import './caribou-front-posts.js'
+import './caribou-ridge.js'
 import { NO_FRONT_POSTS, type FrontPosts } from './_front-post.js'
 import { signinLeaving } from './caribou-signin-form.js'
 
@@ -23,7 +24,7 @@ export function signedInAs(active: UserSession | null): string {
 export class CaribouLanding extends LitElement {
   static override styles = [boxReset, css`
     :host { display: block; }
-    main { max-width: 640px; margin: 0 auto; padding: var(--space-6) var(--space-4); }
+    main.add { max-width: 640px; margin: 0 auto; padding: var(--space-6) var(--space-4); }
     h1 { display: flex; align-items: center; gap: var(--space-3); font-size: 2rem; margin: 0 0 var(--space-2) 0; }
     h1 img { flex: none; }
     p { color: var(--fg-1); margin: 0 0 var(--space-5) 0; }
@@ -38,7 +39,21 @@ export class CaribouLanding extends LitElement {
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
       overflow: hidden;
     }
-    caribou-front-posts { margin-block-start: var(--space-6); }
+    /* The scene and the posts share one column width, so their edges line up. */
+    .front { inline-size: min(1120px, 100% - 2 * var(--space-4)); margin-inline: auto; }
+    .brand { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding-block: var(--space-4); color: var(--fg-0); font-weight: 700; font-size: 1.25rem; }
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: var(--space-6); align-items: start; padding-block: var(--space-6); }
+    .front h1 { display: block; font-size: min(clamp(2.25rem, 5vw, 3.75rem), 11vw); line-height: 1.1; letter-spacing: -0.02em; max-width: 12ch; }
+    .lead { color: var(--fg-0); font-size: 1.125rem; margin: var(--space-4) 0 0; max-width: 34ch; }
+    .card { background: var(--bg-0); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: var(--space-5); }
+    .card h2 { font-size: 1.25rem; margin: 0 0 var(--space-3); }
+    caribou-front-posts { max-width: 640px; padding-block: var(--space-6); }
+    @media (max-width: 860px) {
+      .cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-block: 0 var(--space-4); }
+      .front h1 { max-width: none; }
+      .lead { margin-block-start: var(--space-2); }
+      .card { padding: var(--space-4); }
+    }
     .cancel { max-width: 400px; margin: var(--space-4) auto 0; text-align: center; }
     .cancel a {
       display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-3);
@@ -92,16 +107,28 @@ export class CaribouLanding extends LitElement {
     if (!this.add || this.signedOut) {
       return html`
         <main>
-          <h1><img src="/logo.png" alt="" width="48" height="48" />Caribou</h1>
-          <p>A Mastodon and Bluesky client. Sign in with the account you have.</p>
-          <caribou-error-banner></caribou-error-banner>
-          <caribou-signin-form></caribou-signin-form>
-          <caribou-front-posts .data=${this.popular}></caribou-front-posts>
+          <caribou-ridge>
+            <div class="front">
+              <p class="brand"><img src="/logo.png" alt="" width="36" height="36" />Caribou</p>
+              <div class="cols">
+                <div>
+                  <h1>Mastodon and Bluesky, read in one place.</h1>
+                  <p class="lead">New posts wait until you ask for them.</p>
+                </div>
+                <section class="card" aria-labelledby="signin">
+                  <h2 id="signin">Sign in</h2>
+                  <caribou-error-banner></caribou-error-banner>
+                  <caribou-signin-form></caribou-signin-form>
+                </section>
+              </div>
+            </div>
+          </caribou-ridge>
+          <div class="front"><caribou-front-posts .data=${this.popular}></caribou-front-posts></div>
         </main>
       `
     }
     return html`
-      <main>
+      <main class="add">
         <h1><img src="/logo.png" alt="" width="48" height="48" />Add an account</h1>
         <p>Sign in to another account.</p>
         <p class="who" title=${this.who || nothing}>${this.who || nothing}</p>

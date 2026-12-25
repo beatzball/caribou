@@ -11,7 +11,7 @@ async function gotoSettled(page: Page, path: string) {
 
 test('landing page renders the sign-in form', async ({ page }) => {
   await gotoSettled(page, '/')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Caribou')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mastodon and Bluesky, read in one place.')
   await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible()
 })
@@ -23,7 +23,7 @@ test('one field takes both networks, and says where the reader goes', async ({ p
   expect(html).toContain('<caribou-signin-form')
   await gotoSettled(page, '/')
   expect(await page.evaluate(() => localStorage.length)).toBe(0)
-  await expect(page.getByText('A Mastodon and Bluesky client. Sign in with the account you have.')).toBeVisible()
+  await expect(page.getByText('New posts wait until you ask for them.')).toBeVisible()
   const asked: string[] = []
   // Not the page's own icon, which Firefox can load late.
   page.on('request', (r) => { if (r.resourceType() === 'fetch' || r.resourceType() === 'xhr') asked.push(r.url()) })

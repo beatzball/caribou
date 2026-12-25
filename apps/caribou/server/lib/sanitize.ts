@@ -27,9 +27,13 @@ export function sanitizeAccount<T extends { note?: string | null }>(account: T):
   return sanitizeAccountWith(account, sanitize)
 }
 
-/** The words of a post's HTML, with its line breaks. It is text, so it must be shown as text. */
+/**
+ * The words of a post's HTML, with its line breaks. The HTML must be clean
+ * (`sanitize`): the words of a script would stay. The result is text, so it
+ * must be shown as text.
+ */
 export function plainText(html: string): string {
-  const doc = new window.DOMParser().parseFromString(sanitize(html), 'text/html')
+  const doc = new window.DOMParser().parseFromString(html, 'text/html')
   // Mastodon's hidden parts of a long link, and its "RE:" line for old apps.
   doc.querySelectorAll('.invisible, .quote-inline').forEach((el) => el.remove())
   doc.querySelectorAll('.ellipsis').forEach((el) => el.append('…'))

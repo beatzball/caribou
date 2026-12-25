@@ -9,7 +9,7 @@ import { isWholePost } from '../../components/_post-route.js'
 import { asksHidden, blueskySsrEnabled, fetchDiscoverFeed } from './bluesky-public.js'
 import { FRONT_POSTS } from './front-lists.js'
 import { fetchPopularStatuses } from './mastodon-public.js'
-import { plainText } from './sanitize.js'
+import { plainText, sanitize } from './sanitize.js'
 
 // More than are shown: many are left out.
 const ASK_FOR = 40
@@ -58,7 +58,8 @@ function toFrontPost(post: Status, server: string): FrontPost | null {
   // Without its size a picture would push the text below it.
   const image = first && size?.width && size.height
     ? { src: https(first.previewUrl), alt: first.description ?? '', width: size.width, height: size.height } : null
-  const text = plainText(post.content ?? '')
+  // `fetchDiscoverFeed` cleans the HTML it makes; a Mastodon server's is as it came.
+  const text = plainText(network === 'bluesky' ? post.content : sanitize(post.content ?? ''))
   if (!text && !image) return null
   const name = (account.emojis ?? []).reduce((n, e) => n.replaceAll(`:${e.shortcode}:`, ''), account.displayName ?? '').trim()
   return {

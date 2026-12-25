@@ -26,7 +26,7 @@ test('the head links the icons, the manifest and an absolute og:image', async ({
 
 test('the landing page shows the logo', async ({ page }) => {
   await gotoSettled(page, '/')
-  const logo = page.getByRole('heading', { level: 1 }).locator('img')
+  const logo = page.locator('caribou-landing .brand img')
   await expect(logo).toHaveAttribute('alt', '')
   await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
 })

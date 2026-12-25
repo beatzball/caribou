@@ -6,8 +6,8 @@ test.use({ javaScriptEnabled: false })
 
 test('landing page shows the heading and the sign-in form', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Caribou')
-  await expect(page.getByText('A Mastodon and Bluesky client. Sign in with the account you have.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mastodon and Bluesky, read in one place.')
+  await expect(page.getByText('New posts wait until you ask for them.')).toBeVisible()
   await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
   await expect(page.getByText('To sign in, turn on JavaScript.')).toBeVisible()
   await expect(page.locator('caribou-signin-form #go')).toBeHidden()
