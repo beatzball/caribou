@@ -1,5 +1,20 @@
 # @beatzball/caribou-state
 
+## 0.5.2
+
+### Patch Changes
+
+- [#406](https://github.com/beatzball/caribou/pull/406) [`aaa5c39`](https://github.com/beatzball/caribou/commit/aaa5c39e62bce8439eb97c6ba686100073179479) Thanks [@beatzball](https://github.com/beatzball)! - `createThreadStore` takes `accept`, a check on the post it reads. A post that fails the check ends as `not_found`. `createThreadStore` and `createProfileStore` take `elsewhere`, for posts from a server that is not the reader's: they stay in the store and out of the shared cache.
+
+- [#390](https://github.com/beatzball/caribou/pull/390) [`3f1dbb5`](https://github.com/beatzball/caribou/commit/3f1dbb56fb53895c7ba633566dd3b2d82fc462ec) Thanks [@beatzball](https://github.com/beatzball)! - Fix lost posts when more than one page arrives between two checks of a Mastodon timeline. A check now pages forward from the newest known post. When too many posts came in, or the page data does not reach the newest known post, the new posts are a gap: applying them replaces the list, and older pages bring the rest.
+
+- [#389](https://github.com/beatzball/caribou/pull/389) [`7d317db`](https://github.com/beatzball/caribou/commit/7d317db8f5c8805aa9012ee1000903da1f9989bd) Thanks [@beatzball](https://github.com/beatzball)! - The thread store publishes the post and its context separately, each as soon as it is ready. `load()` after a failure asks only for the part that is not ready, and two calls at once share one request.
+
+- [#403](https://github.com/beatzball/caribou/pull/403) [`a262da3`](https://github.com/beatzball/caribou/commit/a262da32c3a10478c9e0880d75f4dac4f0f12751) Thanks [@beatzball](https://github.com/beatzball)! - The thread store can read a thread's replies again with the reader's account (`readAsReader`), and accepts page data whose replies could not be read (`contextFailed`).
+
+- Updated dependencies [[`3f1dbb5`](https://github.com/beatzball/caribou/commit/3f1dbb56fb53895c7ba633566dd3b2d82fc462ec)]:
+  - @beatzball/caribou-mastodon-client@0.5.1
+
 ## 0.5.1
 
 ### Patch Changes

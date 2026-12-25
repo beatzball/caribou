@@ -1,5 +1,11 @@
 # @beatzball/caribou-mastodon-client
 
+## 0.5.1
+
+### Patch Changes
+
+- [#390](https://github.com/beatzball/caribou/pull/390) [`3f1dbb5`](https://github.com/beatzball/caribou/commit/3f1dbb56fb53895c7ba633566dd3b2d82fc462ec) Thanks [@beatzball](https://github.com/beatzball)! - `fetchTimeline` takes `minId`, to read the page just above a post.
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,5 +1,14 @@
 # @beatzball/caribou-bluesky-client
 
+## 0.2.2
+
+### Patch Changes
+
+- [#388](https://github.com/beatzball/caribou/pull/388) [`b0386a1`](https://github.com/beatzball/caribou/commit/b0386a1362a10a352a2301a40b621c7b6ccda8b6) Thanks [@beatzball](https://github.com/beatzball)! - An account's `avatarStatic` is now the small thumbnail from the Bluesky CDN. `avatar` stays full size.
+
+- Updated dependencies [[`3f1dbb5`](https://github.com/beatzball/caribou/commit/3f1dbb56fb53895c7ba633566dd3b2d82fc462ec)]:
+  - @beatzball/caribou-mastodon-client@0.5.1
+
 ## 0.2.1
 
 ### Patch Changes
