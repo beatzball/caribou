@@ -288,6 +288,9 @@ removes it and a 401 keeps it (rules 4 and 6).
   "Start from today" has a time and no post; a post made at that very time is
   above it.
 
+- `homeOldestOf(prefs)` — whether Home starts at the oldest new post
+  (`homeOldest`, off by default).
+
 **Glue**
 
 - `bindSignals(instance, read)` — subscribe a custom-element host to a

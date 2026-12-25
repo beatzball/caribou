@@ -790,6 +790,18 @@ where the reader last caught up. The other timelines have no end.
    the screen, Home has an end.
 6. **Off** (Settings, Timeline; `homeEnds: false` in the prefs): there is no
    `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
+7. **"Oldest first"** (#508; `homeOldest` in the prefs, off by default) turns
+   the posts above the end around: Home starts where the reader left off and
+   goes to the newest post, then comes the end.
+   - It needs the end, so the list waits ("Finding where you left off…"). When
+     the end is not in 400 posts, or cannot be loaded, the newest come first.
+     The order never changes by itself while a list is on the screen.
+   - It shows `OLDEST_STEP` rows at a time and adds more at the bottom.
+   - The place moves with the reader: a row that went out at the top of the
+     window is read, also after a jump on the trail. The next load starts
+     after it, also within the 30 minutes of point 2.
+   - New posts wait behind the button after the end, and then follow the last
+     post. Older posts are still behind "Show older posts".
 
 **Quiet hours** (#494; `components/_quiet-gaps.ts`). On Home, lists, Local and
 Public, a line between two posts says "No posts here for 4 hours 7 minutes"
@@ -820,8 +832,8 @@ one print is an hour. It is more hours when that does not fit, and 30, 15 or
    End go to a print. Enter puts focus on the post.
 3. The posts that Home has read ahead are in it. Going to one puts it in the
    list first (`reach`).
-4. It only shows where the reader is. It does not mark posts as read: the
-   place on Home still moves only at the end.
+4. It only shows where the reader is. A jump marks no post as read when the
+   newest are first: the place on Home then moves only at the end.
 5. The slider never says more than the page. A post whose card hid itself has
    no print. An author that a cover keeps back is "Post 4 of 29" and the time.
 

@@ -46,8 +46,9 @@ export class CaribouTrail extends LitElement {
     .mark { stroke: var(--fg-0); stroke-width: 2; stroke-linecap: round; }
   `
 
-  /** The posts above the end, newest first. */
+  /** The posts above the end, in the order of the page. */
   @property({ attribute: false }) posts: readonly Status[] = []
+  @property({ type: Boolean }) oldest = false
   /** Puts a post that was read ahead into the list. */
   @property({ attribute: false }) reach: (id: string) => Promise<void> = async () => {}
 
@@ -216,7 +217,7 @@ export class CaribouTrail extends LitElement {
     }
     if (!changed.has('open') && !changed.has('tall') && !changed.has('posts')) return
     const bottom = this.tall - EDGE
-    this.prints = trailPrints(this.open, Math.max(1, Math.min(TRAIL_MAX, Math.floor((bottom - EDGE) / GAP) + 1)))
+    this.prints = trailPrints(this.open, Math.max(1, Math.min(TRAIL_MAX, Math.floor((bottom - EDGE) / GAP) + 1)), this.oldest)
     this.places = trailPlaces(this.prints, EDGE, bottom, GAP + 4)
   }
 

@@ -15,7 +15,7 @@ import './caribou-new-posts-banner.js'
 import './caribou-button.js'
 import './caribou-feed-size.js'
 import './caribou-feed-end.js'
-import { counts, HomeVisit, type FeedSize } from './_home-visit.js'
+import { counts, HomeVisit, OLDEST_STEP, type FeedSize } from './_home-visit.js'
 import { quietGaps, quietText } from './_quiet-gaps.js'
 import { STALE_MS, isCachedSnapshot, trackUpdate } from './_page-cache.js'
 import { timelineFilterContext } from './_status-filter.js'
@@ -162,6 +162,13 @@ export class CaribouTimeline extends LitElement {
   @state() private trail: readonly Status[] = []
   @state() private trailReady = false
 
+  // "Oldest first" on Home: chosen, in that order now, waiting for the end,
+  // and how many rows show.
+  @state() private oldest = false
+  @state() private upward = false
+  @state() private looking = false
+  @state() private upRows = 0
+
   private store: TimelineStore | null = null
   private visit: HomeVisit | null = null
   private endIo: CaribouIntersectionObserver | null = null
@@ -194,6 +201,8 @@ export class CaribouTimeline extends LitElement {
     this.observedSentinel = null
     this.endIo?.disconnect()
     this.observedEnd = []
+    this.rowIo?.disconnect()
+    this.observedRows = []
     super.disconnectedCallback()
   }
 
@@ -297,6 +306,10 @@ export class CaribouTimeline extends LitElement {
         if (JSON.stringify(size) !== JSON.stringify(this.size)) this.size = size
         this.offerToday = visit.offerToday.value
         this.olderOpen = visit.older.value
+        this.oldest = visit.oldest.value
+        this.upward = visit.upward.value
+        this.looking = visit.looking.value
+        this.upRows = visit.rows.value
         if (!sameItems(visit.trail.value, this.trail)) this.trail = visit.trail.value
       }
       this.canFetch = !this.elsewhere && activeClient.value !== null
@@ -311,6 +324,7 @@ export class CaribouTimeline extends LitElement {
 
   protected override updated() {
     this.watchEnd()
+    this.watchRows()
     this.loadTrail()
     // The timeline has something to show: posts, an error, or the empty
     // notice. The loading screen of a forward from `/` to it goes (issue 142).
@@ -351,16 +365,66 @@ export class CaribouTimeline extends LitElement {
   }
   private trailAsked = false
 
-  // Puts a post that was read ahead into the list, with the ones before it.
+  // Puts a post that is not on the page yet into the list, with the ones
+  // before it, and some after it: the page must be able to scroll to it.
   private reach = async (id: string) => {
     const store = this.store
-    while (store?.ahead.peek().some((s) => s.id === id)) {
-      const before = store.statuses.peek().length
-      await store.loadMore()
-      if (store.statuses.peek().length === before) return
+    if (this.goesUp && this.visit) {
+      const rows = this.trail.length - this.trail.findIndex((s) => s.id === id) + OLDEST_STEP
+      if (rows > this.visit.rows.peek()) this.visit.rows.value = rows
+    } else if (store) {
+      const waits = () => store.ahead.peek().some((s) => s.id === id)
+      for (let more = waits(); more;) {
+        more = waits()
+        const before = store.statuses.peek().length
+        await store.loadMore()
+        if (store.statuses.peek().length === before) break
+      }
     }
     await this.updateComplete
   }
+
+  // Oldest first, and there is something to show in that order.
+  private get goesUp() { return this.upward && this.trail.length > 0 }
+
+  // `trail`, oldest first. One array for one list, so the trail beside Home
+  // sees a new one only when the posts are new.
+  private upList(): readonly Status[] {
+    if (this.upFrom !== this.trail) {
+      this.upFrom = this.trail
+      this.upPosts = [...this.trail].reverse()
+    }
+    return this.upPosts
+  }
+  private upFrom: readonly Status[] | null = null
+  private upPosts: readonly Status[] = []
+
+  // Oldest first: a row that went out at the top is read, and the mark under
+  // the rows shows more of them before the reader gets there.
+  private watchRows() {
+    const more = this.goesUp ? this.renderRoot.querySelector('[data-more]') : null
+    const end = this.renderRoot.querySelector('[data-end]')
+    const cards = !this.goesUp ? [] : Array.from(this.renderRoot.querySelectorAll('li')).filter((li) =>
+      !li.matches('[data-end], [data-quiet]') && (!end || !!(li.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING)))
+    const rows = more ? [...cards, more] : cards
+    if (sameItems(rows, this.observedRows)) return
+    this.observedRows = rows
+    this.rowIo?.disconnect()
+    if (rows.length === 0) return
+    this.rowIo ??= new IntersectionObserver((entries) => {
+      if (!this.visit || !this.isConnected) return
+      if (entries.some((e) => e.isIntersecting && e.target.hasAttribute('data-more'))) this.visit.rows.value += OLDEST_STEP
+      // A row that leaves the page has no height: that is not reading.
+      const gone = entries.filter((e) => e.target.isConnected && e.boundingClientRect.height > 0 && e.boundingClientRect.bottom <= 0)
+      const last = gone.sort((a, b) => a.boundingClientRect.bottom - b.boundingClientRect.bottom).pop()?.target
+      // In a slice, the row's own post is the last card.
+      const id = last && Array.from(last.querySelectorAll<HTMLElement>('caribou-status-card')).pop()?.dataset.statusId
+      if (id) this.visit.passed(id)
+    }, { rootMargin: '0px 0px 800px 0px' })
+    for (const row of rows) this.rowIo.observe(row)
+  }
+  private rowIo: IntersectionObserver | null = null
+  private observedRows: readonly Element[] = []
 
   private watchEnd() {
     const end = this.renderRoot.querySelector('[data-end]')
@@ -390,6 +454,8 @@ export class CaribouTimeline extends LitElement {
     this.visit.older.value = true
     void this.focusItem(at + 1)
   }
+
+  private onOldestFirst = (e: CustomEvent<boolean>) => { this.visit?.choose(e.detail) }
 
   private onStartFromToday = () => {
     this.visit?.startFromToday()
@@ -423,6 +489,16 @@ export class CaribouTimeline extends LitElement {
   private onApplyNewPosts = async () => {
     const banner = this.renderRoot.querySelector('caribou-new-posts-banner')
     const hadFocus = !!banner && this.shadowRoot?.activeElement === banner
+    // Oldest first they follow the last post, where the end was.
+    if (this.goesUp && this.visit && !this.newPostsGap) {
+      const end = this.renderRoot.querySelector('[data-end]')
+      const at = end ? Array.from(end.parentElement!.children).indexOf(end) : 0
+      this.visit.rows.value = Infinity
+      this.store?.applyNewPosts()
+      await this.updateComplete
+      const quiet = this.renderRoot.querySelector('ul')?.children[at]?.hasAttribute('data-quiet')
+      return this.focusItem(quiet ? at + 1 : at)
+    }
     batch(() => {
       this.store?.applyNewPosts()
       this.visit?.applied()
@@ -516,8 +592,14 @@ export class CaribouTimeline extends LitElement {
     // the end behind its button.
     const above = this.endAt === -1 ? shown : this.shownAbove(statuses, shown)
     const ends = this.visit?.place.peek() != null && (this.endAt !== -1 || !hasMore)
-    const closed = this.endAt !== -1 && !this.olderOpen
-    const rows: readonly Row[] = !ends ? this.withQuiet(statuses, shown)
+    const up = this.goesUp
+    // Oldest first, only the first rows; the end comes after the last one.
+    const part = up && this.upRows < this.trail.length
+    const closed = this.looking || (up ? part || !this.olderOpen : this.endAt !== -1 && !this.olderOpen)
+    const rows: readonly Row[] = up
+      ? [...[...this.withQuiet(this.visit!.posts, this.trail.slice(Math.max(0, this.trail.length - this.upRows)))].reverse(),
+          ...part ? [] : ['end' as const], ...closed || this.endAt === -1 ? [] : this.withQuiet(statuses, shown.slice(above.length))]
+      : !ends ? this.withQuiet(statuses, shown)
       : [...this.withQuiet(statuses, above), 'end', ...closed ? [] : this.withQuiet(statuses, shown.slice(above.length))]
     const none = this.size?.kind === 'exact' && this.size.posts === 0
     // Keyed by status id, and each card gets the status object itself. A
@@ -527,19 +609,23 @@ export class CaribouTimeline extends LitElement {
     // The anchor href is query-only so the server (which has no location)
     // and the client render the same string; the browser resolves it
     // against the current path.
+    // New posts go on top, or oldest first after the last post: there the
+    // banner waits until that one is on the page.
+    const banner = html`<caribou-new-posts-banner
+          .count=${part ? 0 : this.newPostsCount}
+          ?many=${this.newPostsGap}
+          @apply-new-posts=${this.onApplyNewPosts}
+        ></caribou-new-posts-banner>`
     return html`
       <div>
         ${failed && !failedOlder ? this.renderFailed() : nothing}
-        <caribou-new-posts-banner
-          .count=${this.newPostsCount}
-          ?many=${this.newPostsGap}
-          @apply-new-posts=${this.onApplyNewPosts}
-        ></caribou-new-posts-banner>
-        ${this.size && !none ? html`<caribou-feed-size .size=${this.size} ?offer=${this.offerToday}
+        ${up ? nothing : banner}
+        ${this.size && !none ? html`<caribou-feed-size .size=${this.size} ?offer=${this.offerToday} ?oldest=${this.oldest}
+          @oldest-first=${this.onOldestFirst}
           @start-from-today=${this.onStartFromToday}></caribou-feed-size>` : nothing}
-        ${this.trailReady && this.trail.length > 1
-          ? html`<caribou-trail .posts=${this.trail} .reach=${this.reach}></caribou-trail>` : nothing}
-        <ul>
+        ${this.trailReady && this.trail.length > 1 && !this.looking
+          ? html`<caribou-trail .posts=${up ? this.upList() : this.trail} ?oldest=${up} .reach=${this.reach}></caribou-trail>` : nothing}
+        ${this.looking ? html`<div class="notice" role="status">Finding where you left off…</div>` : html`<ul>
           ${repeat(rows, (s) => s === 'end' ? s : 'quiet' in s ? `quiet:${s.above}` : s.id, (s) => s === 'end'
             ? html`<li data-end><caribou-feed-end ?none=${none} since=${this.size?.since ?? 'end'}
               ?older=${closed && (hasMore || this.endAt < statuses.length)} @show-older=${this.onShowOlder}></caribou-feed-end></li>`
@@ -556,7 +642,9 @@ export class CaribouTimeline extends LitElement {
             <li><caribou-status-card data-status-id=${s.id} .status=${s}
               filter-context=${context}></caribou-status-card></li>
           `)}
-        </ul>
+        </ul>`}
+        ${part ? html`<div data-more></div>` : nothing}
+        ${up ? banner : nothing}
         ${closed ? nothing : failed && failedOlder
           ? this.renderFailed()
           : hasMore

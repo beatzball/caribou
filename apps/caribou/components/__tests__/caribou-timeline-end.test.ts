@@ -44,7 +44,7 @@ async function mount(initial: TimelineInitial, kind: TimelineKind = 'home') {
 }
 const rows = (tl: CaribouTimeline) => Array.from(tl.shadowRoot!.querySelectorAll('ul > li')).map((li) =>
   li.hasAttribute('data-end') ? 'end' : li.hasAttribute('data-quiet') ? li.textContent : li.querySelector('caribou-status-card')!.getAttribute('data-status-id'))
-const sizeOf = (tl: CaribouTimeline) => tl.shadowRoot!.querySelector('caribou-feed-size')?.shadowRoot!.textContent!.replace(/\s+/g, ' ').trim() ?? null
+const sizeOf = (tl: CaribouTimeline) => tl.shadowRoot!.querySelector('caribou-feed-size')?.shadowRoot!.textContent!.replace(/\s+/g, ' ').replace(' Oldest first', '').trim() ?? null
 const button = (tl: CaribouTimeline, host: string, action: string) =>
   tl.shadowRoot!.querySelector(host)?.shadowRoot!.querySelector<HTMLElement>(`[data-action="${action}"]`) ?? null
 const storeOf = (tl: CaribouTimeline) => (tl as unknown as { store: TimelineStore }).store
@@ -205,6 +205,53 @@ describe('Home ends', () => {
       const tl = await mount(page([mk(6, 0), mk(5, 300)]), kind)
       expect(rows(tl)).toEqual(quiet ? ['6', 'No posts here for 5 hours', '5'] : ['6', '5'])
     })
+
+  it('oldest first turns the list, and the end stays last', async () => {
+    readTo(3)
+    const h = 60
+    const tl = await mount(page([mk(6, 0), mk(5, 5 * h), mk(4, 6 * h), mk(3, 10 * h), mk(2, 11 * h)]))
+    const choice = () => button(tl, 'caribou-feed-size', 'oldest-first')!
+    expect(choice().getAttribute('pressed')).toBe('false')
+    choice().click()
+    await settle(tl)
+    expect(choice().getAttribute('pressed')).toBe('true')
+    expect(rows(tl)).toEqual(['4', '5', 'No posts here for 5 hours', '6', 'end'])
+    button(tl, 'caribou-feed-end', 'show-older')!.click()
+    await settle(tl)
+    expect(rows(tl)).toEqual(['4', '5', 'No posts here for 5 hours', '6', 'end', '3', '2'])
+    choice().click()
+    await settle(tl)
+    expect(rows(tl).slice(0, 4)).toEqual(['6', 'No posts here for 5 hours', '5', '4'])
+  })
+
+  it('oldest first, new posts follow the last one, and the next visit starts after what was passed', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const tl = await mount(page([mk(6), mk(5), mk(4), mk(3)]))
+    expect(rows(tl)).toEqual(['4', '5', '6', 'end'])
+    const pass = (li: Element, bottom: number, height: number) => {
+      const io = FakeIo.all.find((o) => o.targets.has(li))!
+      ;(io as unknown as { cb: (e: unknown[]) => void }).cb([{ target: li, isIntersecting: false, boundingClientRect: { bottom, height } }])
+    }
+    const li = tl.shadowRoot!.querySelectorAll('ul > li')
+    pass(li[1]!, 900, 100) // under the window
+    pass(li[1]!, 0, 0) // taken off the page
+    expect(homePlace(alice)?.id).toBe('3')
+    pass(li[0]!, -5, 100)
+    expect(homePlace(alice)?.id).toBe('4')
+    storeOf(tl)._testOnlyPrepend([mk(7)] as never)
+    await settle(tl)
+    expect(rows(tl)).toEqual(['4', '5', '6', 'end'])
+    const banner = tl.shadowRoot!.querySelector('caribou-new-posts-banner')!
+    expect(tl.shadowRoot!.querySelector('ul')!.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    banner.dispatchEvent(new CustomEvent('apply-new-posts'))
+    await settle(tl)
+    expect(rows(tl)).toEqual(['4', '5', '6', '7', 'end'])
+    expect(tl.shadowRoot!.activeElement).toBe(tl.shadowRoot!.querySelectorAll('ul > li')[3])
+    tl.remove()
+    clearKeptAlive()
+    expect(rows(await mount(page([mk(7), mk(6), mk(5), mk(4), mk(3)])))).toEqual(['5', '6', '7', 'end'])
+  })
 
   it('other timelines have no end', async () => {
     readTo(3)
