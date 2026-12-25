@@ -2,6 +2,7 @@ import { batch, signal, type ReadonlySignal, type Signal } from '@preact/signals
 import { CaribouError, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
 import { cacheStatus, mergeStatus, readSource, type CopySource } from './caches.js'
 import { ownerGeneration } from './keep-alive.js'
+import type { UserKey } from '@beatzball/caribou-auth'
 
 export type AsyncState<T> =
   | { status: 'idle' }
@@ -44,6 +45,14 @@ export interface ThreadStore {
    * keeps it. The post is asked for at most once in `READER_READ_MS`.
    */
   readAgain(): Promise<void>
+  /**
+   * Shows a reply the reader just sent, when it answers the post or a reply
+   * in this thread. It goes after the last reply, like any reply that comes
+   * later, so nothing on screen moves. It stays when an older answer of the
+   * server, without it, comes after it. `by` is the account that sent it: a
+   * reply from any other account than this store's is left out.
+   */
+  addOwn(reply: Status, by: UserKey): void
   /**
    * True once the active account changed after this store was made. Its
    * client is the earlier account's, so it asks nothing more and drops every
@@ -182,10 +191,35 @@ export function createThreadStore(
     for (const s of [...ancestors, ...descendants]) cached(s, source)
     ownContext = true
   }
-  const loadContext = partLoader(context, beginContext, () => {
+  const loadReplies = partLoader(context, beginContext, () => {
     askedAt = Date.now()
     return client.fetchThread(statusId)
   }, cacheContext)
+
+  const loadContext = () => loadReplies().then(showOwn)
+
+  // The replies the reader sent while this store lived.
+  const own: Status[] = []
+  function showOwn() {
+    if (context.peek().status !== 'ready' || own.length === 0 || isStale()) return
+    const { data } = context.peek() as { data: ThreadContext }
+    const shown = new Set([statusId, ...data.descendants.map((s) => s.id)])
+    const missing = own.filter((s) => {
+      if (shown.has(s.id) || !shown.has(s.inReplyToId!)) return false
+      shown.add(s.id)
+      return true
+    })
+    if (missing.length > 0) {
+      context.value = { status: 'ready', data: { ...data, descendants: [...data.descendants, ...missing] } }
+    }
+  }
+
+  function addOwn(reply: Status, by: UserKey) {
+    // Another server's ids are not the ids the reader's reply names.
+    if (!reply.inReplyToId || opts.elsewhere || client?.userKey !== by) return
+    own.push(reply)
+    showOwn()
+  }
 
   async function load(): Promise<void> {
     await Promise.all([loadFocused(), loadContext()])
@@ -207,10 +241,14 @@ export function createThreadStore(
     // The account changed meanwhile: these posts are not for this reader.
     if (isStale() || !isLast()) return
     batch(() => {
-      const first = !ownContext
+      // Once the reader's own reply is in the list, nothing in it moves or
+      // goes: the answer joins as a later one.
+      const { descendants } = (context.peek() as { data: ThreadContext }).data
+      const first = !ownContext && !descendants.some((s) => own.some((o) => o.id === s.id))
       cacheContext(fresh, source)
       if (first) context.value = { status: 'ready', data: fresh }
       else addReplies(fresh, new Map([...fresh.ancestors, ...fresh.descendants].map((s) => [s.id, s])))
+      showOwn()
     })
   }
 
@@ -248,6 +286,7 @@ export function createThreadStore(
     for (const s of [fresh.focused, ...fresh.ancestors, ...fresh.descendants]) byId.set(s.id, merged(s, fresh.source))
     focused.value = { status: 'ready', data: byId.get(fresh.focused.id)! }
     if (!fresh.contextFailed) addReplies(fresh, byId)
+    showOwn()
   }
 
   function addReplies(fresh: ThreadContext, byId: ReadonlyMap<string, Status>) {
@@ -277,5 +316,5 @@ export function createThreadStore(
     context.value = { status: 'ready', data: { ancestors: currentAncestors, descendants: xs } }
   }
 
-  return { focused, context, load, offer, readAsReader, readAgain, isStale, _testOnlySetDescendants }
+  return { focused, context, load, offer, readAsReader, readAgain, addOwn, isStale, _testOnlySetDescendants }
 }

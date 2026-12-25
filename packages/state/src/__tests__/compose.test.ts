@@ -80,6 +80,7 @@ describe('postDraft', () => {
       text: 'hi', cw: true, spoilerText: 'spoiler', visibility: 'unlisted', inReplyToId: '9',
       media: [{ id: 'm1', type: 'image', url: 'u', previewUrl: null, description: '' }],
     })
+    activeUserKey.value = alice
     saveDraft(alice, 'reply:9', d)
     const seen: unknown[] = []
     const onPosted = (e: Event) => seen.push((e as CustomEvent).detail)
@@ -95,7 +96,30 @@ describe('postDraft', () => {
     }, { idempotencyKey: d.idempotencyKey })
     expect(statusCache.value.get('p1')?.id).toBe('p1')
     expect(loadDraft(alice, 'reply:9')).toBeNull()
-    expect(seen).toEqual([{ status: posted('p1') }])
+    expect(seen).toEqual([{ status: posted('p1'), userKey: alice }])
+  })
+
+  // The active account changes at once on a switch, a sign-out or a 401; the
+  // page stays until the next one loads.
+  it('an answer after the account changed is not cached or announced, and the draft is cleared', async () => {
+    let answer!: (s: Status) => void
+    const create = vi.fn(() => new Promise<Status>((r) => { answer = r }))
+    const d = emptyDraft({ text: 'private words', inReplyToId: '9' })
+    activeUserKey.value = alice
+    saveDraft(alice, 'reply:9', d)
+    const heard = vi.fn()
+    window.addEventListener('caribou:posted', heard)
+    try {
+      const done = postDraft(fakeClient(alice, create), 'reply:9', d)
+      activeUserKey.value = bob
+      answer(posted('late'))
+      expect((await done).id).toBe('late')
+    } finally {
+      window.removeEventListener('caribou:posted', heard)
+    }
+    expect(heard).not.toHaveBeenCalled()
+    expect(statusCache.value.has('late')).toBe(false)
+    expect(loadDraft(alice, 'reply:9')).toBeNull()
   })
 
   it('drops the spoiler when the CW toggle is off', async () => {

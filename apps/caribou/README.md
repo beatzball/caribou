@@ -668,7 +668,9 @@ announced) shows "Updating…" until the refresh ends. Both caches drop everythi
 active account changes. A full page load never reads them, so the hydration
 rule holds; it fills them, so the first move away and back is instant too.
 Threads keep their store too, so a revisit shows replies in the order the
-reader last saw. A thread store with a failed request is not kept: a revisit
+reader last saw. A reply the reader sends from an open thread goes last too
+(`caribou:posted`, `ThreadStore.addOwn`), and a refetch from before it was
+sent does not take it away. A thread store with a failed request is not kept: a revisit
 loads again. On an account change the caches empty, late results are
 dropped (`ownerGeneration()`), and cached posts lose the reader's flags.
 Home, Local, Public, profiles and threads opt in. Another page opts in with

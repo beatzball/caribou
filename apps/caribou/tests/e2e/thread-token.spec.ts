@@ -99,8 +99,9 @@ const POSTS: Record<string, ReturnType<typeof status>> = {
 const reply = (to: string) => status('reply-1', 'a reply for you', { in_reply_to_id: to, visibility: 'private' })
 
 /** The reader's server as the browser sees it. Returns the ids it was asked for, with no token or with one. */
-async function homeServer(page: Page, state: { gone?: boolean; expired?: boolean; contextDown?: boolean } = {}) {
+async function homeServer(page: Page, state: { gone?: boolean; expired?: boolean; contextDown?: boolean; later?: ReturnType<typeof status>[] } = {}) {
   const asked: { path: string; token: string | null }[] = []
+  const own: ReturnType<typeof status>[] = []
   await page.route('https://example.social/**', (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
@@ -111,6 +112,12 @@ async function homeServer(page: Page, state: { gone?: boolean; expired?: boolean
     asked.push({ path: url.pathname, token })
     if (state.expired) return json(401, { error: 'The access token was revoked' })
     if (token !== 'Bearer TOKEN') return json(404, { error: 'Record not found' })
+    if (url.pathname === '/api/v1/statuses' && req.method() === 'POST') {
+      const sent = req.postDataJSON() as { status: string; in_reply_to_id: string }
+      const mine = status('mine-1', sent.status, { in_reply_to_id: sent.in_reply_to_id })
+      own.push(mine)
+      return json(200, mine)
+    }
     if (url.pathname === '/api/v1/statuses') {
       return json(200, url.searchParams.getAll('id[]').flatMap((id) => POSTS[id] ?? []))
     }
@@ -118,7 +125,7 @@ async function homeServer(page: Page, state: { gone?: boolean; expired?: boolean
     const m = /^\/api\/v1\/statuses\/([^/]+)(\/context)?$/.exec(url.pathname)
     if (m && state.gone) return json(404, { error: 'Record not found' })
     if (m?.[2] && state.contextDown) return json(500, { error: 'down' })
-    if (m && POSTS[m[1]!]) return json(200, m[2] ? { ancestors: [], descendants: [reply(m[1]!)] } : POSTS[m[1]!])
+    if (m && POSTS[m[1]!]) return json(200, m[2] ? { ancestors: [], descendants: [...own, reply(m[1]!), ...(state.later ?? [])] } : POSTS[m[1]!])
     return json(m ? 404 : 200, m ? { error: 'Record not found' } : [])
   })
   return asked
@@ -269,6 +276,39 @@ test('signed in: a private post opened from Home, then Back and Forward; once de
   await expect(page.locator('caribou-thread').getByRole('alert')).toContainText('This post is not available.')
   await expect(cards(page)).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true)
+})
+
+test('the reader\'s own reply shows last in the open thread, and once after a refetch (#362)', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page)
+  const state: { later?: ReturnType<typeof status>[] } = {}
+  await homeServer(page, state)
+  await page.goto(`${base}/home`)
+  await settled(page)
+  await page.locator('caribou-status-card').filter({ hasText: 'for followers only' }).locator('.permalink time').click()
+  await expect(cards(page)).toHaveCount(2)
+  await cards(page).nth(0).getByRole('button', { name: 'Reply' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Reply' })
+  await dialog.getByRole('textbox', { name: 'Post text' }).fill('my own words')
+  await dialog.getByRole('button', { name: 'Reply' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(cards(page)).toHaveCount(3)
+  await expect(cards(page).nth(1)).toContainText('a reply for you')
+  await expect(cards(page).nth(2)).toContainText('my own words')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/home$/)
+  await settled(page)
+  state.later = [status('later-1', 'one more reply', { in_reply_to_id: 'private-1' })]
+  // Past `READER_READ_MS`, without the wait.
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 11_000 })
+  await page.goForward()
+  // The extra reply shows that the second answer is in the list.
+  await expect(cards(page).filter({ hasText: 'one more reply' })).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(4)
+  for (const [i, text] of ['for followers only', 'a reply for you', 'my own words', 'one more reply'].entries()) {
+    await expect(cards(page).nth(i)).toContainText(text)
+  }
+  await expect(cards(page).filter({ hasText: 'my own words' })).toHaveCount(1)
 })
 
 /** Bob, whose token may read the posts, and Carol, whose token may not. */
