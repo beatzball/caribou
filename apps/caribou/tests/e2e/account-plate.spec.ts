@@ -27,6 +27,28 @@ for (const [name, session, word, other, radius] of CASES) {
   })
 }
 
+const LINES = [
+  ['Mastodon', MASTODON_SESSION, ['@alice', '@example.social']],
+  // Dots in the name part too: the break is at the first one.
+  ['Bluesky', { ...BLUESKY_SESSION, handle: 'alice.of.example.com' }, ['@alice', '.of.example.com']],
+] as const
+
+for (const [word, session, lines] of LINES) {
+  test(`${word}: the two handle lines and the network show once the app runs`, async ({ page }) => {
+    await answerMastodon(page)
+    // The Bluesky session has no stored keys here; its account stays listed.
+    await page.route('https://pds.example.test/**', (route) => route.fulfill({ status: 503, body: '' }))
+    await seedOnce(page, [session])
+    await page.goto('/settings')
+    await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+    const menu = livePage(page).locator('caribou-nav-rail caribou-menu.account')
+    await expect(menu.locator('.plate-line')).toHaveText([...lines])
+    for (const line of lines) await expect(menu.getByText(line, { exact: true })).toBeVisible()
+    await expect(menu.getByText(word, { exact: true })).toBeVisible()
+    await expect(menu.getByText(word === 'Bluesky' ? 'Mastodon' : 'Bluesky', { exact: true })).toBeHidden()
+  })
+}
+
 test('signed out: no plate, and no room kept for it', async ({ page }) => {
   await blockApp(page)
   await page.goto('/home')
@@ -65,3 +87,19 @@ for (const [width, size] of [[1280, 'md'], [1024, 'xl'], [768, 'md'], [768, 'xl'
     await expect(menu.getByRole('button', { name: new RegExp(`Accounts Mastodon @${name}@${server}`) })).toBeVisible()
   })
 }
+
+test('in the narrow rail every icon is on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 })
+  await answerMastodon(page)
+  await seedOnce(page, [MASTODON_SESSION])
+  await page.goto('/settings')
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  const centers = await livePage(page).locator('caribou-nav-rail').evaluate((el) =>
+    [...el.shadowRoot!.querySelectorAll('nav > a')].map((a) => {
+      const icon = [...a.querySelectorAll('caribou-icon')].find((i) => i.getBoundingClientRect().width > 0)!
+      const r = icon.getBoundingClientRect()
+      return Math.round(r.left + r.width / 2)
+    }))
+  expect(centers.length).toBeGreaterThan(5)
+  expect(new Set(centers).size, centers.join(' ')).toBe(1)
+})

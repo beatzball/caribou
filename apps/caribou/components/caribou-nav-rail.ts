@@ -225,6 +225,9 @@ export class CaribouNavRail extends LitElement {
     @media (min-width: 768px) and (max-width: 1023px) {
       nav { padding: var(--space-2); }
       a, .signout-btn, .compose-btn::part(button) { justify-content: center; padding: var(--space-2); }
+      /* No gap: the changelog dot's empty text is an item too, and its gap
+         would push the Settings icon off the center. */
+      nav > a { gap: 0; }
       .account::part(trigger) { justify-content: center; padding: var(--space-1); min-inline-size: 0; }
       .account > .who { flex: none; }
       .foot { display: none; }

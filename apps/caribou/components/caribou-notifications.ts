@@ -96,7 +96,8 @@ export class CaribouNotifications extends LitElement {
     .expand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .who { list-style: none; margin: 0; padding: var(--space-2) var(--space-4) 0 calc(var(--space-4) + 18px + var(--space-2)); }
     .who li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
-    .who img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+    .who img { width: 24px; height: 24px; border-radius: var(--radius-sm); object-fit: cover; }
+    .who img.round { border-radius: 50%; }
     .who a { color: var(--fg-0); text-decoration: none; overflow-wrap: anywhere; }
     .who a:hover { text-decoration: underline; }
     .who .rest { color: var(--fg-muted); }
