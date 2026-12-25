@@ -148,7 +148,7 @@ describe('/@[handle] pageData', () => {
       '42', expect.objectContaining({ tab: 'replies', maxId: '77' }),
     )
     // An empty page has no last status, so there is no next page to link to.
-    expect(result).toMatchObject({ kind: 'ok', tab: 'replies', nextCursor: null })
+    expect(result).toMatchObject({ kind: 'ok', tab: 'replies', nextCursor: null, older: true })
   })
 
   it('returns error when the account lookup rejects', async () => {

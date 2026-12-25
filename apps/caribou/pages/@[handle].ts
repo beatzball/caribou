@@ -70,7 +70,7 @@ export const pageData = definePageData<HandlePageData>(async (event) => {
     try {
       const page = await bsky.fetchBlueskyProfilePage(route.actor, { tab, cursor: maxId })
       if (page.kind === 'hidden') return { kind: 'hidden', shell, handle: '' }
-      return { ...page, tab, shell, handle } as HandlePageData
+      return { ...page, tab, older: maxId !== undefined, shell, handle } as HandlePageData
     } catch (err) {
       if (bsky.isRateLimited(err)) return { kind: 'deferred', appview: bsky.publicAppView(), shell, handle: '' }
       return { ...pageError('/@:handle', 'the AppView', err, bsky.isGone(err)), shell, handle } as HandlePageData
@@ -99,7 +99,7 @@ export const pageData = definePageData<HandlePageData>(async (event) => {
     // asks for the next page by it. Mastodon pages a profile by status id.
     const nextCursor = statuses.length > 0 ? statuses[statuses.length - 1]!.id : null
     return {
-      kind: 'ok', account: sanitizeAccount(account), statuses, nextCursor, tab, shell, handle,
+      kind: 'ok', account: sanitizeAccount(account), statuses, nextCursor, tab, older: maxId !== undefined, shell, handle,
     } as HandlePageData
   } catch (err) {
     // Nothing from the refusing server reaches the page: the browser starts
@@ -182,7 +182,7 @@ export class HandlePage extends LitroPage {
       page = await publicProfilePage(data.appview, actor, { tab, cursor: query.get('max_id') ?? undefined })
       next = page.kind === 'hidden'
         ? { kind: 'hidden', shell: data.shell, handle: '' }
-        : { ...page, tab, shell: data.shell, handle }
+        : { ...page, tab, older: query.has('max_id'), shell: data.shell, handle }
     } catch (err) {
       // The segment is the address the reader typed: the message keeps it.
       next = { kind: 'error', message: String(err), shell: data.shell, handle }

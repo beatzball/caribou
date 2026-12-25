@@ -124,13 +124,20 @@ head: there they compete with the posts and with the forward from `/` (issue
 `import()`, like the router, must be added to the map by hand.
 `tests/e2e/module-preload.spec.ts` compares the links with what a page loads.
 
+**The compose dialog loads on first use** (`components/_composer.ts`). The
+shell prints only its tag. The code loads when a signed-in reader's page is
+idle, or on the first `caribou:compose`, which is kept and sent again when the
+dialog can hear it. Do not import `caribou-compose-dialog.ts` from a page or a
+component: every reader would download it. Code that must not lose anything
+when compose cannot open (Delete & redraft) awaits `composerReady()` first.
+`tests/e2e/compose-load.spec.ts` covers this.
+
 **A deploy must not strand a browser on the old build.** Vite names every
 chunk under `/_litro/assets/` by its hash, and those are cached for a year;
 the entry `/_litro/app.js` keeps its name and is served `no-cache`. The page
-loads it as `app.js?v=<hash of app.js>` (`server/lib/app-entry.ts`, through
-the `appScriptUrl` option the litro patch adds), so a browser that kept an
-old entry never meets it again. That only works while no chunk imports
-`app.js`: `vite.config.ts` keeps lit-html and Vite's preload helper out of it.
+loads it as `app.js?v=<hash of app.js>` (Litro does this), so a browser that
+kept an old entry never meets it again. That only works while no chunk imports
+`app.js`: `litroEntryPlugin()` in `vite.config.ts` keeps shared code out of it.
 A tab that stays open across a deploy loads the target URL in full when a
 page chunk fails to load (`components/_stale-build.ts`). Not once the page
 is leaving: WebKit and Firefox fail a dynamic import still loading when the
@@ -175,7 +182,8 @@ release on the router's copy make no click. A head script
    generic List title. Server and client share the guard for naming a
    Bluesky thread: both its content and profile decisions must permit it.
    Cards mark permitted author names with `data-title-name`, derived from the
-   same status on server and first client render. Title startup reads only
+   same status on server and first client render, and after that from the live
+   moderation the card's covers use. Title startup reads only
    that rendered marker, even before lazy page/card elements upgrade.
    Only the connected, visible page for the current address may refine its title; a late answer from a
    departed or hidden page cannot overwrite it. The title is ready before the
@@ -255,6 +263,9 @@ direct post is a 404 there, and private replies are missing.
    (`ThreadStore.readAsReader`), and private replies join in their place. That
    is one request per page load; a revisit asks when the last read is older
    than `READER_READ_MS` or failed. If the read fails, the public thread stays.
+   A kept thread with no page data (a private post, on Back or Forward) asks
+   for the post again too (`ThreadStore.readAgain`): a post that is gone says
+   so, and any other failure keeps the copy.
 4. **Only the context failed.** The page data has `contextFailed`. The reader's
    client reads it; anyone else gets "Could not load the rest of this thread."
    with a Retry that reloads the page. The page cache does not keep such a page.
@@ -368,6 +379,27 @@ answers people and hashtags, finds no posts, and refuses `resolve`
 server that refuses all tokenless search, the page shows the sign-in
 placeholder. The right rail has a search box (a plain GET form, so it works
 without JavaScript), and Search is in the nav rail, in More on a phone.
+
+**Follower lists** are `/@<handle>/followers` and `/@<handle>/following`
+(`<caribou-follow-list>`; the two counts on a profile open them). As for
+search, the server sends only whose list it is and which server to ask, so
+its render and the first client one say "Loading…", and the browser reads
+the list:
+1. A reader signed in on the account's network: through their own client,
+   with a Follow button in each row. `/@me/…` is always this case.
+2. Anyone else, a Mastodon account: from the server in the address, else the
+   cookie's, with no token (`fetchFollowsPublic`). A server that refuses
+   (401, 403) gives the sign-in placeholder.
+3. Anyone else, a Bluesky account: from the public AppView
+   (`signedOutFollows`). An account that asked not to be seen signed out is
+   left out, and a note at the end says that some are.
+
+"More people" loads the next page; nothing is added on its own. A Mastodon
+account can hide its lists: its server then answers an empty page and still
+sends the count, so an empty list with a count says "not available here",
+never "No followers yet". A server knows only some followers of an account
+from elsewhere; the end of that list says so and links to the account's own
+server. The rows are the ones of the People tab (`_account-row.ts`).
 
 **A content warning hides the post body.** When the shown post (the boosted
 one, for a boost) has a `spoilerText`, the card renders the warning and a
@@ -854,7 +886,9 @@ the timeline and the profile render the "Older posts" anchor while the list
 is empty and has a cursor, and the empty notice only at the real end. With a
 client, the anchor loads the next page in place until a post arrives or the
 list ends. The server and the first client render agree: both read the
-cursor.
+cursor. A page that fails shows its error and a Retry in the anchor's place,
+in both. On a profile's older page (`?max_id=`), empty reads "No older
+posts.", since the account can have newer ones.
 
 **Moderation on the card** (spec 7.4, `packages/bluesky-client` README).
 The card reads the newest copy's `bluesky.moderation` (status cache first,
@@ -997,11 +1031,10 @@ direct load, including Safari/WebKit. Its "a server-painted video" tests
 also check that the server's poster hydrates in place, equals the client's
 render, and plays by keyboard.
 
-**CSP.** The pages send no Content-Security-Policy, so nothing changed.
-A CSP added later must allow `media-src https://video.bsky.app blob:` (the
-`hls.js` player gives the `<video>` a `blob:` source) and `worker-src blob:`
-(`hls.js` starts its worker from a `blob:` URL), and
-`connect-src https://video.bsky.app` for the playlist and its segments.
+**CSP.** The page policy ("Security headers") allows `media-src https: blob:`
+(the `hls.js` player gives the `<video>` a `blob:` source), `worker-src blob:`
+(`hls.js` starts its worker from a `blob:` URL), and `connect-src https:` for
+the playlist and its segments.
 The sign-in complete page's CSP is not touched: it shows no video.
 
 ### Bluesky lists (#195)
@@ -1795,7 +1828,10 @@ exchange, uses the state up either way, and clears the cookie
 goes to `/?error=state_mismatch`; a callback with no `caribou.signin` cookie
 at all (cookies blocked, or finished in another browser) goes to
 `/?error=no_cookie`. One sign-in at a time per browser: starting a second one
-replaces the cookie, so the first one's callback fails.
+replaces the cookie, so the first one's callback fails. A client IP can start
+30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
+finished are removed at start and every hour
+(`server/plugins/state-sweep.ts`).
 
 **Completing a sign-in.** On success the callback does not redirect. It
 answers `200` with the completion page itself
@@ -1839,8 +1875,8 @@ stashed error by then). A client-side navigation to `/` is checked in
 `pages/index.ts`, with the same rules (`components/_root-forward.ts`). `/` stays for `/?add`,
 for a sign-in error (`?error=`, or the stashed `caribou.error`), and with no
 active account. With storage blocked, or without JavaScript, `/` stays the
-sign-in page. The pages send no Content-Security-Policy, so the inline script
-runs; a CSP added later must allow it (a hash or a nonce).
+sign-in page. The page policy allows the inline script by its hash
+("Security headers").
 
 **Adding an account** is `/?add`: the sign-in form, which keeps the stored
 accounts. The new account becomes active; signing in to one already stored
@@ -2177,7 +2213,10 @@ The rules, in order. Each one has a test in
    answers a public address to the check and a private one to the connect
    (DNS rebinding) cannot reach the private one. When the connection to one
    vetted address fails (refused, unreachable, timed out), the next vetted
-   address is tried. An HTTP answer or a TLS failure is final.
+   address is tried. An HTTP answer or a TLS failure is final. An address
+   that does not answer at all gets 1.5 s while another one is left. Its
+   connection is closed before anything is sent, and it is tried once more
+   if no other address connects.
 7. **Redirects are checked like the first hop.** At most 3. Each target must
    be `https:` on port 443 with no credentials. Its host name must pass all
    of rule 1 (syntax, no reserved TLD); an IP literal goes straight to the
@@ -2201,6 +2240,34 @@ The rules, in order. Each one has a test in
     `cancel()`, the request's abort signal). The signal is checked before
     each phase (TXT, then the address lookup, then each connection), so no
     phase starts after the deadline.
+
+## Security headers
+
+`server/lib/security-headers.ts` has the values.
+
+- **Every response** gets `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin` and
+  `Content-Security-Policy: frame-ancestors 'self'`
+  (`server/plugins/security-headers.ts`). A route that sets one itself wins:
+  the sign-in callback and `/signin/bluesky` are stricter. `'self'` and not
+  `'none'`: Caribou may show its own pages inside a page later. No other site
+  can frame it.
+- **`Strict-Transport-Security`** is sent only when `PUBLIC_BASE_URL` is
+  https: 30 days, for this host name only. It has no `includeSubDomains` and
+  no `preload`, since the other names of the domain belong to the operator.
+- **Pages** (HTML and page data) are `Cache-Control: private, no-cache`,
+  because they vary by the instance cookie.
+- **The page policy is report-only** (`PAGE_CSP`). The browser reports a
+  violation in its console and as a `securitypolicyviolation` event; it stops
+  nothing, and nothing is sent anywhere. Inline scripts are allowed by hash, so
+  a new head script must be added to the list in that file. Images, media and
+  requests may go to any https host: a reader's server can be any host.
+  `tests/e2e/security-headers.spec.ts` fails on a report.
+  Every route that answers with HTML calls `setPagePolicy`.
+- **No address for reports**, on purpose: a report has the address of the page
+  that a reader is on. WebKit prints an error about that on every page. Specs
+  listen with `onConsoleError` (`tests/e2e/_console.ts`), which drops that one
+  message and no other.
 
 ## Requests to other servers
 
@@ -2231,7 +2298,10 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile"), and
    so does a feed's 422 ("A feed that needs a sign-in").
-6. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
+6. **The cache of answers** (`server/lib/upstream-cache.ts`) keeps at most
+   5,000 answers and 32 M characters of JSON text. The least used go first,
+   and each one leaves the memory when its time is over.
+7. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
    `fetchFixedHost` has no address check. It has the same limits and takes a
    redirect as an error. Use it for nothing else.
 

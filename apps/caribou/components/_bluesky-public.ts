@@ -9,7 +9,7 @@
 import DOMPurify from 'dompurify'
 import type { Account, Status } from '@beatzball/caribou-mastodon-client'
 import { PURIFY_OPTS, installPurifyHooks } from '@beatzball/caribou-mastodon-client/sanitize-opts'
-import type { SignedOutProfile, SignedOutSource, SignedOutTab, SignedOutThread } from '@beatzball/caribou-bluesky-client/moderation'
+import type { SignedOutFollows, SignedOutProfile, SignedOutSource, SignedOutTab, SignedOutThread } from '@beatzball/caribou-bluesky-client/moderation'
 import { loadBlueskyModeration } from './_bluesky.js'
 import { sanitizeAccountWith, sanitizeStatusWith } from './_sanitize-shape.js'
 
@@ -43,6 +43,14 @@ export async function publicProfilePage(
 ): Promise<SignedOutProfile> {
   const m = await loadBlueskyModeration()
   return m.signedOutProfilePage(browserSource(appview), actor, opts)
+}
+
+/** A page of a follower or following list, signed out, read by the browser. */
+export async function publicFollows(
+  appview: string, actor: string, kind: 'followers' | 'following', opts: { cursor?: string | undefined },
+): Promise<SignedOutFollows> {
+  const m = await loadBlueskyModeration()
+  return m.signedOutFollows(browserSource(appview), actor, kind, opts)
 }
 
 /** A thread, signed out, read by the browser. */

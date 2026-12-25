@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { serverPageReport, watchServerPage } from './_server-page.js'
+import { onConsoleError } from './_console.js'
 
 // Hits the real fosstodon.org via the server's SSR pageData fetch (no
 // browser-level interception is possible because the fetch is in the
@@ -28,10 +29,10 @@ async function withInstanceCookie(context: BrowserContext) {
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => {
+  onConsoleError(page, (m) => {
     // A remote avatar or a media host can fail on its own; only script
     // errors say something about hydration.
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) {
+    if (!/Failed to load resource/.test(m.text())) {
       errors.push(`console: ${m.text()}`)
     }
   })

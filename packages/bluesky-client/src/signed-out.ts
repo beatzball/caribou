@@ -17,7 +17,7 @@ import { isProvenVisible } from './no-unauthenticated.js'
 import { LOGGED_OUT_PREFS, labelDefsFromServices, moderate, type LabelDefs } from './moderation.js'
 
 /** Which AppView call: the caller picks a cache TTL by it. */
-export type SignedOutCall = 'profile' | 'authorFeed' | 'thread' | 'labelDefs'
+export type SignedOutCall = 'profile' | 'authorFeed' | 'thread' | 'follows' | 'labelDefs'
 
 export interface SignedOutSource {
   /** One XRPC call to the public AppView. Throws on any failure. */
@@ -213,6 +213,10 @@ function each<T>(items: readonly T[], map: (item: T) => Status): Status[] {
 
 export type SignedOutTab = 'posts' | 'replies' | 'media'
 
+// As many as a Mastodon profile page has. The AppView's own default is 50,
+// which makes the server's HTML more than twice the size.
+const PROFILE_PAGE_SIZE = 20
+
 const AUTHOR_FILTER = { posts: 'posts_no_replies', replies: 'posts_with_replies', media: 'posts_with_media' } as const
 
 export type SignedOutProfile =
@@ -236,13 +240,50 @@ export async function signedOutProfilePage(
     bluesky: { ...mapped.bluesky!, moderation: moderate({ kind: 'profile', view }, undefined, LOGGED_OUT_PREFS, defs) },
   })
   const feed = await src.xrpc<{ feed: FeedViewPost[]; cursor?: string }>('app.bsky.feed.getAuthorFeed', {
-    actor, filter: AUTHOR_FILTER[opts.tab], includePins: 'false', cursor: opts.cursor,
+    actor, filter: AUTHOR_FILTER[opts.tab], includePins: 'false', limit: String(PROFILE_PAGE_SIZE), cursor: opts.cursor,
   }, 'authorFeed')
   const ctx = context(defs)
   const statuses = each(feed.feed, (e) => src.clean.status(signedOutStatus(mapFeedEntry(guardFeedEntry(e), ctx))))
   // An empty AppView page ends the list, even with a cursor (as in the client).
   const nextCursor = feed.feed.length > 0 ? feed.cursor ?? null : null
   return { kind: 'ok', account, statuses, nextCursor }
+}
+
+export type SignedOutFollows =
+  | {
+      kind: 'ok'
+      account: Account
+      accounts: Account[]
+      /** How many accounts of this page asked not to be seen signed out: they are left out. */
+      hidden: number
+      nextCursor: string | null
+    }
+  | { kind: 'hidden' }
+
+/** A page of the accounts that follow `actor`, or that it follows, signed out. */
+export async function signedOutFollows(
+  src: SignedOutSource, actor: string, kind: 'followers' | 'following', opts: { cursor?: string | undefined } = {},
+): Promise<SignedOutFollows> {
+  const [data, defs] = await Promise.all([
+    src.xrpc<{ subject: ProfileView; followers?: ProfileView[]; follows?: ProfileView[]; cursor?: string }>(
+      kind === 'followers' ? 'app.bsky.graph.getFollowers' : 'app.bsky.graph.getFollows',
+      { actor, limit: '50', cursor: opts.cursor }, 'follows'),
+    signedOutLabelDefs(src),
+  ])
+  if (!isProvenVisible(data.subject)) return { kind: 'hidden' }
+  const map = (view: ProfileView): Account => {
+    const a = mapAccount(view)
+    return src.clean.account({
+      ...a,
+      bluesky: { ...a.bluesky!, moderation: moderate({ kind: 'profile', view }, undefined, LOGGED_OUT_PREFS, defs) },
+    })
+  }
+  const views = (kind === 'followers' ? data.followers : data.follows) ?? []
+  const visible = views.filter(isProvenVisible)
+  return {
+    kind: 'ok', account: map(data.subject), accounts: visible.map(map), hidden: views.length - visible.length,
+    nextCursor: views.length > 0 ? data.cursor ?? null : null,
+  }
 }
 
 export interface SignedOutThread {

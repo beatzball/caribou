@@ -2,12 +2,13 @@ import { LitElement, html, css, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { effect } from '@preact/signals-core'
-import { canActOn, resourceNetwork, type Account, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
+import { canActOn, resourceNetwork, type Account, type Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUser, createAccountCache, createProfileStore,
   type ProfileStore, type ProfileTab,
 } from '@beatzball/caribou-state'
 import { createIntersectionObserver, type CaribouIntersectionObserver } from '@beatzball/caribou-ui-headless'
+import { resolveAccount } from './_resolve-account.js'
 import { isElsewhere, loadReaderViewFrom } from './_shell.js'
 import './caribou-button.js'
 import './caribou-profile-header.js'
@@ -20,15 +21,12 @@ export interface ProfileInitial {
   /** Where the next page starts, as the server's page named it: opaque. */
   nextCursor: string | null
   tab: ProfileTab
+  /** True for an older page (`?max_id=`): empty, it is the end of the list, not an account with no posts. */
+  older?: boolean
 }
 
-// A remote account the reader's server has not seen yet: a search with
-// `resolve` makes the server fetch it. Only an exact match counts. A failed
-// search throws: that is a fault, not "not found".
-async function resolveAccount(client: CaribouClient | null, handle: string): Promise<Account | null> {
-  if (!client || !handle.includes('@')) return null
-  const found = await client.search({ q: handle, type: 'accounts', resolve: true, limit: 1 })
-  return found.accounts.find((a) => a.acct.toLowerCase() === handle.toLowerCase()) ?? null
+const EMPTY: Record<ProfileTab, string> = {
+  posts: 'No posts yet.', replies: 'No posts or replies yet.', media: 'No media yet.',
 }
 
 function sameItems(a: readonly Status[], b: readonly Status[]): boolean {
@@ -44,7 +42,13 @@ export class CaribouProfile extends LitElement {
     ul { list-style: none; margin: 0; padding: 0; }
     /* A card hidden by a filter, a mute or a block takes its row with it. */
     li:has(> caribou-status-card[hidden]) { display: none; }
-    .loading, .missing, .failed { padding: var(--space-4); color: var(--fg-muted); }
+    ul:focus-visible, li:focus-visible, .empty:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .posts-failed {
+      display: flex; align-items: center; gap: var(--space-2);
+      padding: var(--space-4); color: var(--danger);
+    }
+    .posts-failed [role="alert"] { flex: 1; }
+    .loading, .missing, .failed, .empty { padding: var(--space-4); color: var(--fg-muted); }
     .missing, .failed p { margin: 0; }
     .missing a, .failed a { color: var(--accent); overflow-wrap: anywhere; }
     .failed caribou-button { margin-top: var(--space-2); }
@@ -97,6 +101,14 @@ export class CaribouProfile extends LitElement {
   // The reader's server could not answer the lookup (not a 404): a 500, a
   // network failure, or a failed search. The account can exist.
   @state() private failed = false
+
+  // Why the last page did not load. `nextCursor` says which page it was: set,
+  // an older one; null, the first.
+  @state() private errorMsg: string | null = null
+  // Set while a Retry of a page runs. The store clears its error as the retry
+  // starts; the error block stays in place with a busy button until it is
+  // done, so the button the reader pressed keeps focus (as in the timeline).
+  @state() private retrying = false
 
   private store: ProfileStore | null = null
   private dispose: (() => void) | null = null
@@ -191,6 +203,7 @@ export class CaribouProfile extends LitElement {
       if (!sameItems(next, this.statuses)) this.statuses = next
       this.hasMore = store.hasMore.value
       this.nextCursor = store.nextCursor.value
+      this.errorMsg = store.error.value ? store.error.value.message || "Couldn't load posts." : null
       this.syncCanFetch()
     })
     this.live = true
@@ -259,8 +272,7 @@ export class CaribouProfile extends LitElement {
     // target only when its state changes. Observe again to get a fresh
     // report and keep loading until the anchor leaves the viewport or the
     // profile ends (the anchor is then no longer rendered). Not after a
-    // failed load: the profile shows no error state, so the anchor stays in
-    // view and a fresh report would retry the failing request without end.
+    // failed load: the error and its Retry are in the anchor's place.
     if (this.store?.error.value) return
     if (this.io && this.observedSentinel?.isConnected) {
       this.io.disconnect()
@@ -305,6 +317,43 @@ export class CaribouProfile extends LitElement {
     void this.start()
   }
 
+  private onRetryPosts = async (e: Event) => {
+    const store = this.store
+    if (!store || this.retrying || this.errorMsg === null || !this.canFetch) return
+    const button = e.currentTarget as HTMLElement
+    const hadFocus = this.shadowRoot?.activeElement === button
+    const before = this.statuses.length
+    this.retrying = true
+    try {
+      await (store.nextCursor.peek() === null ? store.load() : store.loadMore())
+    } finally {
+      this.retrying = false
+    }
+    await this.updateComplete
+    // Failed again: the same button is still there, and still focused.
+    if (!hadFocus || button.isConnected) return
+    // It worked and the button is gone. Focus must not fall to the page: it
+    // goes to the first post that came in, or the last one there is; for a
+    // first page, to the list or the empty message.
+    const list = this.renderRoot.querySelector<HTMLElement>('.posts ul')
+    const target = (before > 0 ? list?.children[before] ?? list?.children[before - 1] : null)
+      ?? this.renderRoot.querySelector('.empty') ?? list
+    if (!(target instanceof HTMLElement)) return
+    target.setAttribute('tabindex', '-1')
+    target.focus()
+  }
+
+  private renderPostsFailed() {
+    // The alert is empty while a Retry runs, so that a retry that fails again
+    // puts the message back as new text and a screen reader says it again.
+    // No Retry for a session that must not page this profile.
+    return html`<div class="posts-failed"><div role="alert">${this.retrying ? '' : this.errorMsg}</div>
+      ${this.canFetch
+        ? html`<caribou-button variant="secondary" data-action="retry" ?loading=${this.retrying}
+            @click=${this.onRetryPosts}>Retry</caribou-button>`
+        : nothing}</div>`
+  }
+
   override render() {
     const account = this.live ? this.account : (this.initial?.account ?? null)
     if (!account && this.failed) return this.renderFailed()
@@ -322,6 +371,12 @@ export class CaribouProfile extends LitElement {
     const nextHref = hasMore && nextCursor != null
       ? `/@${linkHandle}?tab=${this.tab}&max_id=${encodeURIComponent(nextCursor)}`
       : null
+    // An older page that failed is a plain link again for a reader who cannot
+    // page in place: the server can load it.
+    const failed = this.live && (this.errorMsg !== null || this.retrying)
+      && (this.canFetch || nextHref === null)
+    // An empty page with more behind it is not the end (the link is there).
+    const empty = !failed && nextHref === null && statuses.length === 0
     // `repeat` keys each row by status id, so a new page or a reordered list
     // moves the existing cards instead of rebuilding them — a card that is
     // rebuilt fetches its avatar again.
@@ -339,7 +394,11 @@ export class CaribouProfile extends LitElement {
               instance=${this.instance || this.accountServer} filter-context="account"></caribou-status-card
           ></li>`)}
         </ul>
-        ${nextHref
+        ${failed
+          ? this.renderPostsFailed()
+          : empty
+          ? html`<div class="empty">${this.initial?.older ? 'No older posts.' : EMPTY[this.tab]}</div>`
+          : nextHref
           ? html`<a href=${nextHref} rel="next" data-sentinel @click=${this.onSentinelClick}>Older posts →</a>`
           : nothing}
       </div>

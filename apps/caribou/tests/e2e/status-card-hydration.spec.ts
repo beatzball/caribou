@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SSR_CW_STATUS, SSR_CW_STATUS_CARD, SSR_STATUS, SSR_STATUS_CARD } from './_status-card-ssr.js'
+import { onConsoleError } from './_console.js'
 
 // The status card is the first shared-control consumer the server renders:
 // four `<caribou-icon-button>`s per card, each with a nested `<caribou-icon>`,
@@ -108,7 +109,7 @@ async function replay(
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  onConsoleError(page, (m) => { errors.push(m.text()) })
   return errors
 }
 

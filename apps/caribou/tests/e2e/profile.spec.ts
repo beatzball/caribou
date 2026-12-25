@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './_fixtures.js'
 import { livePage, serverPageReport, watchServerPage } from './_server-page.js'
+import { onConsoleError } from './_console.js'
 
 const ACCOUNT = {
   id: 'a1', username: 'alice', acct: 'alice', display_name: 'Alice Example',
@@ -47,8 +48,8 @@ async function signIn(page: Page) {
 function trackErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text())
+  onConsoleError(page, (m) => {
+    if (!/Failed to load resource/.test(m.text())) errors.push(m.text())
   })
   return errors
 }
@@ -145,6 +146,46 @@ test.describe('/@me — own profile', () => {
     await expect(page.locator('caribou-profile-tabs a[aria-current="page"]')).toHaveText('media')
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/@me?tab=media')
     await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+  })
+
+  test('signed in: an empty tab says so', async ({ page }) => {
+    await signIn(page)
+    await page.route('**/api/v1/accounts/lookup*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ACCOUNT) }))
+    await page.route('**/api/v1/accounts/a1/statuses*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
+    await page.goto('/@me?tab=media')
+    await settled(page)
+    await expect(page.getByText('No media yet.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  })
+
+  test('signed in: an older page that fails shows an error, and Retry loads it in place', async ({ page }) => {
+    await signIn(page)
+    await page.route('**/api/v1/accounts/lookup*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ACCOUNT) }))
+    let broken = true
+    await page.route('**/api/v1/accounts/a1/statuses*', (route) => {
+      const maxId = new URL(route.request().url()).searchParams.get('max_id')
+      if (maxId && broken) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' })
+      const body = maxId === 's2' ? [makeStatus('s1', '<p>older post</p>')]
+        : maxId ? [] : [makeStatus('s2', '<p>newest post</p>')]
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    })
+    await page.goto('/@me')
+    await settled(page)
+    await expect(page.getByText('newest post')).toBeVisible()
+    await page.mouse.wheel(0, 2000)
+    const retry = page.getByRole('button', { name: 'Retry' })
+    await expect(retry).toBeVisible()
+    await expect(page.locator('caribou-profile [role="alert"]')).not.toBeEmpty()
+    await expect(page.locator('caribou-profile a[rel="next"]')).toHaveCount(0)
+    await expect(page.getByText('newest post')).toBeVisible()
+
+    broken = false
+    await retry.click()
+    await expect(page.getByText('older post', { exact: true })).toBeVisible()
+    await expect(retry).toHaveCount(0)
   })
 })
 

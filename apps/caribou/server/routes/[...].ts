@@ -5,7 +5,6 @@ import { routes, pageModules } from '#litro/page-manifest';
 import { TOKENS_HEAD } from '../lib/tokens-head.js';
 import { BASE_HEAD } from '../lib/base-head.js';
 import { matchRoute } from '../lib/match-route.js';
-import { APP_SCRIPT_URL } from '../lib/app-entry.js';
 import { withModulePreloads } from '../lib/module-preload.js';
 import { withPageStatus } from '../lib/page-status.js';
 import { brandHead } from '../lib/brand-head.js';
@@ -20,6 +19,7 @@ import { NETWORK_HEAD } from '../lib/network-head.js';
 import { TIMELINE_SPLASH_HEAD } from '../lib/timeline-splash-head.js';
 import { routeTitle } from '../../components/_route-title.js';
 import { escapeTitle, withRouteTitle } from '../lib/route-title.js';
+import { setPagePolicy } from '../lib/security-headers.js';
 import { SPLASH_TARGETS } from '../../components/_splash.js';
 
 // Addresses for a program, not for a person: a missing one gets no page.
@@ -40,6 +40,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const { route: matched, params } = result;
+
+  setPagePolicy(event);
+
+  // The page varies by cookie, so only the reader's own browser may keep it.
+  setResponseHeader(event, 'cache-control', 'private, no-cache');
 
   // The Bluesky callback (spec 5.5): the code is in the fragment, but the
   // page must not be cached or send the URL on as a referrer.
@@ -89,7 +94,6 @@ export default defineEventHandler(async (event) => {
         : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + brandHead(resolveOrigin(event)) + THEME_HEAD + TEXT_SIZE_HEAD + ACCENT_HEAD + PRESS_HEAD
         + NETWORK_HEAD,
     },
-    appScriptUrl: APP_SCRIPT_URL,
     skipLinks: [{ label: 'Skip to content', href: '#caribou-main' }],
   });
   return handler(event);

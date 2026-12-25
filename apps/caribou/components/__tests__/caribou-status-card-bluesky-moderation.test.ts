@@ -6,7 +6,7 @@ import {
   LABELER_UNAVAILABLE, MODERATION_FAILED, UNKNOWN_LABEL, isNoUnauthenticated,
 } from '@beatzball/caribou-bluesky-client/moderation'
 import {
-  activeUserKey, addUserSession, statusCache, users,
+  activeUserKey, addUserSession, cacheStatus, statusCache, users,
 } from '@beatzball/caribou-state'
 import {
   externalView, feedGeneratorView, videoView,
@@ -103,6 +103,40 @@ describe('fail-closed reason names', () => {
       expect(asksNoUnauthenticated({ bluesky: { labels } })).toBe(isNoUnauthenticated({ labels }))
     }
     expect(asksNoUnauthenticated({})).toBe(false)
+  })
+})
+
+// The tab's title reads the author's name only from this marker (#321).
+describe('the author marker for the tab title follows the live decision', () => {
+  const marked = (el: Element) => $(el, '.author strong')?.hasAttribute('data-title-name')
+  // The author's own decision permits the name; only the post's changes.
+  const read = async (view: object): Promise<Status> => {
+    const [s, { bluesky }] = await Promise.all([mappedPost(view, WARN), mappedPost(post(), WARN)])
+    return { ...s, account: { ...s.account, bluesky: { ...s.account.bluesky!, moderation: bluesky!.moderation! } } }
+  }
+  const clean = () => read(post())
+  const covered = () => read(post({ labels: [label('!warn', BSKY_LABELER)] }))
+
+  it('uncovered after the thread was read: the name is allowed', async () => {
+    signIn(WARN)
+    const el = await mount(await covered(), 'focused')
+    expect(marked(el)).not.toBe(true)
+    cacheStatus(await clean())
+    await settle(el)
+    expect(marked(el)).toBe(true)
+  })
+
+  it('covered after the thread was read: not allowed, also when the reader opens the post', async () => {
+    signIn(WARN)
+    const el = await mount(await clean(), 'focused')
+    expect(marked(el)).toBe(true)
+    cacheStatus(await covered())
+    await settle(el)
+    expect(marked(el)).not.toBe(true)
+    $(el, '.filter-toggle')?.click()
+    await settle(el)
+    expect($(el, '.author strong')).not.toBeNull()
+    expect(marked(el)).toBe(false)
   })
 })
 

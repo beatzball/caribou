@@ -11,6 +11,7 @@ import { brokenNativeHls, noNewTab, routeHlsFixture } from './_hls-fixture.js'
 import {
   HANA_SECRETS, NORA_SECRETS, PARTIAL_SECRETS,
 } from '../../../../packages/bluesky-client/src/__fixtures__/ssr-appview.js'
+import { onConsoleError } from './_console.js'
 
 // Bluesky profiles and threads as the server paints them signed out (app
 // README, "Bluesky SSR"). This spec starts its own server from the build,
@@ -106,8 +107,8 @@ async function settled(page: Page) {
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`)
+  onConsoleError(page, (m) => {
+    errors.push(`console: ${m.text()}`)
   })
   return errors
 }
@@ -160,6 +161,14 @@ test.describe('the server response', () => {
     const thread = await body('/@broken.example.com/3kanything')
     expect(thread.status).toBe(502)
     expect(thread.text).toContain('<caribou-app-shell')
+  })
+
+  test('an account or a post that the AppView does not have: 404', async () => {
+    for (const path of ['/@nobody.example.com', '/@alice.example.com/3knosuchpost']) {
+      const { status, text } = await body(path)
+      expect(status, path).toBe(404)
+      expect(text).toContain('<caribou-app-shell')
+    }
   })
 
   test('the server fetches only the fixture AppView', async () => {
