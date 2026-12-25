@@ -46,12 +46,29 @@ export interface StaleBuildEnv {
   /** The build this document runs, from the entry's `?v=`. */
   version: () => string
   online: () => boolean
+  /** Whether the server answers now. Asks the network, not the browser's flag. */
+  answers: () => Promise<boolean>
+}
+
+const ANSWER_LIMIT_MS = 5000
+
+async function serverAnswers(): Promise<boolean> {
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(), ANSWER_LIMIT_MS)
+  try {
+    return (await fetch('/api/health', { cache: 'no-store', signal: limit.signal })).ok
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 const browserEnv: StaleBuildEnv = {
   assign: (href) => location.assign(href),
   version: documentBuildVersion,
   online: () => navigator.onLine !== false,
+  answers: serverAnswers,
 }
 
 /**
@@ -121,12 +138,15 @@ interface RouteWithAction {
  * router as before.
  *
  * When a load would not help (offline, or this build's chunk stays missing),
- * `failed` tells the reader and resolves when they want another try. The
- * router waits meanwhile; a move to another page overtakes the wait. Without
- * `failed`, or when it returns null, the error goes on to the router.
+ * `failed` tells the reader and returns true. The router then waits; a move to
+ * another page overtakes the wait. `failed` gets the function for its Retry:
+ * that asks the server, and loads the page when it answers. The reader asked,
+ * so neither `navigator.onLine` (some systems get it wrong) nor an earlier
+ * try stops it. Without `failed`, or when it returns false, the error goes on
+ * to the router.
  */
 export function withStaleBuildReload<R extends RouteWithAction>(
-  routes: R[], env?: StaleBuildEnv, failed?: () => Promise<void> | null,
+  routes: R[], env: StaleBuildEnv = browserEnv, failed?: (retry: () => Promise<boolean>) => boolean,
 ): R[] {
   return routes.map((route) => {
     const action = route.action
@@ -135,8 +155,8 @@ export function withStaleBuildReload<R extends RouteWithAction>(
       ...route,
       action: async () => {
         const { pathname } = location
-        for (;;) try {
-          return await action()
+        try {
+          await action()
         } catch (err) {
           if (!isModuleLoadError(err)) throw err
           // The reader went on to another page while this one loaded. The
@@ -151,9 +171,16 @@ export function withStaleBuildReload<R extends RouteWithAction>(
           // The page is going away. Keep the router waiting rather than let
           // it mount an element whose class never loaded.
           if (reloadOnce(location.href, env)) return new Promise<never>(() => {})
-          const retry = failed?.()
-          if (!retry) throw err
-          await retry
+          const retry = async () => {
+            if (!await env.answers()) return false
+            if (location.pathname === pathname) {
+              reloading = true
+              env.assign(location.href)
+            }
+            return true
+          }
+          if (failed?.(retry)) return new Promise<never>(() => {})
+          throw err
         }
       },
     }

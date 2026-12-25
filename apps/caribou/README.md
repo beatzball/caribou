@@ -153,7 +153,9 @@ a real engine yet; #322).
 When a full load would not help (offline, or the chunk is missing in this
 build too), `caribou-load-failed.ts` takes the place of the old page, with the
 shell and a Retry button. The router has set the address by then, so the old
-page must not stay under it. On a full load the server's page stays.
+page must not stay under it. Retry asks `/api/health` and loads the page when
+it answers, whatever `navigator.onLine` says; nothing retries by itself. On a
+full load the server's page stays.
 During a rolling deploy the HTML of one build can reach the other for its
 entry; any query other than none or exactly this build's `?v=` is answered
 `no-store` (`server/plugins/app-entry-cache.ts`), so no browser keeps the

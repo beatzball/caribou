@@ -97,7 +97,7 @@ if (outlet) {
   // (`server/lib/press-head.ts`).
   outlet.beforeSwap = holdWhilePressed(window, earlyPresses())
   startRouteTitles(outlet)
-  outlet.routes = withStaleBuildReload(routes, undefined, () => showLoadFailed(outlet))
+  outlet.routes = withStaleBuildReload(routes, undefined, (retry) => showLoadFailed(outlet, retry))
 } else {
   console.warn('[litro] <litro-outlet> not found — router will not start.')
 }

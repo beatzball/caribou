@@ -23,21 +23,40 @@ test('offline, a page that is not loaded yet says so, and Retry opens it', async
   await expect(page.locator('page-about')).toHaveCount(0)
   await expect(page.locator('litro-outlet')).toBeFocused()
 
-  // Still offline: the message comes back. It is a new element; wait for that,
-  // or this Retry could still run when the network returns.
-  await page.evaluate(() => document.querySelector('caribou-load-failed')!.setAttribute('data-first', ''))
-  await alert.getByRole('button', { name: 'Retry' }).click()
-  await page.locator('caribou-load-failed:not([data-first])').waitFor()
-  await expect(alert).toBeVisible()
+  // Still offline: the message stays, and says so. (Playwright's offline
+  // Firefox answers a fetch with an empty 200, so fail this one here.)
+  await page.route('**/api/health', (route) => route.abort())
+  const retry = page.getByRole('button', { name: 'Retry' })
+  // With the keyboard: Safari does not focus a button on a click.
+  await retry.press('Enter')
+  await expect(alert).toContainText('does not answer')
+  await expect(retry).toBeFocused()
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)
 
-  // The browser remembers the failed import, so this Retry ends in a full
-  // load: for a moment there is a second, hidden copy of the page.
+  await page.unroute('**/api/health')
   await context.setOffline(false)
-  await alert.getByRole('button', { name: 'Retry' }).click()
+  await retry.click()
   await expect(page.locator('litro-outlet > page-settings:not([hidden])')).toBeVisible()
   await expect(alert).toHaveCount(0)
   await expect(page).toHaveTitle('Settings · Caribou')
+})
+
+test('back online, the message stops saying offline and waits for Retry, which works when the browser still says offline', async ({ page, context }) => {
+  await page.goto('/about')
+  await settled(page)
+  await context.setOffline(true)
+  await nav(page, 'Settings').click()
+  const alert = page.getByRole('alert').filter({ hasText: 'This page could not load' })
+  await expect(alert).toContainText('You are offline')
+  await context.setOffline(false)
+  await expect(alert).not.toContainText('offline')
+  await expect(alert).toBeVisible()
+
+  // Some systems report offline while the network works.
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { get: () => false }))
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.locator('litro-outlet > page-settings:not([hidden])')).toBeVisible()
+  await expect(alert).toHaveCount(0)
 })
 
 test('offline, Back from the message shows the page the reader left', async ({ page, context }) => {
@@ -57,10 +76,23 @@ test('offline, Back from the message shows the page the reader left', async ({ p
 })
 
 test('on a full load the page from the server stays when its code cannot load', async ({ page }) => {
-  await page.route(/\/_litro\/assets\/about-[\w-]+\.js$/, (route) => route.fulfill({ status: 404, body: 'not found' }))
+  let blocked = 0
+  await page.route(/\/_litro\/assets\/about-[\w-]+\.js$/, (route) => {
+    blocked++
+    return route.fulfill({ status: 404, body: 'not found' })
+  })
+  let documents = 0
+  page.on('response', (response) => { if (new URL(response.url()).pathname === '/about') documents++ })
   await page.goto('/about')
-  // One reload is the stale-build recovery; then the page stays.
-  await page.waitForTimeout(1500)
+  // The first failure loads the page once more (the stale-build recovery).
+  // After the second one the page stays.
+  await expect.poll(() => documents).toBe(2)
+  // WebKit takes the second 404 from its memory, without a request.
+  expect(blocked).toBeGreaterThan(0)
+  await page.locator('body > caribou-update-notice').waitFor({ state: 'attached' })
+  await page.waitForTimeout(500)
+  expect(documents).toBe(2)
+  expect(await page.evaluate(() => customElements.get('page-about') === undefined)).toBe(true)
   await expect(page.getByRole('heading', { name: 'About' })).toBeVisible()
   await expect(page.getByText('This page could not load')).toHaveCount(0)
 })
