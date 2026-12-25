@@ -5,6 +5,7 @@ import { TOKENS_HEAD } from '../lib/tokens-head.js';
 import { BASE_HEAD } from '../lib/base-head.js';
 import { matchRoute } from '../lib/match-route.js';
 import { APP_SCRIPT_URL } from '../lib/app-entry.js';
+import { withModulePreloads } from '../lib/module-preload.js';
 import { ICONS_HEAD, PAGE_TITLE, brandHead } from '../lib/brand-head.js';
 import { resolveOrigin } from '../lib/public-origin.js';
 import { ROOT_FORWARD_HEAD } from '../lib/root-forward-head.js';
@@ -55,7 +56,7 @@ export default defineEventHandler(async (event) => {
 
   const handler = createPageHandler({
     route: matched,
-    pageModule: withRouteTitle(pageModules[matched.filePath]!, url),
+    pageModule: withModulePreloads(withRouteTitle(pageModules[matched.filePath]!, url), matched.filePath),
     // `routeMeta.head` is appended into every page's <head> by Litro's
     // shell builder. We inline two stylesheets here:
     //   • TOKENS_HEAD — design-token CSS variables (`var(--bg-0)` etc.).
