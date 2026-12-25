@@ -225,6 +225,11 @@ both networks. These add to them:
   Bookmarks take the feed-order path too; the real client answers a
   bookmarks check with an empty page, so bookmarks never fill the
   new-posts banner.
+  `readAhead(enough, max)` reads older pages before the reader gets to them.
+  The posts wait in `ahead`; `loadMore` takes them from there,
+  `TIMELINE_AHEAD_STEP` at a time, with no request. A failure only stops it,
+  and `loadMore` then asks for that page itself. A list that starts again
+  drops them.
 - `createThreadStore(client, statusId, opts)` — focused status + ancestors
   + descendants, fetched in parallel. Each half is published as soon as it
   is ready and fails on its own; `load()` after a failure asks only for the
@@ -250,6 +255,22 @@ both networks. These add to them:
   request. An answer that lands after the active account changed is still
   stored under the account that read it. A Mastodon client (by `capabilities.network`)
   stores nothing and answers `[]`. Read only: nothing here writes prefs.
+
+**The place on Home** (`home-place.ts`)
+
+Up to where an account has read Home: `homePlace` in its prefs, so a sign-out
+removes it and a 401 keeps it (rules 4 and 6).
+
+- `homePlaceAtLoad(userKey)` — where Home ends for a page that loads now.
+  Null on a first visit. For `HOME_VISIT_MS` (30 minutes) after the place
+  first moved in a visit it answers the place from before, so a reload shows
+  the same posts.
+- `homePlace(userKey)` — the place as it is stored now.
+- `moveHomePlace(userKey, place, order)` — never moves it back: another tab
+  may have read further. `startHomeFromToday(userKey)` may.
+- `placeIndex(list, place, order)` — the first post at or below the place.
+  A sorted timeline compares ids, so a deleted post does no harm. Feed order
+  looks for the post, then goes by time.
 
 **Glue**
 
