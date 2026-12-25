@@ -156,7 +156,7 @@ export async function openPage(page: Page, path: string, ready: string) {
 /** `/?add`, the sign-in form of a signed-in reader, with a long server name typed. */
 export async function openSignin(page: Page) {
   await gotoSettled(page, '/?add')
-  await page.getByLabel('Your handle, or your server').fill('@alice@a-long-name-for-a-server.example.social')
+  await page.getByLabel('Sign in with your handle or server').fill('@alice@a-long-name-for-a-server.example.social')
   await expect(page.getByRole('button', { name: /^Continue to a-long-name/ })).toBeVisible()
 }
 

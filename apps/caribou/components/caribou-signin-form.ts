@@ -162,37 +162,53 @@ async function go(add: boolean): Promise<void> {
   await last
 }
 
+const ARROW = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`
+
 /**
  * The one sign-in field (README, "Signing in"): `@name@server`, the name of a
- * server, or a Bluesky handle. The text under it says where the reader goes
+ * server, or a Bluesky handle, with the arrow that sends it. The text under it says where the reader goes
  * next. Nothing is asked of any server while they type.
  */
 @customElement('caribou-signin-form')
 export class CaribouSigninForm extends LitElement {
   static override styles = [boxReset, noScriptText, css`
     :host { display: block; }
-    form { display: flex; flex-direction: column; gap: var(--space-2); max-width: 400px; margin: 0 auto; }
+    form { display: flex; flex-direction: column; gap: var(--space-2); }
     label { color: var(--fg-0); font-weight: 600; }
+    .field {
+      display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1);
+      border: 1px solid var(--input-border); border-radius: var(--radius-lg); background: var(--bg-1);
+    }
+    .field:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
     /* font: inherit, as every other field: the browser's own input font
        is a fixed size, which would not follow the text size setting. Never
        under 16px: iOS zooms the page into a smaller focused field (README,
        Text size). */
     input {
-      font: inherit; font-size: max(1em, 16px); min-block-size: 48px;
-      padding: var(--space-2) var(--space-3); border-radius: var(--radius-md);
-      border: 1px solid var(--input-border); background: var(--bg-1); color: var(--fg-0);
+      flex: 1; min-inline-size: 0; min-block-size: 44px;
+      font: inherit; font-size: max(1em, 16px); padding: var(--space-2) var(--space-3);
+      border: 0; border-radius: var(--radius-md); outline: 0; background: none; color: var(--fg-0);
     }
     input::placeholder { color: var(--fg-muted); opacity: 1; }
-    input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    caribou-button { --caribou-button-size: 2.75rem; }
-    caribou-button::part(button) { overflow-wrap: anywhere; }
-    /* Room for the longest usual answer, so the button does not move as the reader types. */
-    .next { min-block-size: 6.5em; color: var(--fg-1); overflow-wrap: anywhere; }
+    /* Quiet with no text, but never out of use: a press says what to type. */
+    #go { flex: none; --caribou-button-size: 44px; }
+    #go[variant="secondary"] { --caribou-button-bg: var(--bg-2); }
+    #go::part(button) { inline-size: 44px; padding: 0; transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+    #go[variant="secondary"]::part(button) { border-color: var(--input-border); }
+    #go[variant="primary"]::part(button) { opacity: 1; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent); }
+    #go::part(spinner) { inline-size: 20px; block-size: 20px; }
+    #go svg { inline-size: 22px; block-size: 22px; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { #go::part(button) { transition: none; } }
+    /* Room for two lines, the longest usual answer. The field is above it, so
+       a longer one (the question, an error) moves nothing the reader uses. */
+    .next { min-block-size: 2.8em; font-size: 0.9375rem; line-height: 1.4; color: var(--fg-0); overflow-wrap: anywhere; }
     .next p { margin: 0; }
-    .next b { color: var(--fg-0); }
     .choice { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
     .choice caribou-button { flex: 1 1 10rem; }
-    [role="alert"] { color: var(--danger); }
+    .choice caribou-button::part(button) { overflow-wrap: anywhere; }
+    /* On the front page's scene, the red alone is not clear enough. */
+    [role="alert"] { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-1); color: var(--danger); }
+    [role="alert"] + p { margin-block-start: var(--space-2); }
     .vh {
       position: absolute; width: 1px; height: 1px; overflow: hidden;
       clip-path: inset(50%); white-space: nowrap;
@@ -306,7 +322,7 @@ export class CaribouSigninForm extends LitElement {
 
   // Only the part that shows: the text for a page without JavaScript is hidden.
   private speak = () => {
-    this.spoken = this.renderRoot.querySelector('.needs-script')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+    this.spoken = this.renderRoot.querySelector('.next .needs-script')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
   }
 
   private onSubmit = (e: SubmitEvent) => {
@@ -347,16 +363,16 @@ export class CaribouSigninForm extends LitElement {
     if (error && !asking) return alert
     switch (target.kind) {
       case 'mastodon':
-        return html`<p><b>${target.server}</b> opens, and you sign in there. Caribou does not see your password.</p>`
+        return html`<p>You sign in at <b>${target.server}</b>. Caribou does not see your password.</p>`
       case 'bluesky':
-        return html`<p>You sign in as <b>${target.account}</b> on Bluesky. Caribou does not see your password.</p>`
+        return html`<p>You sign in on <b>Bluesky</b>. Caribou does not see your password.</p>`
       case 'unclear':
-        if (!asking) return html`<p>Caribou checks if <b>${target.host}</b> is a Mastodon server or on Bluesky when you continue.</p>`
+        if (!asking) return html`<p>Caribou checks what <b>${target.host}</b> is when you continue.</p>`
         return [alert, this.renderQuestion(target.host, target.url)]
       case 'incomplete':
-        return html`<p>Go on: type the full handle, or the name of your server.</p>`
+        return html`<p>Go on: the full handle, or the name of your server.</p>`
       case 'empty':
-        return html`<p>One field for both networks. For Bluesky, type a handle like alice.bsky.social.</p>`
+        return html`<p>Mastodon or Bluesky, like alice.bsky.social.</p>`
     }
   }
 
@@ -371,15 +387,18 @@ export class CaribouSigninForm extends LitElement {
     // Enter submits only while this is the form's one text field.
     return html`
       <form novalidate @submit=${this.onSubmit} @focusin=${this.onFocusin}>
-        <label for="account">Your handle, or your server</label>
-        <input id="account" type="text" autocomplete="username" autocapitalize="none" autocorrect="off"
-          spellcheck="false" placeholder="@alice@example.social" aria-describedby="next" @input=${this.onInput} />
+        <label for="account">Sign in with your handle or server</label>
+        <div class="field">
+          <input id="account" type="text" autocomplete="username" autocapitalize="none" autocorrect="off"
+            spellcheck="false" placeholder="@alice@example.social" aria-describedby="next" @input=${this.onInput} />
+          <caribou-button id="go" class="needs-script" type="submit" variant=${target.kind === 'empty' ? 'secondary' : 'primary'}
+            label=${busy ? 'Connecting…' : `Continue${to}`} ?loading=${busy}>${busy ? nothing : ARROW}</caribou-button>
+        </div>
         <div class="next" id="next">
           <p class="no-script">To sign in, turn on JavaScript. You can read without it.</p>
           <div class="needs-script">${this.renderNext(target)}</div>
         </div>
         <span class="vh" role="status">${this.spoken || nothing}</span>
-        <caribou-button id="go" class="needs-script" variant="primary" type="submit" ?loading=${busy}>${busy ? 'Connecting…' : `Continue${to}`}</caribou-button>
       </form>
     `
   }

@@ -68,11 +68,13 @@ export function contrastChecks() {
               ? (target: ReturnType<typeof page.locator>) => expectText(target, '::placeholder')
               : expectBoundary
             const signin = await mount(page, 'caribou-signin-form')
-            await check(signin.locator('input'))
+            // The box around the text and the arrow is what shows as the field.
+            const field = signin.locator(kind === 'placeholders' ? 'input' : '.field')
+            await check(field)
             if (kind === 'boundaries') {
               for (const surface of ['--bg-1', '--bg-2']) {
                 await signin.evaluate((el, surface) => { (el as HTMLElement).style.background = `var(${surface})` }, surface)
-                await check(signin.locator('input'))
+                await check(field)
               }
             }
             const search = await mount(page, 'caribou-search')

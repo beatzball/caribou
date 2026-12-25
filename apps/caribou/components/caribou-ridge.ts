@@ -45,20 +45,31 @@ export class CaribouRidge extends LitElement {
     .scene { position: absolute; inset: 0; overflow: hidden; background: var(--s0); }
     /* The herd stays at the bottom, at the same size, however tall the content is. */
     .scene > svg {
-      position: absolute; inset-block-end: 0; inset-inline-start: 50%; transform: translateX(-50%);
+      /* One pixel lower: a line of the sky showed under it at some heights. */
+      position: absolute; inset-block-end: -1px; inset-inline-start: 50%; transform: translateX(-50%);
       height: 100%; max-height: 820px; overflow: visible;
       /* Not wider: the drawing grows with it, and the herd would stand
          behind the words. The land goes on outside of the box. */
       width: min(100%, 1640px);
     }
-    .content { position: relative; padding-block-end: 250px; }
+    .content { position: relative; padding-block-end: 264px; }
+    /* The full light. The words stand on it: with more, they are under 4.5:1.
+       The blue strands are the brightest ones that the words can reach. */
+    .lights { opacity: 0.88; }
+    .a2 { opacity: 0.84; }
     .stop { position: absolute; inset-block-end: var(--space-2); inset-inline-end: var(--space-4); --caribou-button-size: 44px; }
-    /* Beside the sign-in, the card would cut the moon off: it stands in the
-       open sky there, smaller, and above the heading at every text size. On a narrow page it sets behind the ridge. */
-    @media (min-width: 861px) { .moon { transform-box: fill-box; transform-origin: center; transform: translate(-240px, -390px) scale(0.62); } }
+    /* On a narrow page the moon of the drawing sets behind the ridge, below
+       the words. On a wide page it stands in the open sky, above the heading.
+       It holds on to the top there: the drawing holds on to the bottom, and
+       would carry it into the heading when the words need more room. */
+    .high { display: none; }
+    @media (min-width: 861px) {
+      .moon { display: none; }
+      .high { display: block; position: absolute; inset-block-start: 30px; left: calc(50% + 205px); width: 56px; height: 56px; border-radius: 50%; background: var(--orb); }
+    }
     @media (max-width: 860px) {
       .scene > svg { height: 560px; }
-      .content { padding-block-end: 220px; }
+      .content { padding-block-end: 252px; }
     }
 
     /* Each animal passes the walk on to its legs through a custom property:
@@ -82,7 +93,7 @@ export class CaribouRidge extends LitElement {
     }
     @keyframes swing { from { transform: rotate(-15deg); } to { transform: rotate(14deg); } }
     @keyframes drift { from { transform: none; } to { transform: translateX(120px); } }
-    @keyframes glow { from { opacity: 1; } to { opacity: 0.55; } }
+    @keyframes glow { from { opacity: 0.88; } to { opacity: 0.5; } }
   `]
 
   // False on the server and in the first client render.
@@ -123,7 +134,7 @@ export class CaribouRidge extends LitElement {
   override render() {
     const moves = this.live && !stopped && this.onScreen
     return html`
-      <div class="scene ${this.live ? 'started' : ''} ${moves ? 'moves' : ''}" aria-hidden="true">${RIDGE}</div>
+      <div class="scene ${this.live ? 'started' : ''} ${moves ? 'moves' : ''}" aria-hidden="true">${RIDGE}<i class="high"></i></div>
       <div class="content"><slot></slot></div>
       <caribou-button class="stop" ?hidden=${!this.live} @click=${this.toggle}>${stopped ? 'Start motion' : 'Stop motion'}</caribou-button>
     `

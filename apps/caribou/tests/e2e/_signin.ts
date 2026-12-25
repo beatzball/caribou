@@ -34,6 +34,6 @@ export async function authorizeSignsIn(page: Page, origin: string, server: strin
  * the name is a handle, so the form asks nobody what it is.
  */
 export async function submitBlueskySignin(page: Page, handle: string) {
-  await page.getByLabel('Your handle, or your server').fill(`@${handle}`)
+  await page.getByLabel('Sign in with your handle or server').fill(`@${handle}`)
   await page.getByRole('button', { name: 'Continue to Bluesky' }).click()
 }

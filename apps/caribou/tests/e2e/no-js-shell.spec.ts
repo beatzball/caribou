@@ -8,11 +8,11 @@ test('landing page shows the heading and the sign-in form', async ({ page }) => 
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mastodon and Bluesky, read in one place.')
   await expect(page.getByText('New posts wait until you ask for them.')).toBeVisible()
-  await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
+  await expect(page.getByLabel('Sign in with your handle or server')).toBeVisible()
   await expect(page.getByText('To sign in, turn on JavaScript.')).toBeVisible()
   await expect(page.locator('caribou-signin-form #go')).toBeHidden()
   // Enter still sends the form: what the reader typed must not be in the address.
-  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await page.getByLabel('Sign in with your handle or server').fill('@alice@example.social')
   await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')])
   expect(page.url()).not.toMatch(/alice|example|account/)
   await expect(page.getByRole('alert')).toHaveCount(0)

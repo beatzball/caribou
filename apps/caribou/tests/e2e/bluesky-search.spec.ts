@@ -100,7 +100,7 @@ test.describe('Bluesky hashtag page, signed out', () => {
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
     await page.locator('caribou-bluesky-tag').getByRole('link', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(/\/\?add$/)
-    await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
+    await expect(page.getByLabel('Sign in with your handle or server')).toBeVisible()
   })
 
   test.describe('without JavaScript', () => {

@@ -22,7 +22,9 @@ async function mount(add = false) {
 }
 const $ = <T extends HTMLElement = HTMLElement>(el: CaribouSigninForm, s: string) => el.shadowRoot!.querySelector<T>(s)
 const input = (el: CaribouSigninForm) => $<HTMLInputElement>(el, 'input')!
-const button = (el: CaribouSigninForm) => $(el, '#go')!.textContent!.trim()
+const go = (el: CaribouSigninForm) => $<HTMLElement & { label: string; variant: string; loading: boolean }>(el, '#go')!
+/** The arrow's name: it shows no words. */
+const button = (el: CaribouSigninForm) => go(el).label
 const alertText = (el: CaribouSigninForm) => $(el, '[role="alert"]')?.textContent ?? null
 function type(el: CaribouSigninForm, text: string) {
   input(el).value = text
@@ -267,6 +269,25 @@ describe('caribou-signin-form', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it('the arrow lights up with text, and is never out of use', async () => {
+    const el = await mount()
+    const inner = () => go(el).shadowRoot!.querySelector('button')!
+    for (const [text, variant] of [['', 'secondary'], ['a', 'primary'], ['  ', 'secondary'], ['@alice@example.social', 'primary']] as const) {
+      type(el, text)
+      await settle(el)
+      expect(go(el).variant).toBe(variant)
+      expect(inner().disabled).toBe(false)
+      expect(inner().hasAttribute('aria-disabled')).toBe(false)
+    }
+  })
+
+  it('a press with no text says what to type, and puts the focus in the field', async () => {
+    const el = await mount()
+    go(el).click()
+    await vi.waitFor(() => expect(alertText(el)).toContain('Type the full handle'))
+    expect(el.shadowRoot!.activeElement).toBe(input(el))
+  })
+
   it('names a server it could not reach, a limit and a network error', async () => {
     const el = await mount()
     type(el, '@alice@example.social')
@@ -294,7 +315,7 @@ describe('caribou-signin-form', () => {
       await vi.advanceTimersByTimeAsync(500)
       expect(status()).toBe('')
       await vi.advanceTimersByTimeAsync(300)
-      const words = 'example.social opens, and you sign in there. Caribou does not see your password.'
+      const words = 'You sign in at example.social. Caribou does not see your password.'
       expect(status()).toBe(words)
       type(el, 'home.example')
       await vi.advanceTimersByTimeAsync(0)
