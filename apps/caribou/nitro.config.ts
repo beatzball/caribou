@@ -1,6 +1,5 @@
 import { defineNitroConfig } from 'nitropack/config';
 import type { Nitro } from 'nitropack';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ssrPreset, ssgPreset } from '@beatzball/litro/config';
@@ -11,18 +10,6 @@ import ssgPlugin from '@beatzball/litro/plugins/ssg';
 //   LITRO_MODE=server  litro build     (default — Node.js server)
 //   LITRO_MODE=static  litro generate  (SSG — static HTML for CDN)
 const mode = process.env.LITRO_MODE ?? 'server';
-
-// Version of the client entry, for `server/lib/app-entry.ts`. `litro build`
-// runs `vite build` before Nitro loads this file, so `dist/client/app.js` is
-// already the file this image will serve. Hashing it (rather than using
-// GIT_SHA, which can be 'unknown' in a build without .git) gives the same
-// value on the server and in the asset, and a new value whenever any chunk
-// changes: the entry names app-main by its hash, whose content names every
-// other chunk by theirs.
-const appEntry = resolve('dist/client/app.js');
-const appEntryVersion = existsSync(appEntry)
-  ? createHash('sha256').update(readFileSync(appEntry)).digest('hex').slice(0, 12)
-  : undefined;
 
 // Page file -> the scripts it needs, for `server/lib/module-preload.ts`: the
 // static imports of app-main and of the page, from Vite's manifest, and the
@@ -98,7 +85,6 @@ export default defineNitroConfig({
 
   replace: {
     __CARIBOU_ROUTE_CHUNKS__: JSON.stringify(routeChunks()),
-    ...(appEntryVersion ? { __CARIBOU_APP_ENTRY_VERSION__: JSON.stringify(appEntryVersion) } : {}),
   },
 
   // Everything Vite writes under assets/ has a content hash in its name, so

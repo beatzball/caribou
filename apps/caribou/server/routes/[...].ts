@@ -4,7 +4,6 @@ import { routes, pageModules } from '#litro/page-manifest';
 import { TOKENS_HEAD } from '../lib/tokens-head.js';
 import { BASE_HEAD } from '../lib/base-head.js';
 import { matchRoute } from '../lib/match-route.js';
-import { APP_SCRIPT_URL } from '../lib/app-entry.js';
 import { withModulePreloads } from '../lib/module-preload.js';
 import { ICONS_HEAD, PAGE_TITLE, brandHead } from '../lib/brand-head.js';
 import { resolveOrigin } from '../lib/public-origin.js';
@@ -81,7 +80,7 @@ export default defineEventHandler(async (event) => {
     // paint (`server/lib/accent-head.ts`). On `/` it also runs before the
     // forward, so the loading screen there is in the reader's accent.
     // PRESS_HEAD keeps the pointers that are down before the app runs, so
-    // the router's first swap can wait for their release
+    // the router's page swap can wait for their release
     // (`server/lib/press-head.ts`).
     // NETWORK_HEAD puts the active account's network on <html> before the
     // first paint, for the nav's Home icon (`server/lib/network-head.ts`).
@@ -91,7 +90,6 @@ export default defineEventHandler(async (event) => {
         : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + brandHead(resolveOrigin(event)) + THEME_HEAD + TEXT_SIZE_HEAD + ACCENT_HEAD + PRESS_HEAD
         + NETWORK_HEAD,
     },
-    appScriptUrl: APP_SCRIPT_URL,
     skipLinks: [{ label: 'Skip to content', href: '#caribou-main' }],
   });
   return handler(event);

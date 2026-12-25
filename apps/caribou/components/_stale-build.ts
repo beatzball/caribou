@@ -55,8 +55,8 @@ const browserEnv: StaleBuildEnv = {
 }
 
 /**
- * The `?v=` of the entry script this page loaded (see
- * `server/lib/app-entry.ts`), or `''` where the entry has none (dev).
+ * The `?v=` that Litro puts on the entry script this page loaded, or `''`
+ * where the entry has none (dev).
  */
 export function documentBuildVersion(): string {
   const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/_litro/app.js"]')

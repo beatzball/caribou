@@ -94,6 +94,37 @@ describe('cachedFetch', () => {
     expect(TTL.BLUESKY_LABEL_DEFS).toBeGreaterThan(30_000)
   })
 
+  it('drops the oldest answers when their text passes the size limit', async () => {
+    const { MAX_CACHED_CHARS } = await import('../upstream-cache.js')
+    const body = JSON.stringify('a'.repeat(MAX_CACHED_CHARS / 4))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(body, { status: 200 }))
+    for (const n of [1, 2, 3, 4]) await cachedFetch(`https://e.com/large${n}`, TTL.STATUS)
+    await cachedFetch('https://e.com/large4', TTL.STATUS)
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
+    await cachedFetch('https://e.com/large1', TTL.STATUS)
+    expect(fetchSpy).toHaveBeenCalledTimes(5)
+    fetchSpy.mockRestore()
+  })
+
+  it('lets go of an answer when its time is over, without a new request', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    // The cache's own clock.
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{"v":1}', { status: 200 }))
+    try {
+      const { answers } = await import('../upstream-cache.js')
+      await cachedFetch('https://e.com/short', TTL.PUBLIC_TIMELINE)
+      await cachedFetch('https://e.com/long', TTL.PROFILE)
+      expect(answers.size).toBe(2)
+      vi.advanceTimersByTime(TTL.PUBLIC_TIMELINE + 10)
+      expect([...answers.keys()]).toEqual(['https://e.com/long'])
+    } finally {
+      fetchSpy.mockRestore()
+      clock.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   describe('a refusal (401 or 403) is kept for REFUSAL_TTL_MS', () => {
     const answer = (status: number) => new Response('{}', { status, headers: { 'content-type': 'application/json' } })
 

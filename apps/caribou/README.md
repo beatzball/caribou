@@ -127,10 +127,9 @@ head: there they compete with the posts and with the forward from `/` (issue
 **A deploy must not strand a browser on the old build.** Vite names every
 chunk under `/_litro/assets/` by its hash, and those are cached for a year;
 the entry `/_litro/app.js` keeps its name and is served `no-cache`. The page
-loads it as `app.js?v=<hash of app.js>` (`server/lib/app-entry.ts`, through
-the `appScriptUrl` option the litro patch adds), so a browser that kept an
-old entry never meets it again. That only works while no chunk imports
-`app.js`: `vite.config.ts` keeps lit-html and Vite's preload helper out of it.
+loads it as `app.js?v=<hash of app.js>` (Litro does this), so a browser that
+kept an old entry never meets it again. That only works while no chunk imports
+`app.js`: `litroEntryPlugin()` in `vite.config.ts` keeps shared code out of it.
 A tab that stays open across a deploy loads the target URL in full when a
 page chunk fails to load (`components/_stale-build.ts`). Not once the page
 is leaving: WebKit and Firefox fail a dynamic import still loading when the
@@ -164,8 +163,8 @@ server-rendered element, builds a second one off-screen, then swaps them and
 sets `data-litro-settled` on `<litro-outlet>`. Both run their lifecycle, so
 clean up in `disconnectedCallback`, and wait for
 `litro-outlet[data-litro-settled]` in an e2e test before interacting.
-While a pointer is down, the first swap waits for its release, for at most
-a second (`components/_first-swap.ts`): a press on the server's page and a
+While a pointer or Space is down, each swap waits for its release, for at most
+a second (`components/_swap-hold.ts`): a press on the old page and a
 release on the router's copy make no click. A head script
 (`server/lib/press-head.ts`) keeps the presses from before the app runs.
 
@@ -858,7 +857,9 @@ the timeline and the profile render the "Older posts" anchor while the list
 is empty and has a cursor, and the empty notice only at the real end. With a
 client, the anchor loads the next page in place until a post arrives or the
 list ends. The server and the first client render agree: both read the
-cursor.
+cursor. A page that fails shows its error and a Retry in the anchor's place,
+in both. On a profile's older page (`?max_id=`), empty reads "No older
+posts.", since the account can have newer ones.
 
 **Moderation on the card** (spec 7.4, `packages/bluesky-client` README).
 The card reads the newest copy's `bluesky.moderation` (status cache first,
@@ -1799,7 +1800,10 @@ exchange, uses the state up either way, and clears the cookie
 goes to `/?error=state_mismatch`; a callback with no `caribou.signin` cookie
 at all (cookies blocked, or finished in another browser) goes to
 `/?error=no_cookie`. One sign-in at a time per browser: starting a second one
-replaces the cookie, so the first one's callback fails.
+replaces the cookie, so the first one's callback fails. A client IP can start
+30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
+finished are removed at start and every hour
+(`server/plugins/state-sweep.ts`).
 
 **Completing a sign-in.** On success the callback does not redirect. It
 answers `200` with the completion page itself
@@ -2181,7 +2185,10 @@ The rules, in order. Each one has a test in
    answers a public address to the check and a private one to the connect
    (DNS rebinding) cannot reach the private one. When the connection to one
    vetted address fails (refused, unreachable, timed out), the next vetted
-   address is tried. An HTTP answer or a TLS failure is final.
+   address is tried. An HTTP answer or a TLS failure is final. An address
+   that does not answer at all gets 1.5 s while another one is left. Its
+   connection is closed before anything is sent, and it is tried once more
+   if no other address connects.
 7. **Redirects are checked like the first hop.** At most 3. Each target must
    be `https:` on port 443 with no credentials. Its host name must pass all
    of rule 1 (syntax, no reserved TLD); an IP literal goes straight to the
@@ -2235,7 +2242,10 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile"), and
    so does a feed's 422 ("A feed that needs a sign-in").
-6. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
+6. **The cache of answers** (`server/lib/upstream-cache.ts`) keeps at most
+   5,000 answers and 32 M characters of JSON text. The least used go first,
+   and each one leaves the memory when its time is over.
+7. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
    `fetchFixedHost` has no address check. It has the same limits and takes a
    redirect as an error. Use it for nothing else.
 

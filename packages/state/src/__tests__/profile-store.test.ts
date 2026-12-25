@@ -83,4 +83,19 @@ describe('createProfileStore', () => {
     expect(store.error.value).toMatchObject({ message: 'boom' })
     expect(store.loading.value).toBe(false)
   })
+
+  it('a failed older page keeps the cursor, and the next one that works clears the error', async () => {
+    const fetchAccountStatuses = vi.fn().mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue(Object.assign([], { nextCursor: null }))
+    const store = createProfileStore('42', 'posts', {
+      clientSource: () => ({ fetchAccountStatuses }) as unknown as CaribouClient,
+      initial: { statuses: [], nextCursor: 'tok:a' },
+    })
+    await store.loadMore()
+    expect(store.error.value).toMatchObject({ message: 'boom' })
+    expect(store.nextCursor.value).toBe('tok:a')
+    await store.loadMore()
+    expect(fetchAccountStatuses).toHaveBeenLastCalledWith('42', { tab: 'posts', cursor: 'tok:a' })
+    expect(store.error.value).toBeNull()
+  })
 })

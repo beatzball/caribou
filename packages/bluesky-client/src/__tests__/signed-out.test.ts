@@ -55,6 +55,13 @@ describe('signedOutProfilePage', () => {
     expect(calls.find((c) => c.call === 'authorFeed')!.method).toBe('app.bsky.feed.getAuthorFeed')
   })
 
+  it('asks for 20 posts, as many as a Mastodon profile page has', async () => {
+    const { src } = source()
+    const xrpc = vi.spyOn(src, 'xrpc')
+    await signedOutProfilePage(src, 'alice.example.com', { tab: 'posts' })
+    expect(xrpc.mock.calls.find((c) => c[2] === 'authorFeed')![1]).toMatchObject({ limit: '20' })
+  })
+
   it('the tab and cursor go to the author feed; an empty page ends the list', async () => {
     const { src } = source()
     const page = await signedOutProfilePage(src, 'alice.example.com', { tab: 'media', cursor: 'cursor-page-2' })
