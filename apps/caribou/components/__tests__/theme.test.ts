@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { activeUserKey, users } from '@beatzball/caribou-state'
+import {
+  _testOnlySaveAccounts, activeUserKey, deleteKeptData, removeSession, signOutActive, signOutOf, users,
+} from '@beatzball/caribou-state'
 import type { UserKey } from '@beatzball/caribou-auth'
 import {
-  THEME_COLORS, applyTheme, chromeDim, dimChrome, dimmed, resolveTheme, setThemePref, startTheme,
+  THEME_COLORS, THEME_KEY, applyTheme, chromeDim, currentThemePref, dimChrome, dimmed, resolveTheme, setThemePref, startTheme,
   themeColor, themeFromStorage,
 } from '../_theme.js'
 import { DIM } from '../_media-dim.js'
@@ -17,12 +19,26 @@ const active = (prefs?: unknown): Store => ({
   'caribou.users': JSON.stringify([[KEY, { userKey: KEY }]]),
   ...(prefs === undefined ? {} : { [`caribou.prefs.${KEY}`]: typeof prefs === 'string' ? prefs : JSON.stringify(prefs) }),
 })
+const device = (theme: string): Store => ({ 'caribou.theme': theme })
 
 // Each case: localStorage, whether the system asks for light, and the theme
 // that must be on <html>. The head script and the client must agree.
 const CASES: Array<[string, Store | null, boolean, 'dark' | 'light']> = [
-  ['nothing stored', {}, false, 'dark'],
-  ['nothing stored, system light', {}, true, 'dark'],
+  // Nobody signed in: the choice made on this device, else the system.
+  ['nothing stored, system dark', {}, false, 'dark'],
+  ['nothing stored, system light', {}, true, 'light'],
+  ['device dark, system light', device('dark'), true, 'dark'],
+  ['device light, system dark', device('light'), false, 'light'],
+  ['device system, system light', device('system'), true, 'light'],
+  ['device system, system dark', device('system'), false, 'dark'],
+  ['unknown device value, system light', device('pink'), true, 'light'],
+  ['unknown device value, system dark', device('pink'), false, 'dark'],
+  ['device value as JSON, not plain text', device('"dark"'), true, 'light'],
+  ['signed out with kept prefs, system light',
+    { 'caribou.activeUserKey': 'null', [`caribou.prefs.${KEY}`]: '{"theme":"dark"}' }, true, 'light'],
+  // Somebody signed in: their own setting, and dark when they never chose.
+  ['the account wins over the device', { ...active({ theme: 'light' }), ...device('dark') }, false, 'light'],
+  ['an account that never chose is dark, whatever the device says', { ...active({}), ...device('light') }, true, 'dark'],
   ['no prefs', active(), true, 'dark'],
   ['dark', active({ theme: 'dark' }), true, 'dark'],
   ['light', active({ theme: 'light' }), false, 'light'],
@@ -31,15 +47,18 @@ const CASES: Array<[string, Store | null, boolean, 'dark' | 'light']> = [
   ['unknown value', active({ theme: 'pink' }), true, 'dark'],
   ['broken prefs JSON', active('{'), true, 'dark'],
   ['prefs not an object', active('["light"]'), true, 'dark'],
+  // An active key that `loadFromStorage` drops: nobody is signed in.
   ['no active account', { 'caribou.activeUserKey': 'null', [`caribou.prefs.${KEY}`]: '{"theme":"light"}' }, false, 'dark'],
-  ['broken active key', { 'caribou.activeUserKey': '{' }, false, 'dark'],
-  ['active key names no stored account', { ...active({ theme: 'light' }), 'caribou.users': '[]' }, false, 'dark'],
-  ['users not a list', { ...active({ theme: 'light' }), 'caribou.users': '{}' }, false, 'dark'],
-  ['broken users JSON', { ...active({ theme: 'light' }), 'caribou.users': '[' }, false, 'dark'],
-  ['the active account has a damaged session', { ...active({ theme: 'light' }), 'caribou.users': JSON.stringify([[KEY, null]]) }, false, 'dark'],
+  ['broken active key', { 'caribou.activeUserKey': '{' }, true, 'light'],
+  ['broken active key, device dark', { 'caribou.activeUserKey': '{', ...device('dark') }, true, 'dark'],
+  ['active key names no stored account', { ...active({ theme: 'dark' }), 'caribou.users': '[]' }, true, 'light'],
+  ['users not a list', { ...active({ theme: 'dark' }), 'caribou.users': '{}' }, true, 'light'],
+  ['broken users JSON', { ...active({ theme: 'dark' }), 'caribou.users': '[' }, true, 'light'],
+  ['the active account has a damaged session', { ...active({ theme: 'dark' }), 'caribou.users': JSON.stringify([[KEY, null]]) }, true, 'light'],
   ['a damaged entry beside the active account',
     { ...active({ theme: 'light' }), 'caribou.users': JSON.stringify([null, [KEY, { userKey: KEY }]]) }, false, 'light'],
-  ['storage blocked', null, true, 'dark'],
+  ['storage blocked, system light', null, true, 'light'],
+  ['storage blocked, system dark', null, false, 'dark'],
 ]
 
 function storage(store: Store | null): Storage {
@@ -78,9 +97,11 @@ describe('THEME_HEAD (inline script before first paint)', () => {
     expect(doc.querySelector('meta[name="theme-color"]')!.getAttribute('content')).toBe(THEME_COLORS[expected])
   })
 
-  it('a browser without matchMedia gets dark for system', () => {
-    const doc = runHeadScript(active({ theme: 'system' }), true, { noMatchMedia: true })
-    expect(doc.documentElement.getAttribute('data-theme')).toBe('dark')
+  it('a browser without matchMedia gets dark for system, signed in and signed out', () => {
+    for (const store of [active({ theme: 'system' }), {}, null]) {
+      const doc = runHeadScript(store, true, { noMatchMedia: true })
+      expect(doc.documentElement.getAttribute('data-theme')).toBe('dark')
+    }
   })
 
   it('is one plain inline script with no closing tag inside', () => {
@@ -194,8 +215,122 @@ describe('startTheme', () => {
     media.fire(true)
     expect(document.documentElement.dataset.theme).toBe('light')
 
+    media.fire(false)
+    setThemePref('light')
     activeUserKey.value = null
-    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.documentElement.dataset.theme).toBe('light')
+  })
+
+  describe('with nobody signed in', () => {
+    it('follows the system, also when it changes', () => {
+      const media = fakeMedia(true)
+      stop = startTheme(media.win, document)
+      expect(document.documentElement.dataset.theme).toBe('light')
+      expect(currentThemePref()).toBe('system')
+      media.fire(false)
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      expect(localStorage.getItem(THEME_KEY)).toBeNull()
+    })
+
+    it('keeps the choice of this device, whatever the system does', () => {
+      localStorage.setItem(THEME_KEY, 'dark')
+      const media = fakeMedia(true)
+      stop = startTheme(media.win, document)
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      expect(currentThemePref()).toBe('dark')
+      media.fire(false)
+      media.fire(true)
+      expect(document.documentElement.dataset.theme).toBe('dark')
+    })
+
+    it('is dark without matchMedia', () => {
+      stop = startTheme({} as Window, document)
+      expect(document.documentElement.dataset.theme).toBe('dark')
+    })
+
+    it('follows the system when storage is blocked', () => {
+      localStorage.setItem(THEME_KEY, 'dark')
+      vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new DOMException('blocked', 'SecurityError') })
+      stop = startTheme(fakeMedia(true).win, document)
+      expect(document.documentElement.dataset.theme).toBe('light')
+    })
+  })
+
+  describe('the choice kept on this device', () => {
+    const other = 'bob@example.social' as UserKey
+    const prefs = (k: UserKey, v: unknown) => { localStorage.setItem(`caribou.prefs.${k}`, JSON.stringify(v)) }
+    // A sign-out marks its sign-in for good, so each has an id of its own.
+    let generation = ''
+    let n = 0
+    const signedIn = (...keys: UserKey[]) => {
+      generation = `g${++n}`
+      users.value = new Map(keys.map((k) => [k, { userKey: k, generation, token: `t-${k}` } as never]))
+      activeUserKey.value = keys[0]!
+      _testOnlySaveAccounts()
+    }
+
+    it('is written when the reader chooses', () => {
+      signedIn(key)
+      for (const pref of ['light', 'system', 'dark'] as const) {
+        expect(setThemePref(pref)).toBe(true)
+        expect(localStorage.getItem(THEME_KEY)).toBe(pref)
+      }
+    })
+
+    it('is copied from the account at the start, and on an account switch', () => {
+      prefs(key, { theme: 'light' })
+      prefs(other, { theme: 'dark' })
+      signedIn(key, other)
+      stop = startTheme(fakeMedia(false).win, document)
+      expect(localStorage.getItem(THEME_KEY)).toBe('light')
+      activeUserKey.value = other
+      expect(localStorage.getItem(THEME_KEY)).toBe('dark')
+    })
+
+    it.each([[{}], [{ theme: 'pink' }], [{ theme: 1 }], [{ defaultTimeline: 'local' }]])(
+      'an account that never chose writes nothing: %j', (stored) => {
+        prefs(key, stored)
+        signedIn(key)
+        stop = startTheme(fakeMedia(true).win, document)
+        expect(document.documentElement.dataset.theme).toBe('dark')
+        expect(localStorage.getItem(THEME_KEY)).toBeNull()
+        localStorage.setItem(THEME_KEY, 'light')
+        activeUserKey.value = null
+        activeUserKey.value = key
+        expect(localStorage.getItem(THEME_KEY)).toBe('light')
+      })
+
+    it('stays through every way out: both sign-outs, a 401, and Delete of the kept data', () => {
+      // An account of its own: the state remembers for good that it left.
+      const leaver = 'carol@example.social' as UserKey
+      const ways: Array<() => void> = [
+        () => { signOutActive() },
+        () => { signOutOf(leaver, [`t-${leaver}`]) },
+        () => { removeSession(leaver, generation); deleteKeptData(leaver) },
+      ]
+      for (const leave of ways) {
+        localStorage.clear()
+        prefs(leaver, { theme: 'light' })
+        signedIn(leaver)
+        stop = startTheme(fakeMedia(false).win, document)
+        leave()
+        expect(activeUserKey.value).toBeNull()
+        expect(localStorage.getItem(`caribou.prefs.${leaver}`)).toBeNull()
+        expect(localStorage.getItem(THEME_KEY)).toBe('light')
+        expect(document.documentElement.dataset.theme).toBe('light')
+        stop()
+      }
+    })
+
+    it('a refused write changes nothing and throws nothing', () => {
+      prefs(key, { theme: 'light' })
+      signedIn(key)
+      vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
+      stop = startTheme(fakeMedia(false).win, document)
+      expect(document.documentElement.dataset.theme).toBe('light')
+      expect(setThemePref('dark')).toBe(false)
+      expect(document.documentElement.dataset.theme).toBe('light')
+    })
   })
 
   describe('with a full-screen dim (the media viewer)', () => {

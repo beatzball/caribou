@@ -2083,6 +2083,7 @@ active. Accounts live in the browser; the server keeps no session.
 | `caribou.signedOut` | marks of the sign-outs the reader asked for, for the other tabs: hashes, with no name and no token |
 | `caribou.signInsSeen` | hashes of each account's sign-ins in this browser, until its sign-out marks them all |
 | `caribou.textSize` | the text size, for this device and every account: `xs`, `sm`, `md`, `lg` or `xl` as plain text (not through `caribou-state`; see Settings) |
+| `caribou.theme` | the last theme chosen on this device, for when nobody is signed in: `dark`, `light` or `system` as plain text; it names no account and a sign-out keeps it (not through `caribou-state`; see Settings) |
 | `caribou.accent` | the accent color, for this device and every account: `blue`, `purple`, `pink`, `red`, `orange` or `green` as plain text (not through `caribou-state`; see Settings) |
 | `caribou.motion` | `stopped` when the reader stopped the scene of the front page, for this device (not through `caribou-state`) |
 
@@ -2309,16 +2310,25 @@ and a note that they cannot be saved. When a save is refused (blocked or
 full), the control goes back to the stored value and a `role="status"` line
 says it was not saved.
 
-**Theme**: dark (the default), light, or system. Before the first paint an
+**Theme**: dark, light, or system. Signed in, it is the account's own
+setting, and dark when the reader never chose. With nobody signed in, it is
+the last theme chosen on this device (`caribou.theme`); with none, or with
+storage blocked, the page follows the system. A sign-out removes the
+account's settings, so the device key is written with each choice, and
+copied from the active account when the app starts and on an account switch
+(for choices from before the key). An account that never chose writes
+nothing. A browser without `matchMedia` gets dark for "system", and a page
+without JavaScript is dark. Before the first paint an
 inline script at the end of every page's head (`server/lib/theme-head.ts`;
-also both sign-in pages, whose CSP allows it by hash)
-sets `data-theme` on `<html>` and the theme-color meta; blocked storage
-leaves dark. After that `startTheme` (`components/_theme.ts`, from
+also the 404 page and both sign-in pages, whose CSP allows it by hash)
+sets `data-theme` on `<html>` and the theme-color meta. After that `startTheme` (`components/_theme.ts`, from
 `app-main.ts`) follows a change on /settings, an account switch, and the
-system's setting. `<html>` is outside every template, so hydration is not
-touched. Light tokens are `[data-theme="light"]` in
-`packages/design-tokens/tokens.css`. `tests/e2e/settings.spec.ts` checks
-the first frame. While a full-screen dim is open (the media viewer calls
+system's setting. The unit tests run both on one table of cases. `<html>`
+is outside every template, so hydration is not touched. Light tokens are `[data-theme="light"]` in
+`packages/design-tokens/tokens.css`. `tests/e2e/settings.spec.ts` and
+`tests/e2e/theme-visitor.spec.ts` check the first frame. Playwright's own
+system setting is light, so a signed-out spec is light unless it says
+`test.use({ colorScheme: 'dark' })`. While a full-screen dim is open (the media viewer calls
 `dimChrome`), the theme-color is that dim over the page color, so the
 browser's bars look dimmed too; `startTheme` keeps it right through a
 theme change and gives the page color back on close. The viewer's dim
