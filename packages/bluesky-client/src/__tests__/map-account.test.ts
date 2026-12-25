@@ -44,6 +44,22 @@ describe('mapAccount', () => {
     expect(a.bluesky!.handleInvalid).toBe(true)
   })
 
+  // #354: small slots load the CDN's thumbnail; the profile header loads the full one.
+  it('uses the CDN thumbnail as the static avatar', () => {
+    const a = mapAccount(profile())
+    expect(a.avatar).toBe('https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreialiceavatar@jpeg')
+    expect(a.avatarStatic).toBe('https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreialiceavatar@jpeg')
+  })
+
+  it.each([
+    'https://example.com/img/avatar/plain/a@jpeg',
+    'https://cdn.bsky.app.example.com/img/avatar/plain/a@jpeg',
+    '',
+  ])('leaves another avatar URL alone: %j', (avatar) => {
+    const a = mapAccount({ did: 'did:plc:bob', handle: 'bob.example.com', avatar })
+    expect(a.avatarStatic).toBe(avatar)
+  })
+
   it('leaves moderation to the caller', () => {
     expect(mapAccount(profile()).bluesky!.moderation).toBeUndefined()
   })

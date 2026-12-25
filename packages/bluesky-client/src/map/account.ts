@@ -27,6 +27,14 @@ function count(view: object, key: string): number {
 }
 
 /**
+ * The CDN's 128px form of an avatar, for the small slots. Caribou's components
+ * prefer `avatarStatic`; a big view must use `avatar`.
+ */
+function thumbnail(avatar: string): string {
+  return avatar.replace(/^(https:\/\/cdn\.bsky\.app\/img\/)avatar\//, '$1avatar_thumbnail/')
+}
+
+/**
  * A profile view → a Caribou `Account` (spec 6.5; rules in the README).
  * Leaves `bluesky.moderation` to the caller.
  */
@@ -43,7 +51,7 @@ export function mapAccount(view: ProfileView): Account {
     displayName: view.displayName ?? '',
     note: description ? renderFacets(description, []) : '',
     avatar,
-    avatarStatic: avatar,
+    avatarStatic: thumbnail(avatar),
     header: banner,
     headerStatic: banner,
     locked: false,
