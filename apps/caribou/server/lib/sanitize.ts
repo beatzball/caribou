@@ -3,7 +3,8 @@ import { JSDOM } from 'jsdom'
 import { PURIFY_OPTS, installPurifyHooks } from '@beatzball/caribou-mastodon-client/sanitize-opts'
 import { sanitizeAccountWith, sanitizeStatusWith } from '../../components/_sanitize-shape.js'
 
-const purify = DOMPurify(new JSDOM('').window as unknown as Parameters<typeof DOMPurify>[0])
+const { window } = new JSDOM('')
+const purify = DOMPurify(window as unknown as Parameters<typeof DOMPurify>[0])
 installPurifyHooks(purify)
 
 export function sanitize(html: string): string {
@@ -24,4 +25,15 @@ export function sanitizeStatus<T extends Parameters<typeof sanitizeStatusWith>[0
 
 export function sanitizeAccount<T extends { note?: string | null }>(account: T): T {
   return sanitizeAccountWith(account, sanitize)
+}
+
+/** The words of a post's HTML, with its line breaks. It is text, so it must be shown as text. */
+export function plainText(html: string): string {
+  const doc = new window.DOMParser().parseFromString(sanitize(html), 'text/html')
+  // Mastodon's hidden parts of a long link, and its "RE:" line for old apps.
+  doc.querySelectorAll('.invisible, .quote-inline').forEach((el) => el.remove())
+  doc.querySelectorAll('.ellipsis').forEach((el) => el.append('…'))
+  doc.querySelectorAll('br').forEach((el) => el.replaceWith('\n'))
+  doc.querySelectorAll('p, li, blockquote, pre').forEach((el) => el.append('\n\n'))
+  return (doc.body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
 }

@@ -24,6 +24,11 @@ export async function fetchPublicTimeline(
   return fetchCamel<Status[]>(url, TTL.PUBLIC_TIMELINE, { feed: true })
 }
 
+/** The posts that are popular on a server now. */
+export async function fetchPopularStatuses(opts: PublicFetchOpts & { limit: number }): Promise<Status[]> {
+  return fetchCamel<Status[]>(`https://${opts.instance}/api/v1/trends/statuses?limit=${opts.limit}`, TTL.POPULAR)
+}
+
 // A hashtag's public timeline. The server answers an empty page for a tag
 // nobody has used.
 export async function fetchTagTimeline(

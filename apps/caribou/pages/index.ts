@@ -4,6 +4,7 @@ import { LitroPage, type LitroLocation } from '@beatzball/litro/runtime'
 import { definePageData } from '@beatzball/litro'
 import { getQuery } from 'h3'
 import { DECIDED_ATTR, rootForwardTarget, replaceWithTimeline } from '../components/_root-forward.js'
+import { NO_FRONT_POSTS, type FrontPosts } from '../components/_front-post.js'
 import '../components/caribou-landing.js'
 
 export interface IndexData {
@@ -11,11 +12,16 @@ export interface IndexData {
   // "Add account" link). The server sees the query, so it renders the same
   // heading as the client.
   add: boolean
+  popular: FrontPosts
 }
 
-export const pageData = definePageData<IndexData>(async (event) => ({
-  add: getQuery(event).add !== undefined,
-}))
+export const pageData = definePageData<IndexData>(async (event) => {
+  const add = getQuery(event).add !== undefined
+  if (add) return { add, popular: NO_FRONT_POSTS }
+  // Dynamic: it brings jsdom and the atproto SDK, which no browser needs.
+  const { frontPosts } = await import('../server/lib/front-posts.js')
+  return { add, popular: await frontPosts() }
+})
 
 @customElement('page-index')
 export class IndexPage extends LitroPage {
@@ -39,9 +45,9 @@ export class IndexPage extends LitroPage {
   }
 
   override render() {
-    const data = (this.serverData ?? { add: false }) as IndexData
+    const data = (this.serverData ?? { add: false, popular: NO_FRONT_POSTS }) as IndexData
     return html`
-      <caribou-landing ?add=${data.add}></caribou-landing>
+      <caribou-landing ?add=${data.add} .popular=${data.popular}></caribou-landing>
     `
   }
 }

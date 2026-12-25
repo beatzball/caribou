@@ -12,6 +12,8 @@ export const TTL = {
   BLUESKY_PROFILE:     30_000,
   BLUESKY_AUTHOR_FEED: 30_000,
   BLUESKY_THREAD:      30_000,
+  // The lists of the front page. `front-posts.ts` keeps them longer.
+  POPULAR:             60_000,
   // Bluesky's label definitions change rarely (spec 7.4: refresh hourly).
   BLUESKY_LABEL_DEFS: 3_600_000,
 } as const

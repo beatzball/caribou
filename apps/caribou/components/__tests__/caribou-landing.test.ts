@@ -41,7 +41,7 @@ describe('caribou-landing', () => {
   it('renders the error banner above the sign-in panels', async () => {
     const el = await mount()
     const tags = [...el.shadowRoot!.querySelectorAll('main > *')].map((c) => c.localName)
-    expect(tags).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-form'])
+    expect(tags).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-form', 'caribou-front-posts'])
   })
 
   // Bluesky is on for everyone (#169): no flag is read in the browser, so
@@ -59,7 +59,7 @@ describe('caribou-landing', () => {
     document.body.appendChild(el)
     await el.updateComplete
     await el.updateComplete
-    expect(first).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-form'])
+    expect(first).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-form', 'caribou-front-posts'])
     expect([...el.shadowRoot!.querySelectorAll('main > *')].map((c) => c.localName)).toEqual(first)
   })
 

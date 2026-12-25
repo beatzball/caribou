@@ -17,7 +17,7 @@ import { isProvenVisible } from './no-unauthenticated.js'
 import { LOGGED_OUT_PREFS, labelDefsFromServices, moderate, type LabelDefs } from './moderation.js'
 
 /** Which AppView call: the caller picks a cache TTL by it. */
-export type SignedOutCall = 'profile' | 'authorFeed' | 'thread' | 'follows' | 'labelDefs'
+export type SignedOutCall = 'profile' | 'authorFeed' | 'thread' | 'follows' | 'feed' | 'labelDefs'
 
 export interface SignedOutSource {
   /** One XRPC call to the public AppView. Throws on any failure. */
@@ -255,6 +255,16 @@ export async function signedOutProfilePage(
   // An empty AppView page ends the list, even with a cursor (as in the client).
   const nextCursor = feed.feed.length > 0 ? feed.cursor ?? null : null
   return { kind: 'ok', account, statuses, pinned, nextCursor }
+}
+
+/** The newest page of a public feed, by its generator's AT URI, signed out. A hidden author's post is the hidden marker. */
+export async function signedOutFeed(src: SignedOutSource, feed: string, limit: number): Promise<Status[]> {
+  const [page, defs] = await Promise.all([
+    src.xrpc<{ feed: FeedViewPost[] }>('app.bsky.feed.getFeed', { feed, limit: String(limit) }, 'feed'),
+    signedOutLabelDefs(src),
+  ])
+  const ctx = context(defs)
+  return each(page.feed, (e) => src.clean.status(signedOutStatus(mapFeedEntry(guardFeedEntry(e), ctx))))
 }
 
 export type SignedOutFollows =

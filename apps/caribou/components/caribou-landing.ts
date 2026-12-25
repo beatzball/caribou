@@ -6,6 +6,8 @@ import { boxReset } from './_shared-styles.js'
 import { spaClick } from './_spa-link.js'
 import './caribou-error-banner.js'
 import './caribou-signin-form.js'
+import './caribou-front-posts.js'
+import { NO_FRONT_POSTS, type FrontPosts } from './_front-post.js'
 
 /**
  * "You are signed in as @bob@two.example." Only the active account; the
@@ -36,6 +38,7 @@ export class CaribouLanding extends LitElement {
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
       overflow: hidden;
     }
+    caribou-front-posts { margin-block-start: var(--space-6); }
     .cancel { max-width: 400px; margin: var(--space-4) auto 0; text-align: center; }
     .cancel a {
       display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-3);
@@ -45,6 +48,9 @@ export class CaribouLanding extends LitElement {
 
   // `/?add`: a signed-in reader adds another account.
   @property({ type: Boolean }) add = false
+
+  // The popular posts, as the server chose them. None on `/?add`.
+  @property({ attribute: false }) popular: FrontPosts = NO_FRONT_POSTS
 
   // Empty on the server and in the first client render, which must match.
   @state() private who = ''
@@ -86,6 +92,7 @@ export class CaribouLanding extends LitElement {
           <p>A Mastodon and Bluesky client. Sign in with the account you have.</p>
           <caribou-error-banner></caribou-error-banner>
           <caribou-signin-form></caribou-signin-form>
+          <caribou-front-posts .data=${this.popular}></caribou-front-posts>
         </main>
       `
     }
