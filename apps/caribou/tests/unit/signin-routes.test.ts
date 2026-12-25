@@ -26,6 +26,7 @@ vi.mock('../../server/lib/signin-callback.js', () => ({
 vi.mock('../../server/lib/signin-start.js', () => ({
   startSignin: (...args: unknown[]) => (start as (...a: unknown[]) => unknown)(...args),
   registerMastodonApp: vi.fn(),
+  checkMastodonApp: vi.fn(),
   InvalidServer,
 }))
 vi.mock('../../server/lib/storage.js', async (original) => ({

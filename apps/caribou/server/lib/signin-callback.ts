@@ -3,13 +3,14 @@ import { nonceMatches } from './signin-binding.js'
 import type { CompletedSession } from './signin-complete-page.js'
 import { describeError } from './page-error.js'
 import { SIGNIN_TIMEOUT_MS, fetchUpstream, parseJson } from './upstream-fetch.js'
-import { STATE_TTL_MS, appKey, stateKey, type OAuthApp, type StateEntry } from './storage.js'
+import { STATE_TTL_MS, appKey, isUsableApp, keepApp, stateKey, type OAuthApp, type StateEntry } from './storage.js'
 
 export interface CompleteSigninDeps {
   storage: {
     getItem<T = unknown>(key: string): Promise<T | null>
     setItem<T = unknown>(key: string, value: T): Promise<void>
     removeItem(key: string): Promise<void>
+    getKeys(prefix?: string): Promise<string[]>
   }
   exchangeCode(input: {
     server: string; code: string; clientId: string; clientSecret: string; redirectUri: string;
@@ -63,7 +64,7 @@ export async function completeSignin(input: CompleteSigninInput, deps: CompleteS
   if ((now - stateData.createdAt) > STATE_TTL_MS) return fail('state_mismatch')
 
   const { server, origin } = stateData
-  const app = await deps.storage.getItem<OAuthApp>(appKey(server, origin))
+  const app = isUsableApp(stateData.app) ? stateData.app : await deps.storage.getItem<OAuthApp>(appKey(server, origin))
   if (!app) return fail(`exchange_failed&instance=${encodeURIComponent(server)}`)
 
   let token: string
@@ -78,6 +79,13 @@ export async function completeSignin(input: CompleteSigninInput, deps: CompleteS
   } catch (err) {
     console.warn(`[caribou] sign-in: no token from ${server}: ${describeError(err)}`)
     return fail(`exchange_failed&instance=${encodeURIComponent(server)}`)
+  }
+
+  // For a later "Sign out on all devices". The sign-in goes on without it.
+  try {
+    await keepApp(deps.storage, server, app)
+  } catch (err) {
+    console.warn(`[caribou] sign-in: could not keep the registration of ${server}: ${describeError(err)}`)
   }
 
   let account: Awaited<ReturnType<CompleteSigninDeps['verifyCredentials']>>

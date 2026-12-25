@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { startSignin, type StartSigninDeps } from '../../server/lib/signin-start.js'
+import { startSignin, type AppCheck, type StartSigninDeps } from '../../server/lib/signin-start.js'
 import { hashNonce, nonceMatches } from '../../server/lib/signin-binding.js'
-import { APP_TTL_MS, appKey, keptAppKey } from '../../server/lib/storage.js'
+import { appKey, keptAppKey } from '../../server/lib/storage.js'
 
 function mem(): Pick<StartSigninDeps, 'storage'> {
   const store = new Map<string, unknown>()
@@ -20,6 +20,7 @@ function deps(overrides: Partial<StartSigninDeps> = {}): StartSigninDeps {
     registerApp: vi.fn(async () => ({
       client_id: 'CID', client_secret: 'SECRET', vapid_key: 'VK',
     })),
+    checkApp: vi.fn(async () => 'known' as const),
     generateState: () => 'STATE-TOKEN',
     generateNonce: () => 'NONCE',
     now: () => 1_700_000_000_000,
@@ -49,24 +50,52 @@ describe('startSignin', () => {
     expect(second.authorizeUrl).toBe(first.authorizeUrl)
   })
 
-  it('re-registers when cached entry is past TTL', async () => {
-    const d = deps({
-      now: (() => { let t = 0; return () => (t += 8 * 24 * 60 * 60 * 1000) })(),
+  describe('a stored registration', () => {
+    const NOW = 1_700_000_000_000
+    const DAY = 24 * 60 * 60 * 1000
+    const server = 's.example.com'
+    async function start(ageDays: number, check: AppCheck) {
+      const d = deps({ checkApp: vi.fn(async () => check) })
+      const app = { client_id: 'OLD', client_secret: 'S', vapid_key: '', registered_at: NOW - ageDays * DAY }
+      await d.storage.setItem(appKey(server, 'https://c'), app)
+      const { authorizeUrl } = await startSignin({ server, origin: 'https://c' }, d)
+      return { d, app, id: new URL(authorizeUrl).searchParams.get('client_id') }
+    }
+
+    it('is not checked in its first day', async () => {
+      const { d, id } = await start(0.9, 'unknown')
+      expect(id).toBe('OLD')
+      expect(d.checkApp).not.toHaveBeenCalled()
     })
-    await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
-    await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
-    expect(d.registerApp).toHaveBeenCalledTimes(2)
+
+    it('stays for good while the server knows it, so later sign-ins share one token', async () => {
+      const { d, app, id } = await start(400, 'known')
+      expect(id).toBe('OLD')
+      expect(d.checkApp).toHaveBeenCalledWith({ server, app })
+      expect(d.registerApp).not.toHaveBeenCalled()
+    })
+
+    it('is replaced when the server does not know it any more', async () => {
+      const { d, id } = await start(2, 'unknown')
+      expect(id).toBe('CID')
+      expect(await d.storage.getItem(appKey(server, 'https://c'))).toMatchObject({ client_id: 'CID', registered_at: NOW })
+    })
+
+    it('stays when the server gives no answer', async () => {
+      expect((await start(400, 'no-answer')).id).toBe('OLD')
+    })
+
+    it('lives 7 days on a server that cannot check it', async () => {
+      expect((await start(6, 'unsupported')).id).toBe('OLD')
+      expect((await start(8, 'unsupported')).id).toBe('CID')
+    })
   })
 
-  it('keeps every registration, also one that a newer one replaced (#365)', async () => {
+  it('a sign-in that only started keeps no registration, and its state names the one it uses', async () => {
     const d = deps()
-    const server = 's.example.com'
-    // Stored before registrations were kept.
-    await d.storage.setItem(appKey(server, 'https://c'), { client_id: 'OLD', client_secret: 'S', vapid_key: '', registered_at: 1_700_000_000_000 - APP_TTL_MS - 1 })
-    await startSignin({ server, origin: 'https://c' }, d)
-    expect(await d.storage.getItem(appKey(server, 'https://c'))).toMatchObject({ client_id: 'CID' })
-    expect(await d.storage.getItem(keptAppKey(server, 'OLD'))).toMatchObject({ client_id: 'OLD', client_secret: 'S' })
-    expect(await d.storage.getItem(keptAppKey(server, 'CID'))).toMatchObject({ client_id: 'CID' })
+    await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
+    expect(await d.storage.getItem(keptAppKey('s.example.com', 'CID'))).toBeNull()
+    expect(await d.storage.getItem('state:STATE-TOKEN')).toMatchObject({ app: { client_id: 'CID', client_secret: 'SECRET' } })
   })
 
   it.each([{}, { client_id: '' }, { client_id: 5 }])('a stored registration without a usable id (%j) is replaced', async (bad) => {
@@ -107,10 +136,12 @@ describe('startSignin', () => {
     await startSignin({ server: 's.example.com', origin: 'https://c', add: true }, d)
     expect(await d.storage.getItem('state:STATE-TOKEN')).toEqual({
       server: 's.example.com', origin: 'https://c', createdAt: 1_700_000_000_000, add: true, nonceHash: hashNonce('NONCE'),
+      app: expect.anything(),
     })
     await startSignin({ server: 's.example.com', origin: 'https://c', add: false }, d)
     expect(await d.storage.getItem('state:STATE-TOKEN')).toEqual({
       server: 's.example.com', origin: 'https://c', createdAt: 1_700_000_000_000, nonceHash: hashNonce('NONCE'),
+      app: expect.anything(),
     })
   })
 

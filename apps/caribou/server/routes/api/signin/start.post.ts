@@ -1,7 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { clientIp } from '../../../lib/client-ip.js'
 import { createRequestLimits } from '../../../lib/handle-resolver.js'
-import { InvalidServer, startSignin, registerMastodonApp } from '../../../lib/signin-start.js'
+import { InvalidServer, startSignin, checkMastodonApp, registerMastodonApp } from '../../../lib/signin-start.js'
 import { describeError } from '../../../lib/page-error.js'
 import { getStorage } from '../../../lib/storage.js'
 import { resolveOrigin } from '../../../lib/public-origin.js'
@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
     const { authorizeUrl, nonce } = await startSignin({ server: body.server, origin, add: body.add === true }, {
       storage: getStorage(),
       registerApp: registerMastodonApp,
+      checkApp: checkMastodonApp,
     })
     // Binds the state to this browser; the callback checks it.
     setSigninCookie(event, nonce)
