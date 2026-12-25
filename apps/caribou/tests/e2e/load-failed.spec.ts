@@ -38,6 +38,9 @@ test('offline, a page that is not loaded yet says so, and Retry opens it', async
 test('offline, Back from the message shows the page the reader left', async ({ page, context }) => {
   await page.goto('/about')
   await settled(page)
+  // Playwright's offline Firefox answers a fetch with an empty 200, where a
+  // real one fails it. So fail the page's data request here.
+  await page.route('**/about', (route) => route.abort())
   await context.setOffline(true)
   await nav(page, 'Settings').click()
   await expect(page.getByText('This page could not load')).toBeVisible()
