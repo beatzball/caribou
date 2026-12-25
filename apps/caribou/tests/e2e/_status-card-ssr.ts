@@ -14,7 +14,7 @@ export const SSR_STATUS = {
   account: { id: '2', acct: 'bob', username: 'bob', displayName: 'Bob', avatar: '', avatarStatic: '',
              url: 'https://example.social/@bob' },
   reblog: {
-    id: '42', content: '<p>hello</p>', createdAt: '2026-04-28T12:00:00Z', visibility: 'public',
+    id: '42', url: 'https://example.social/@alice/42', content: '<p>hello</p>', createdAt: '2026-04-28T12:00:00Z', visibility: 'public',
     account: { id: '1', acct: 'alice', username: 'alice', displayName: 'Alice', avatar: '', avatarStatic: '',
                url: 'https://example.social/@alice' },
     favourited: true, favouritesCount: 5, reblogged: false, reblogsCount: 0,
@@ -139,7 +139,7 @@ export const SSR_STATUS_CARD = String.raw`<caribou-status-card  variant="timelin
     style="display:inline-block;vertical-align:-0.125em"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 21l-7-4l-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg><!--/lit-part--></template></caribou-icon><!--lit-part--><!--/lit-part--></button><span
       class="sr-only" id="description"><!--lit-part-->Sign in to bookmark<!--/lit-part--></span><!--/lit-part--></template></caribou-icon-button>
         <!--lit-part--><!--/lit-part-->
-        <!--lit-part--><!--/lit-part-->
+        <!--lit-part /ZJWJAo4YvU=--><span class="more-space" aria-hidden="true"></span><!--/lit-part-->
         <!--lit-part--><!--/lit-part-->
       </div>
     <!--/lit-part-->

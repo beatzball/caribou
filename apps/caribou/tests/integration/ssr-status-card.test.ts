@@ -121,6 +121,14 @@ describe('the server markup the e2e card hydration spec replays', () => {
     expect(cut(await ssr(html`<caribou-status-card .status=${SSR_STATUS}></caribou-status-card>`))).toBe(SSR_STATUS_CARD)
   })
 
+  // The post has a web address, so the menu comes after mount (#358): the
+  // server prints only its reserved, silent space.
+  it('prints no post menu, only the space for it', async () => {
+    const out = await ssr(html`<caribou-status-card .status=${SSR_STATUS}></caribou-status-card>`)
+    expect(out).not.toContain('<caribou-menu')
+    expect(out).toContain('<span class="more-space" aria-hidden="true"></span>')
+  })
+
   it('matches a fresh server render of the post with a content warning', async () => {
     expect(cut(await ssr(html`<caribou-status-card .status=${SSR_CW_STATUS}></caribou-status-card>`))).toBe(SSR_CW_STATUS_CARD)
   })

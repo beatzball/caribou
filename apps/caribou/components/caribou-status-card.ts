@@ -360,7 +360,13 @@ export class CaribouStatusCard extends LitElement {
       caribou-button.edited { --caribou-button-size: 44px; }
       caribou-button.edited::part(button) { padding-inline: var(--space-2); }
     }
-    .actions caribou-menu.more { margin-inline-start: auto; }
+    .actions caribou-menu.more, .actions .more-space { margin-inline-start: auto; }
+    /* The menu comes after mount. Until then its place is held at the size
+       of its trigger, so no button moves when it arrives (#358). */
+    .more-space {
+      inline-size: max(44px, calc(1.25rem + 2 * var(--space-2)));
+      block-size: max(44px, calc(1.25rem + 2 * var(--space-2)));
+    }
     /* A Bluesky bar has six controls (it has Quote). On a small phone six
        44 px targets do not fit beside the avatar: the bar starts under the
        avatar, the space between controls shrinks, and big counts are short
@@ -375,7 +381,7 @@ export class CaribouStatusCard extends LitElement {
            never a page that scrolls sideways. */
         flex-wrap: wrap;
       }
-      .actions caribou-menu.more { margin-inline-start: 0; }
+      .actions caribou-menu.more, .actions .more-space { margin-inline-start: 0; }
       /* Less side padding: a count still has room, the target stays 44 px.
          2px, not 4px: at the default text size (17px) a busy Bluesky bar
          is then one row at 360 px. */
@@ -384,6 +390,10 @@ export class CaribouStatusCard extends LitElement {
     .actions caribou-menu.more::part(trigger) { color: var(--fg-muted); }
     @media (pointer: fine) {
       .actions caribou-menu.more::part(trigger) { min-inline-size: 2.25rem; min-block-size: 2.25rem; }
+      .more-space {
+        inline-size: max(2.25rem, calc(1.25rem + 2 * var(--space-2)));
+        block-size: max(2.25rem, calc(1.25rem + 2 * var(--space-2)));
+      }
     }
     .menu-item {
       display: block; inline-size: 100%; padding: var(--space-2) var(--space-3);
@@ -1179,7 +1189,8 @@ export class CaribouStatusCard extends LitElement {
           hint=${quoteHint} description=${quoteHint}
           ?soft-disabled=${off || !!limits.quote}
           @click=${this.onQuote}></caribou-icon-button>` : nothing}
-        ${this.mine ? this.renderOwnMenu(post) : this.renderMenu(post)}
+        ${!this.mounted && httpUrl(post.url) ? html`<span class="more-space" aria-hidden="true"></span>`
+          : this.mine ? this.renderOwnMenu(post) : this.renderMenu(post)}
         ${this.mine ? html`<p class="redraft-status" role="status">${this.redraftNote ?? ''}</p>` : nothing}
       </div>
     `
@@ -1220,18 +1231,17 @@ export class CaribouStatusCard extends LitElement {
   }
 
   // The toaster is a live region, so a screen reader hears the result.
-  private toast(kind: 'info' | 'error', message: string) {
-    window.dispatchEvent(new CustomEvent('caribou:toast', { detail: { kind, message } }))
-  }
-
+  // Focus goes back to More by hand: WebKit does not focus a tapped button,
+  // so the menu does not know that focus was inside.
   private async onCopyLink(url: string) {
     try {
       // No `clipboard` outside a secure context: that throws here too.
       await navigator.clipboard.writeText(url)
-      this.toast('info', 'Link copied')
+      toast('info', 'Link copied')
     } catch {
-      this.toast('error', `Could not copy the link: ${url}`)
+      toast('error', `Could not copy the link: ${url}`)
     }
+    void this.focusIn('caribou-menu.more')
   }
 
   private async onShare(url: string) {
@@ -1239,8 +1249,9 @@ export class CaribouStatusCard extends LitElement {
       await navigator.share({ url })
     } catch (err) {
       // The reader closed the share sheet: nothing went wrong.
-      if ((err as { name?: unknown } | null)?.name !== 'AbortError') this.toast('error', 'Could not share the link.')
+      if ((err as { name?: unknown } | null)?.name !== 'AbortError') toast('error', 'Could not share the link.')
     }
+    void this.focusIn('caribou-menu.more')
   }
 
   private renderActAsItem() {

@@ -45,7 +45,9 @@ The address is the post's own (`status.url`: its server, or bsky.app), and
 for a boost the boosted post's. A toast says "Link copied"; if the clipboard
 refuses, the error toast shows the address. A closed share sheet says
 nothing. Both need JavaScript, so the menu is added after mount and the
-server render equals the first client render.
+server render equals the first client render. Both reserve the menu's space
+(`.more-space`, silent and not focusable), so no button moves and the card
+keeps its height when it arrives. Focus goes back to More after either item.
 
 ## Conventions
 
