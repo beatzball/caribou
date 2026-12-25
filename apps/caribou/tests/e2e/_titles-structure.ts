@@ -155,6 +155,8 @@ export function titleStructureTests() {
         })
         await page.route(`${API}/v1/statuses?*`, (route) => route.fulfill(json([status('42', BOB)])))
         await page.route(`${API}/v1/statuses/42`, (route) => route.fulfill(json(status('42', BOB))))
+        // The thread's replies, read again with the reader's token (#350).
+        await page.route(`${API}/v1/statuses/42/context`, (route) => route.fulfill(json({ ancestors: [], descendants: [] })))
         await page.route(`${API}/v1/bookmarks*`, (route) => route.fulfill(json([status('1', BOB)])))
         await serveLists(page, [list('42', 'Birdwatching')])
         await page.route((url) => ['/local', '/public', '/@bob', '/@bob/42'].includes(url.pathname), (route) => {
