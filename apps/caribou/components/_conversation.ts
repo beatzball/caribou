@@ -2,7 +2,7 @@
 // side bar, and who the reader chose there. Both sit in one app shell, so the
 // shell is the key: the two pages of a route change never share a choice.
 import { signal, type Signal } from '@preact/signals-core'
-import type { Account, Status } from '@beatzball/caribou-mastodon-client'
+import { resourceNetwork, type Account, type Status } from '@beatzball/caribou-mastodon-client'
 import type { ThreadPageCopy } from '@beatzball/caribou-state'
 import { asksNoUnauthenticated, surfaceOf, uiOf } from './_bluesky-moderation.js'
 import { avatarShape } from './_network.js'
@@ -17,6 +17,7 @@ export interface Person {
   acct: string
   avatar: string
   shape: 'round' | ''
+  network: 'mastodon' | 'bluesky'
   blurred: boolean
   /** Which posts of the conversation are theirs, counted from 0. */
   posts: number[]
@@ -31,8 +32,12 @@ export interface Conversation {
 }
 
 export interface ConversationLink {
-  /** What the thread shows. Null until it knows, and on the server. */
-  shown: Signal<Conversation | null>
+  /**
+   * What the thread shows. Undefined until it says so, and on the server: the
+   * server's list stands. Null when it shows no conversation (it loads, failed
+   * or is gone): no list, never the server's again.
+   */
+  shown: Signal<Conversation | null | undefined>
   /** The account id of the chosen person. */
   chosen: Signal<string | null>
 }
@@ -44,7 +49,7 @@ export function conversationLink(el: Element): ConversationLink | null {
   const shell = findShell(el)
   if (!shell) return null
   let link = links.get(shell)
-  if (!link) links.set(shell, link = { shown: signal(null), chosen: signal(null) })
+  if (!link) links.set(shell, link = { shown: signal(undefined), chosen: signal(null) })
   return link
 }
 
@@ -97,7 +102,7 @@ export function conversationOf(
     if (!person) {
       people.set(account.id, person = {
         id: account.id, name: account.displayName || account.username, acct: account.acct,
-        avatar: account.avatarStatic || account.avatar, shape: avatarShape(account), blurred, posts: [],
+        avatar: account.avatarStatic || account.avatar, shape: avatarShape(account), network: resourceNetwork(account), blurred, posts: [],
         started: i === 0 && !s.inReplyToId,
       })
     }

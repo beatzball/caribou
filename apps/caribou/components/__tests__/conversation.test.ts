@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import type { Status } from '@beatzball/caribou-mastodon-client'
-import { clearKeptAlive } from '@beatzball/caribou-state'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CaribouError, type Status } from '@beatzball/caribou-mastodon-client'
+import {
+  activeClient, activeUserKey, addUserSession, clearKeptAlive, READER_READ_MS, users, type UserSession,
+} from '@beatzball/caribou-state'
 import { conversationOf } from '../_conversation.js'
 import '../caribou-app-shell.js'
 import '../caribou-thread.js'
@@ -50,16 +52,37 @@ describe('conversationOf', () => {
 
 describe('<caribou-conversation> beside a thread', () => {
   const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
-  afterEach(() => { document.body.replaceChildren(); clearKeptAlive() })
+  afterEach(() => {
+    document.body.replaceChildren()
+    clearKeptAlive()
+    activeUserKey.value = null
+    users.value = new Map()
+    localStorage.clear()
+    vi.restoreAllMocks()
+  })
 
-  async function mount(initial = thread()) {
+  const become = (over: object = {}) => addUserSession({
+    userKey: 'a@example.social', server: 'example.social', token: 'TOKEN', vapidKey: '', account: A, createdAt: 1, ...over,
+  } as unknown as UserSession)
+  function signIn() {
+    become()
+    const client = activeClient.value!
+    const { focused, ...context } = thread()
+    return {
+      fetchStatus: vi.spyOn(client, 'fetchStatus').mockResolvedValue(focused),
+      fetchThread: vi.spyOn(client, 'fetchThread').mockResolvedValue(context),
+    }
+  }
+
+  async function mount(initial: ThreadInitial | null = thread(), instance = 'example.social') {
     const shell = document.createElement('caribou-app-shell')
-    shell.setAttribute('instance', 'example.social')
+    shell.setAttribute('instance', instance)
     const main = document.createElement('caribou-thread') as CaribouThread
     main.statusId = '2'
     main.initial = initial
     const side = document.createElement('caribou-conversation') as CaribouConversation
     side.slot = 'aside'
+    side.thread = thread()
     shell.append(main, side)
     document.body.append(shell)
     await flush()
@@ -110,6 +133,38 @@ describe('<caribou-conversation> beside a thread', () => {
     await flush()
     expect(t.buttons()).toHaveLength(4)
     expect(t.parts()).toEqual(['chosen', 'other', 'chosen', 'other', 'other'])
+  })
+
+  it('clears the list and the choice when the post turns out to be gone', async () => {
+    const { fetchStatus, fetchThread } = signIn()
+    await mount(null)
+    document.body.replaceChildren()
+    // Back on the thread: the kept copy shows, then the server says 404.
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + READER_READ_MS + 1)
+    let fail!: (e: Error) => void
+    fetchStatus.mockReturnValue(new Promise((_, no) => { fail = no }))
+    fetchThread.mockReturnValue(new Promise(() => {}))
+    const t = await mount(null)
+    t.buttons()[1]!.click(); await flush()
+    expect(t.parts()).toEqual(['other', 'chosen', 'other', 'other'])
+    fail(new CaribouError('not_found', 'HTTP 404')); await flush()
+    expect(t.main.shadowRoot!.querySelector('[role="alert"]')).not.toBeNull()
+    expect(t.side.shadowRoot!.querySelector('aside')).toBeNull()
+    expect((t.side as unknown as { chosen: string | null }).chosen).toBeNull()
+  })
+
+  it('says "You" only for the reader: same network, same server, same id', async () => {
+    const t = await mount()
+    const you = () => t.buttons().map((b) => b.querySelector('.name')!.textContent!.startsWith('You'))
+    become({ userKey: 'z@other.example', server: 'other.example' }); await flush()
+    expect(you()).toEqual([false, false, false])
+    t.buttons()[0]!.click(); await flush()
+    expect(t.status()).toContain('by A.')
+    become({ userKey: 'did:plc:a@bsky', server: 'example.social', network: 'bluesky' }); await flush()
+    expect(you()).toEqual([false, false, false])
+    become({ userKey: 'a@example.social', server: 'EXAMPLE.social' }); await flush()
+    expect(you()).toEqual([true, false, false])
   })
 
   it('shows nothing for one person', async () => {

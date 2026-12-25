@@ -3,8 +3,10 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { effect } from '@preact/signals-core'
-import { activeUser, type ThreadPageCopy } from '@beatzball/caribou-state'
+import { activeUser, type ThreadPageCopy, type UserSession } from '@beatzball/caribou-state'
 import { conversationLink, conversationOf, postCount, type Conversation, type ConversationLink, type Person } from './_conversation.js'
+import { networkOf } from './_network.js'
+import { findShell } from './_shell.js'
 import { popoverShows } from './_open-popovers.js'
 import { isTypingTarget } from './_shortcuts.js'
 import { boxReset, noScriptText } from './_shared-styles.js'
@@ -59,9 +61,9 @@ export class CaribouConversation extends LitElement {
   /** The server the copy came from (a bare host). */
   @property() instance = ''
 
-  @state() private shown: Conversation | null = null
+  @state() private shown: Conversation | null | undefined = undefined
   @state() private chosen: string | null = null
-  @state() private me: string | null = null
+  @state() private reader: UserSession | null = null
   @state() private all = false
 
   private link: ConversationLink | null = null
@@ -88,7 +90,7 @@ export class CaribouConversation extends LitElement {
     const stop = effect(() => {
       this.shown = link.shown.value
       this.chosen = link.chosen.value
-      this.me = activeUser.value?.account?.id ?? null
+      this.reader = activeUser.value
     })
     window.addEventListener('keydown', this.onKey)
     this.stop = () => {
@@ -110,15 +112,25 @@ export class CaribouConversation extends LitElement {
   }
 
   protected override updated(changed: PropertyValues) {
-    this.toggleAttribute('live', this.shown !== null)
+    this.toggleAttribute('live', this.shown !== undefined)
     // The button that showed the others is gone: focus goes to the first of them.
     if ((changed as Map<string, unknown>).get('all') === false && this.all) {
       this.renderRoot.querySelectorAll<HTMLElement>('li button')[FIRST_PEOPLE]?.focus()
     }
   }
 
+  // An id is one network's, and on Mastodon one server's: the same rule as
+  // the card's own posts. No known server means the page did not say.
+  private isReader(p: Person): boolean {
+    const { reader } = this
+    if (!reader?.account || reader.account.id !== p.id || networkOf(reader) !== p.network) return false
+    if (p.network === 'bluesky') return true
+    const from = findShell(this)?.getAttribute('instance') || this.instance
+    return !from || reader.server?.toLowerCase() === from.toLowerCase()
+  }
+
   private renderPerson(p: Person, posts: number) {
-    const name = p.id === this.me ? 'You' : p.name
+    const name = this.isReader(p) ? 'You' : p.name
     const count = `${p.started ? 'Started it, ' : ''}${postCount(p.posts.length)}`
     return html`<li><button type="button" aria-pressed=${this.chosen === p.id ? 'true' : 'false'} @click=${() => this.choose(p.id)}>
       <span class="face"><img class=${`${p.shape}${p.blurred ? ' blurred' : ''}`.trim() || nothing} src=${p.avatar} alt="" width="28" height="28" loading="lazy" decoding="async" /></span>
@@ -129,7 +141,8 @@ export class CaribouConversation extends LitElement {
   }
 
   override render() {
-    const now = this.shown ?? (this.thread && !this.thread.contextFailed ? conversationOf(this.thread, this.instance) : null)
+    const now = this.shown !== undefined ? this.shown
+      : this.thread && !this.thread.contextFailed ? conversationOf(this.thread, this.instance) : null
     // One person is no conversation to look through.
     if (!now || now.people.length < 2) return nothing
     const { people, posts } = now
@@ -142,7 +155,7 @@ export class CaribouConversation extends LitElement {
       ${some.length < people.length ? html`<button type="button" class="all needs-script" @click=${() => { this.all = true }}>Show all ${people.length} people</button>` : nothing}
       ${now.missing ? html`<p class="missing">${now.missing}</p>` : nothing}
       <div class="vh" role="status">${chosen
-        ? `Showing ${postCount(chosen.posts.length)} by ${chosen.id === this.me ? 'you' : chosen.name}. The other posts are dimmed.`
+        ? `Showing ${postCount(chosen.posts.length)} by ${this.isReader(chosen) ? 'you' : chosen.name}. The other posts are dimmed.`
         : this.link && this.wasChosen ? 'Showing every post again.' : ''}</div>
     </aside>`
   }

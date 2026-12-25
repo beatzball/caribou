@@ -269,10 +269,10 @@ export class CaribouThread extends LitElement {
     await Promise.all(cards().map((card) => card.updateComplete))
     this.telling = false
     const { link, post, context } = this
-    // Moved off the page, or the thread is not whole yet.
-    if (!link || !this.dispose || post.status !== 'ready') return
-    if (context.status !== 'ready') {
-      link.shown.value = null
+    if (!link || !this.dispose) return // moved off the page
+    // Not whole yet, failed, or gone: no list, and no choice without one.
+    if (post.status !== 'ready' || context.status !== 'ready') {
+      link.shown.value = link.chosen.value = null
       return
     }
     // Read again: a reply may have come meanwhile. One not drawn yet tells us itself.
