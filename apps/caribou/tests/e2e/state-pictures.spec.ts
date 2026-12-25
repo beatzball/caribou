@@ -52,6 +52,11 @@ test('the place of the picture is there before the picture, and stays when it ca
     await held
     await route.fulfill({ status: 404, body: 'not found' })
   })
+  // The page's own sign of a failed import. Not a response event: Firefox
+  // has none for a module that a route answers with a 404.
+  await page.addInitScript(() => {
+    addEventListener('vite:preloadError', () => { document.documentElement.dataset.importFailed = '' })
+  })
   let documents = 0
   page.on('response', (r) => { if (new URL(r.url()).pathname === '/notifications') documents++ })
   await page.goto('/notifications')
@@ -62,9 +67,8 @@ test('the place of the picture is there before the picture, and stays when it ca
   const before = await text.boundingBox()
   expect((await livePage(page).locator('caribou-picture').boundingBox())!.height).toBeGreaterThan(100)
 
-  const answered = page.waitForResponse(PICTURE_CODE)
   fail()
-  await answered
+  await expect(page.locator('html')).toHaveAttribute('data-import-failed')
   // Any reload would start from the failed import, in the same task queue.
   await page.evaluate(() => new Promise((r) => setTimeout(r, 300)))
   expect(await text.boundingBox()).toEqual(before)
