@@ -27,6 +27,12 @@ async function reloadSettled(page: Page) {
 const clocks = (page: Page) => page.locator('caribou-ridge').evaluate((el) =>
   ['.b', '.b:last-child'].map((q) => el.shadowRoot!.querySelector(q)!.getAnimations()[0]?.currentTime ?? null))
 
+/** The first flight (after 3 s) never comes, however slow the machine is: only the light moves. */
+const noFlight = (page: Page) => page.addInitScript(() => {
+  const real = window.setTimeout
+  window.setTimeout = ((f: () => void, ms?: number, ...rest: unknown[]) => ms === 3000 ? 0 : real(f, ms, ...rest)) as typeof setTimeout
+})
+
 /** True when the picture of the scene changes in the time of a wink. */
 async function changes(page: Page): Promise<boolean> {
   // Off the button: Firefox can show its hover color late, after a reload.
@@ -46,9 +52,9 @@ const moving = (page: Page) => page.locator('caribou-ridge').evaluate((el) => [.
 const lookUp = (page: Page) => page.locator('caribou-ridge').evaluate((el) => [...el.shadowRoot!.querySelectorAll('.up')].map((e) => /n(\d)/.exec(e.getAttribute('class')!)![1]))
 
 test('light walks through the sky, the herd stands, and Stop motion stops it, by keyboard too', async ({ page }) => {
+  await noFlight(page)
   await gotoSettled(page, '/')
   expect(await changes(page)).toBe(true)
-  // The first flight comes after 3 s: until then only the light moves.
   expect(await moving(page)).toEqual(['b'])
   await page.getByRole('button', { name: 'Stop motion' }).focus()
   await page.keyboard.press('Enter')
@@ -60,6 +66,7 @@ test('light walks through the sky, the herd stands, and Stop motion stops it, by
 })
 
 test('Stop motion holds after a reload, until Start motion', async ({ page }) => {
+  await noFlight(page)
   await gotoSettled(page, '/')
   await page.getByRole('button', { name: 'Stop motion' }).click()
   await reloadSettled(page)
@@ -343,11 +350,22 @@ test.describe('the flights', () => {
     await openMoving(page)
     await page.clock.runFor(4000)
     expect(await lookUp(page)).toHaveLength(2)
-    await page.getByRole('button', { name: 'Stop motion' }).click()
+    const heads = () => page.locator('caribou-ridge').evaluate((el) => [...el.shadowRoot!.querySelectorAll('.head')]
+      .filter((e) => !new DOMMatrix(getComputedStyle(e).transform).isIdentity).length)
+    await expect.poll(heads).toBeGreaterThan(0)
+    // The first frame after the press: the heads are down, and nothing is on its way.
+    const first = await page.locator('caribou-ridge').evaluate(async (el) => {
+      el.shadowRoot!.querySelector<HTMLElement>('.stop')!.click()
+      await (el as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete
+      const parts = [...el.shadowRoot!.querySelectorAll('.scene *')]
+      return {
+        turned: parts.filter((e) => e.matches('.head') && !new DOMMatrix(getComputedStyle(e).transform).isIdentity).length,
+        running: parts.flatMap((e) => e.getAnimations()).filter((a) => a.playState === 'running').length,
+      }
+    })
+    expect(first).toEqual({ turned: 0, running: 0 })
     await page.getByRole('button', { name: 'Start motion' }).waitFor()
     expect(await lookUp(page)).toEqual([])
-    // The heads go down slowly, then nothing moves.
-    await expect.poll(() => moving(page)).toEqual([])
     await page.clock.runFor(60_000)
     expect(await moving(page)).toEqual([])
     expect(await changes(page)).toBe(false)

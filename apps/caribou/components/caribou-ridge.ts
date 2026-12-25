@@ -88,7 +88,9 @@ export class CaribouRidge extends LitElement {
       .content { padding-block-end: 252px; }
     }
 
-    .head { transform-origin: 126px 82px; transition: transform 1.1s cubic-bezier(0.45, 0, 0.25, 1); }
+    .head { transform-origin: 126px 82px; }
+    /* Only while it moves: Stop puts the head down at once. */
+    .moves .head { transition: transform 1.1s cubic-bezier(0.45, 0, 0.25, 1); }
     .up .head { transform: rotate(-27deg); }
 
     /* They hold on to the top, as the words do, which they must not cross. */
@@ -112,7 +114,6 @@ export class CaribouRidge extends LitElement {
     }
     @media (prefers-reduced-motion: reduce) {
       .stop { display: none; }
-      .head { transition: none; }
     }
     @keyframes walk { 0%, 42%, 100% { opacity: 0.62; } 50% { opacity: 1; } 60% { opacity: 0.7; } }
   `]
@@ -151,6 +152,8 @@ export class CaribouRidge extends LitElement {
   }
 
   private watch() {
+    // The router can drop a page before its first update.
+    if (!this.isConnected) return
     this._reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     this._reduced.addEventListener('change', this.follow)
     document.addEventListener('visibilitychange', this.follow)
@@ -165,7 +168,7 @@ export class CaribouRidge extends LitElement {
   private follow = () => { this.mayMove = !document.hidden && !this._reduced!.matches }
 
   private get moves(): boolean {
-    return this.live && !stopped && this.onScreen && this.mayMove
+    return this.live && this.isConnected && !stopped && this.onScreen && this.mayMove
   }
 
   protected override updated() {

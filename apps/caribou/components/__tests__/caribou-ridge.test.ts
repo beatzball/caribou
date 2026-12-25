@@ -104,6 +104,19 @@ describe('caribou-ridge', () => {
     })
     const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
     const up = (el: CaribouRidge) => el.shadowRoot!.querySelectorAll('.up').length
+    /** What the ridge listens to on the document, and what it observes. */
+    function follow() {
+      const on = new Set<unknown>(), observed = new Set<unknown>()
+      const [add, remove] = [document.addEventListener.bind(document), document.removeEventListener.bind(document)]
+      vi.spyOn(document, 'addEventListener').mockImplementation((type: string, f: EventListenerOrEventListenerObject) => { if (type === 'visibilitychange') on.add(f); add(type, f) })
+      vi.spyOn(document, 'removeEventListener').mockImplementation((type: string, f: EventListenerOrEventListenerObject) => { if (type === 'visibilitychange') on.delete(f); remove(type, f) })
+      vi.stubGlobal('IntersectionObserver', class {
+        observe() { observed.add(this) }
+        disconnect() { observed.delete(this) }
+      })
+      return () => ({ listeners: on.size, media: !!reduced.change, observers: observed.size, timers: vi.getTimerCount() })
+    }
+    const NOTHING = { listeners: 0, media: false, observers: 0, timers: 0 }
     const show = (on: boolean) => { hidden = !on; document.dispatchEvent(new Event('visibilitychange')) }
 
     it('the first after 3 s, then one each 20 s; one or two look up, one after the other, and down again', async () => {
@@ -127,6 +140,34 @@ describe('caribou-ridge', () => {
         await pass(4200)
         expect(up(el)).toBe(0)
       }
+    })
+
+    it('removed before its first update: nothing runs, until it is on a page again', async () => {
+      const left = follow()
+      const el = document.createElement('caribou-ridge')
+      document.body.append(el)
+      el.remove()
+      await pass(0)
+      expect(el.hasUpdated).toBe(true)
+      expect(left()).toEqual(NOTHING)
+      await pass(60_000)
+      expect(animate).not.toHaveBeenCalled()
+      document.body.append(el)
+      await pass(0)
+      expect(left()).toEqual({ listeners: 1, media: true, observers: 1, timers: 1 })
+    })
+
+    it('removed with an update waiting: that update starts nothing', async () => {
+      const left = follow()
+      const el = await mount()
+      show(false)
+      await pass(0)
+      show(true)
+      el.remove()
+      await pass(0)
+      expect(left()).toEqual(NOTHING)
+      await pass(60_000)
+      expect(animate).not.toHaveBeenCalled()
     })
 
     it.each<[string, (el: CaribouRidge) => void, (el: CaribouRidge) => void]>([
