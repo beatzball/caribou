@@ -389,7 +389,7 @@ test('Tab stops once on each toolbar control; Space on Post publishes', async ({
       return (root instanceof ShadowRoot ? root.host : el).textContent!.trim()
     }))
   }
-  expect(order).toEqual(['Add images or video', 'Poll', 'Content warning', 'compose-visibility', 'Post'])
+  expect(order).toEqual(['Add images or video', 'Poll', 'Content warning', 'compose-visibility', 'Post on Mastodon'])
   await page.keyboard.press('Space')
   await expect(dialog).toBeHidden()
   expect(posted).toHaveLength(1)

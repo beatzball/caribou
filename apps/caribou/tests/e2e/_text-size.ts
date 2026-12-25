@@ -306,6 +306,10 @@ export async function expectNavItemsFit(page: Page) {
       for (const el of inner) {
         const style = getComputedStyle(el)
         if (style.position === 'absolute' || style.clipPath !== 'none') continue
+        // Inside a clipped label (the plate's words, in the narrow rail).
+        let up = el.parentElement
+        while (up && up !== item && getComputedStyle(up).clipPath === 'none') up = up.parentElement
+        if (up && up !== item) continue
         const r = el.getBoundingClientRect()
         if (r.width === 0) continue
         if (r.left < box.left - 0.5 || r.right > box.right + 0.5) out.push(`${name}: ${el.className || el.localName} is wider than its item`)

@@ -76,7 +76,7 @@ test('rules 1 and 2: Reply and Cancel stay inside a shrinking and panning visual
     window.visualViewport!.dispatchEvent(new Event('scroll'))
   })
   await expect.poll(async () => (await dialog.boundingBox())!.y).toBeCloseTo(90, 0)
-  for (const name of ['Reply', 'Cancel']) {
+  for (const name of ['Reply on Mastodon', 'Cancel']) {
     const button = dialog.getByRole('button', { name, exact: true })
     const box = (await button.boundingBox())!
     expect(box.y).toBeGreaterThanOrEqual(90)
