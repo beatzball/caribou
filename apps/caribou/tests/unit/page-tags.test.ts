@@ -40,7 +40,7 @@ const eventFor = (tag: string, query = '') =>
 
 async function titledTagData(tag: string) {
   const { pageData } = await import('../../pages/tags/[tag].js')
-  const wrapped = withRouteTitle({ pageData }, new URL(`/tags/${tag}`, 'https://example.test'))
+  const wrapped = withRouteTitle({ pageData }, new URL(`/tags/${tag}`, 'https://example.test'), 'https://example.test')
   return (wrapped.pageData as typeof pageData).fetcher(eventFor(tag)) as Promise<TagPageModule.TagPageData & { seoTitle: string }>
 }
 

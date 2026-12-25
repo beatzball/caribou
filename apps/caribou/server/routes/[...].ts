@@ -5,7 +5,7 @@ import { TOKENS_HEAD } from '../lib/tokens-head.js';
 import { BASE_HEAD } from '../lib/base-head.js';
 import { matchRoute } from '../lib/match-route.js';
 import { withModulePreloads } from '../lib/module-preload.js';
-import { ICONS_HEAD, PAGE_TITLE, brandHead } from '../lib/brand-head.js';
+import { BRAND_HEAD, ICONS_HEAD, PAGE_TITLE } from '../lib/brand-head.js';
 import { resolveOrigin } from '../lib/public-origin.js';
 import { ROOT_FORWARD_HEAD } from '../lib/root-forward-head.js';
 import { READER_VEIL_HEAD } from '../lib/reader-veil-head.js';
@@ -16,7 +16,8 @@ import { PRESS_HEAD } from '../lib/press-head.js';
 import { NETWORK_HEAD } from '../lib/network-head.js';
 import { TIMELINE_SPLASH_HEAD } from '../lib/timeline-splash-head.js';
 import { routeTitle } from '../../components/_route-title.js';
-import { escapeTitle, withRouteTitle } from '../lib/route-title.js';
+import { escapeTitle, hasPageData, withRouteTitle } from '../lib/route-title.js';
+import { linkPreview, previewHead } from '../lib/link-preview.js';
 import { setPagePolicy } from '../lib/security-headers.js';
 import { SPLASH_TARGETS } from '../../components/_splash.js';
 
@@ -58,16 +59,20 @@ export default defineEventHandler(async (event) => {
   // so pageData fetchers can access them via event.context.params.
   event.context.params = { ...event.context.params, ...params };
 
+  const pageModule = pageModules[matched.filePath]!;
+  const origin = resolveOrigin(event);
+
   const handler = createPageHandler({
     route: matched,
-    pageModule: withModulePreloads(withRouteTitle(pageModules[matched.filePath]!, url), matched.filePath),
+    pageModule: withModulePreloads(withRouteTitle(pageModule, url, origin), matched.filePath),
     // `routeMeta.head` is appended into every page's <head> by Litro's
     // shell builder. We inline two stylesheets here:
     //   • TOKENS_HEAD — design-token CSS variables (`var(--bg-0)` etc.).
     //     Custom properties inherit through shadow roots, so every
     //     component's `static styles` can use them.
     //   • BASE_HEAD   — document-level rules that no shadow root owns.
-    // brandHead adds the icons, the manifest and the link-preview tags.
+    // BRAND_HEAD adds the icons and the manifest. The link-preview tags come
+    // with the page's data (`withRouteTitle`), or here for a page with none.
     // ROOT_FORWARD_HEAD (only on `/`) sends a signed-in reader to their
     // timeline before the sign-in form paints, behind a loading screen.
     // TIMELINE_SPLASH_HEAD (only on the timelines a forward can reach) goes
@@ -92,7 +97,7 @@ export default defineEventHandler(async (event) => {
     routeMeta: {
       title: escapeTitle(routeTitle(url)),
       head: (matched.path === '/' ? THEME_HEAD + ACCENT_HEAD + ROOT_FORWARD_HEAD
-        : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + brandHead(resolveOrigin(event)) + THEME_HEAD + TEXT_SIZE_HEAD + ACCENT_HEAD + PRESS_HEAD
+        : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + BRAND_HEAD + (hasPageData(pageModule) ? '' : previewHead(origin, linkPreview(url))) + THEME_HEAD + TEXT_SIZE_HEAD + ACCENT_HEAD + PRESS_HEAD
         + NETWORK_HEAD,
     },
     skipLinks: [{ label: 'Skip to content', href: '#caribou-main' }],

@@ -49,7 +49,7 @@ export function accountPath(account: AnyAccount, host: string): string {
 // The id a post has on its author's own server, from its web address there:
 // Mastodon's is `https://<host>/@<name>/<digits>`. Null for any other shape;
 // a Misskey or Friendica server has no Mastodon id to ask for.
-function originId(url: string | null | undefined): string | null {
+export function originId(url: string | null | undefined): string | null {
   if (!hostOf(url)) return null
   return /^\/@[^/]+\/(\d{1,30})\/?$/.exec(new URL(url!).pathname)?.[1] ?? null
 }

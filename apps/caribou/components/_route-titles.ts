@@ -11,6 +11,8 @@ const TITLE_COMPONENTS = 'caribou-profile, caribou-profile-header, caribou-list-
 export function startRouteTitles(outlet: Element): () => void {
   const owners = new WeakMap<Element, string>()
   const path = (pathname = location.pathname) => pathname.replace(/\/+$/, '') || '/'
+  // The address the server made the head for.
+  let served = path()
   let current: Element | null = null
   let observed = new Set<Node>()
   const content = new MutationObserver(refresh)
@@ -51,6 +53,9 @@ export function startRouteTitles(outlet: Element): () => void {
         || undefined
     }
     document.title = routeTitle(new URL(location.href), name)
+    // A phone's browser shares the canonical address, so an old page's must
+    // not stay. With none, it shares the address bar.
+    if (path() !== served) document.head.querySelector('link[rel="canonical"]')?.remove()
   }
   // Attribute changes include the router revealing its prepared page. This
   // observer runs before its queued announcement reads document.title.
@@ -58,6 +63,7 @@ export function startRouteTitles(outlet: Element): () => void {
   pages.observe(outlet, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
   const alias = (event: Event) => {
     const { from, to } = (event as CustomEvent<{ from: string; to: string }>).detail
+    if (served === path(from)) served = path(to)
     for (const page of outlet.children) {
       if (owners.get(page) === path(from)) owners.set(page, path(to))
     }

@@ -6,9 +6,9 @@ const url = (path: string) => new URL(path, 'https://example.test')
 
 describe('rules 1 and 2: server titles share names and respect moderation', () => {
   it('names a visible profile and a thread without copying post text', () => {
-    const account = { displayName: 'Alice', username: 'alice' }
+    const account = { displayName: 'Alice', username: 'alice', acct: 'alice' }
     expect(serverRouteTitle(url('/@alice@example.social'), { kind: 'ok', account })).toBe('Alice · Caribou')
-    expect(serverRouteTitle(url('/@alice/42'), { kind: 'ok', focused: { account, content: 'Private post text' } }))
+    expect(serverRouteTitle(url('/@alice/42'), { kind: 'ok', focused: { account, visibility: 'public', content: 'Private post text' } }))
       .toBe('Thread by Alice · Caribou')
   })
   it.each(['hidden', 'deferred', 'auth-required', 'error', 'not-found'])('%s uses the route name without identity', (kind) => {
@@ -21,17 +21,17 @@ describe('rules 1 and 2: server titles share names and respect moderation', () =
     expect(serverRouteTitle(url('/@alice.example.com'), { kind: 'ok', account: covered })).toBe('Profile · Caribou')
   })
   it('escapes a title exactly once at the HTML boundary', () => {
-    expect(serverRouteTitle(url('/@alice'), { kind: 'ok', account: { displayName: '</title><script>"&' } }))
+    expect(serverRouteTitle(url('/@alice'), { kind: 'ok', account: { displayName: '</title><script>"&', acct: 'alice' } }))
       .toBe('&lt;/title&gt;&lt;script&gt;&quot;&amp; · Caribou')
   })
   it('adds the head field with one data fetch and preserves hydration data', async () => {
-    const data = { kind: 'ok', account: { displayName: 'Alice' }, statuses: [] }
+    const data = { kind: 'ok', account: { displayName: 'Alice', acct: 'alice' }, statuses: [] }
     const fetcher = vi.fn(async () => data)
-    const mod = withRouteTitle({ pageData: { __litroPageData: true, fetcher } }, url('/@alice'))
+    const mod = withRouteTitle({ pageData: { __litroPageData: true, fetcher } }, url('/@alice'), 'https://example.test')
     const event = {} as H3Event
     const result = await (mod.pageData as { fetcher: (event: H3Event) => Promise<unknown> }).fetcher(event)
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(fetcher).toHaveBeenCalledWith(event)
-    expect(result).toEqual({ ...data, seoTitle: 'Alice · Caribou' })
+    expect(result).toEqual({ ...data, seoTitle: 'Alice · Caribou', seoHead: expect.stringContaining('content="Alice"') })
   })
 })
