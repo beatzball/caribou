@@ -1,5 +1,13 @@
 # @beatzball/caribou-mastodon-client
 
+## 0.7.0
+
+### Minor Changes
+
+- [#517](https://github.com/beatzball/caribou/pull/517) [`41381ff`](https://github.com/beatzball/caribou/commit/41381fff3ba7211e918649c25e1520ca051d2b12) Thanks [@beatzball](https://github.com/beatzball)! - New optional `setNote(accountId, note)`: the reader's private note about an account, on the reader's own server.
+
+- [#507](https://github.com/beatzball/caribou/pull/507) [`0bef353`](https://github.com/beatzball/caribou/commit/0bef353ce3550a76925f553b90897cfb7f8a0aab) Thanks [@beatzball](https://github.com/beatzball)! - New `fetchAbout(accountId)`: the people the reader follows who follow the account, from `accounts/familiar_followers`.
+
 ## 0.6.0
 
 ### Minor Changes

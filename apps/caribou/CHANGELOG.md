@@ -1,5 +1,48 @@
 # caribou-app
 
+## 0.20.0
+
+### Minor Changes
+
+- [#475](https://github.com/beatzball/caribou/pull/475) [`22ddf4b`](https://github.com/beatzball/caribou/commit/22ddf4ba8c678b2bd1dc941baaf49d9f695a61f0) Thanks [@beatzball](https://github.com/beatzball)! - The account menu is now at the top left, with the network in words, the handle and the server. Bluesky avatars are round and Mastodon avatars are square. The send button names the network, as in "Post on Bluesky". The version and the links are in a small footer in the left bar.
+
+- [#501](https://github.com/beatzball/caribou/pull/501) [`a3448ed`](https://github.com/beatzball/caribou/commit/a3448ed6a643443294da941ec1a0a4f927fc75a6) Thanks [@beatzball](https://github.com/beatzball)! - The front page shows up to six popular public posts below the sign-in, from Bluesky's Discover feed and, when `FRONT_PAGE_SERVER` is set, from a Mastodon server. It leaves out posts with a warning or a label, and authors who asked not to be shown.
+
+- [#510](https://github.com/beatzball/caribou/pull/510) [`c13dfe8`](https://github.com/beatzball/caribou/commit/c13dfe8f26e6124db3816a27143c90291ab04372) Thanks [@beatzball](https://github.com/beatzball)! - The front page has a drawn scene with the sign-in on it: a herd that walks past a ridge. A Stop motion button holds it still, also on later visits, and it never moves for readers who ask for reduced motion.
+
+- [#482](https://github.com/beatzball/caribou/pull/482) [`4f36a60`](https://github.com/beatzball/caribou/commit/4f36a60b606647bd55a653f42f3c7f8fce00891a) Thanks [@beatzball](https://github.com/beatzball)! - Home tells you how many posts are new since you last caught up, from how many people, and about how long they take to read. It ends there: "That is all of it". Older posts wait behind a button, and "Start from today" skips what you missed. Settings has a switch to turn it off.
+
+- [#512](https://github.com/beatzball/caribou/pull/512) [`e3abe11`](https://github.com/beatzball/caribou/commit/e3abe11f103cfdb06be39694719af1331f021dbb) Thanks [@beatzball](https://github.com/beatzball)! - Home has an "Oldest first" choice: it starts where you left off and goes on to the newest post. It is off by default, and each account remembers it.
+
+- [#504](https://github.com/beatzball/caribou/pull/504) [`12d793e`](https://github.com/beatzball/caribou/commit/12d793e52de51956779b05f66d2e2a393adc3169) Thanks [@beatzball](https://github.com/beatzball)! - On a wide screen, a line of hoof prints beside Home shows when the posts came. Click it, drag it or use the arrow keys to go to a post.
+
+- [#499](https://github.com/beatzball/caribou/pull/499) [`d463cf4`](https://github.com/beatzball/caribou/commit/d463cf44a832342fa32416e6c48876297afc1edb) Thanks [@beatzball](https://github.com/beatzball)! - On a wide screen, the side bar of a thread lists the people in the conversation and how many posts each one wrote. Choose a person to find their posts: the others are dimmed but stay readable. Choose again, or press Escape, to end it. When replies can be missing, it says so.
+
+- [#492](https://github.com/beatzball/caribou/pull/492) [`fc23d58`](https://github.com/beatzball/caribou/commit/fc23d5854445f451516df107094c694ed2280211) Thanks [@beatzball](https://github.com/beatzball)! - New sign-ins to the same Mastodon account share one sign-in, also when they are weeks apart, so "Sign out on all devices" ends more of them at once. A sign-in also recovers sooner when your server has forgotten Caribou.
+
+- [#485](https://github.com/beatzball/caribou/pull/485) [`a9cdcea`](https://github.com/beatzball/caribou/commit/a9cdceaf6f1c4b50efe7bfcc512c3995a7f525f8) Thanks [@beatzball](https://github.com/beatzball)! - Sign in with one field for both networks. Type `@name@server`, the name of your server, or your Bluesky handle, and Caribou says where you go next. When a name can be both, it checks once, and asks you if that does not tell. Without JavaScript the page now says that sign-in needs it.
+
+- [#517](https://github.com/beatzball/caribou/pull/517) [`41381ff`](https://github.com/beatzball/caribou/commit/41381fff3ba7211e918649c25e1520ca051d2b12) Thanks [@beatzball](https://github.com/beatzball)! - Write a private note about the writer of a post, in the side bar or in the "About the writer" sheet. With Mastodon it is saved with your account on your own server, so other apps show it too. Bluesky has no private notes, so there it stays in this browser until you sign out. It saves while you type. A save that fails keeps your text, and the browser asks before it leaves a page with text that is not saved.
+
+  The panel about a writer: it stays when the replies of a thread cannot load, it comes into view under a long list of people, your own posts have "About the writer" too, and "Followed by" no longer names a person you muted or blocked.
+
+- [#496](https://github.com/beatzball/caribou/pull/496) [`180171c`](https://github.com/beatzball/caribou/commit/180171c29390f99c92885998692ed97d09f84553) Thanks [@beatzball](https://github.com/beatzball)! - Home, lists, Local and Public say when there are no posts for 3 hours or more, in a quiet line between two posts. The end of Home has a picture.
+
+- [#477](https://github.com/beatzball/caribou/pull/477) [`e222a0a`](https://github.com/beatzball/caribou/commit/e222a0aace388c8dd827a1c094d9eb22f4b75aeb) Thanks [@beatzball](https://github.com/beatzball)! - Settings has "Sign out on all devices" for each Mastodon account. It ends the sign-in at your server, so every browser that shares it is signed out. It also links to the page of your server where you can end every sign-in.
+
+- [#479](https://github.com/beatzball/caribou/pull/479) [`7dfbe20`](https://github.com/beatzball/caribou/commit/7dfbe20b07f93cb1c25d929fede9e70bfee9bef2) Thanks [@beatzball](https://github.com/beatzball)! - An empty Home, no notifications, a search with no result, a wrong address and "This page could not load" now have a picture: caribou in the snow, at night in the dark theme and by day in the light one. An empty Home says how to fill it, with a link to find people. A shared link to Caribou shows a wide picture of the herd in place of the logo.
+
+- [#507](https://github.com/beatzball/caribou/pull/507) [`0bef353`](https://github.com/beatzball/caribou/commit/0bef353ce3550a76925f553b90897cfb7f8a0aab) Thanks [@beatzball](https://github.com/beatzball)! - The side bar tells you about the writer of a post you choose: their bio, if you follow each other, and people you follow who follow them. Click the edge of a post, press `j` or `k`, or use "About the writer" in the post's More menu. A thread shows the writer of its main post. On a phone, "About the writer" opens a sheet. The list of people in a conversation shows the handle when two people have the same name, and it no longer moves while the page starts.
+
+### Patch Changes
+
+- [#516](https://github.com/beatzball/caribou/pull/516) [`dc0fba0`](https://github.com/beatzball/caribou/commit/dc0fba01427870fcb41af945805cd25c21a0f330) Thanks [@beatzball](https://github.com/beatzball)! - Home no longer says "That is all of it" before all new posts showed when the whole feed is short.
+
+- Updated dependencies [[`a9cdcea`](https://github.com/beatzball/caribou/commit/a9cdceaf6f1c4b50efe7bfcc512c3995a7f525f8), [`4f36a60`](https://github.com/beatzball/caribou/commit/4f36a60b606647bd55a653f42f3c7f8fce00891a), [`e3abe11`](https://github.com/beatzball/caribou/commit/e3abe11f103cfdb06be39694719af1331f021dbb), [`41381ff`](https://github.com/beatzball/caribou/commit/41381fff3ba7211e918649c25e1520ca051d2b12), [`41381ff`](https://github.com/beatzball/caribou/commit/41381fff3ba7211e918649c25e1520ca051d2b12), [`a3448ed`](https://github.com/beatzball/caribou/commit/a3448ed6a643443294da941ec1a0a4f927fc75a6), [`e222a0a`](https://github.com/beatzball/caribou/commit/e222a0aace388c8dd827a1c094d9eb22f4b75aeb), [`0bef353`](https://github.com/beatzball/caribou/commit/0bef353ce3550a76925f553b90897cfb7f8a0aab), [`0bef353`](https://github.com/beatzball/caribou/commit/0bef353ce3550a76925f553b90897cfb7f8a0aab)]:
+  - @beatzball/caribou-bluesky-client@0.4.0
+  - @beatzball/caribou-state@0.7.0
+  - @beatzball/caribou-mastodon-client@0.7.0
+
 ## 0.19.0
 
 ### Minor Changes
