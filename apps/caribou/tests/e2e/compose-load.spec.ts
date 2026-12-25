@@ -45,13 +45,17 @@ test('a press before it has loaded opens the dialog once it has, with focus in t
 })
 
 test('a background load that fails leaves the page alone', async ({ page }) => {
-  await page.route(CHUNK, (route) => route.fulfill({ status: 404, body: 'not found' }))
+  let failed!: () => void
+  const asked = new Promise<void>((r) => { failed = r })
+  await page.route(CHUNK, async (route) => {
+    await route.fulfill({ status: 404, body: 'not found' })
+    failed()
+  })
   let documents = 0
   page.on('request', (req) => { if (req.isNavigationRequest()) documents++ })
   await signIn(page)
-  const failed = page.waitForResponse((res) => CHUNK.test(res.url()))
   await homeWith(page, [status('s1', BOB)])
-  await failed
+  await asked
   await page.waitForTimeout(500)
   expect(documents).toBe(1)
 })
