@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Status } from '@beatzball/caribou-mastodon-client'
+import { CaribouError, type Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUserKey, addUserSession, clearKeptAlive, users,
   type ThreadStore, type UserSession,
@@ -152,6 +152,119 @@ describe('<caribou-thread> — data source', () => {
   it('reflects the status id to the statusid attribute', async () => {
     const el = await mount({ focused: F, ancestors: [], descendants: [] })
     expect(el.getAttribute('statusid')).toBe('f')
+  })
+})
+
+describe('<caribou-thread> — a load that fails', () => {
+  function signIn() {
+    addUserSession({
+      userKey: 'alice@example.social', server: 'example.social', token: 'TOKEN',
+      vapidKey: '', account: ACCT, createdAt: 1,
+    } as unknown as UserSession)
+    const client = activeClient.value!
+    return {
+      fetchStatus: vi.spyOn(client, 'fetchStatus').mockResolvedValue(F),
+      fetchThread: vi.spyOn(client, 'fetchThread').mockResolvedValue({ ancestors: [B], descendants: [C] }),
+    }
+  }
+  const alerts = (el: CaribouThread) =>
+    [...el.shadowRoot!.querySelectorAll('[role="alert"]')].map((a) => a.textContent)
+  const retry = (el: CaribouThread) => el.shadowRoot!.querySelector<HTMLElement>('[data-action="retry"]')
+  async function settle(el: CaribouThread) {
+    await flush()
+    await flush()
+    await el.updateComplete
+  }
+  const ids = (el: CaribouThread) => cards(el).map((c) => c.dataset.id)
+
+  it('shows the post while the replies are on their way', async () => {
+    const { fetchThread } = signIn()
+    let send!: (v: { ancestors: Status[]; descendants: Status[] }) => void
+    fetchThread.mockReturnValue(new Promise((r) => { send = r }))
+    const el = await mount(null)
+    await settle(el)
+    expect(ids(el)).toEqual(['f'])
+    const focused = cards(el)[0]
+    expect(el.shadowRoot!.querySelector('.loading')).not.toBeNull()
+    send({ ancestors: [B], descendants: [C] })
+    await settle(el)
+    expect(ids(el)).toEqual(['b', 'f', 'c'])
+    expect(cards(el)[1]).toBe(focused)
+    expect(el.shadowRoot!.querySelector('.loading')).toBeNull()
+  })
+
+  it('the replies fail: the post stays, and Retry loads the rest', async () => {
+    const { fetchStatus, fetchThread } = signIn()
+    fetchThread.mockRejectedValueOnce(new CaribouError('server_error', 'HTTP 500'))
+    const el = await mount(null)
+    await settle(el)
+    expect(ids(el)).toEqual(['f'])
+    expect(alerts(el)).toEqual(['Could not load the rest of this thread.'])
+    expect(el.shadowRoot!.querySelector('.loading')).toBeNull()
+    retry(el)!.focus()
+    retry(el)!.click()
+    await settle(el)
+    expect(ids(el)).toEqual(['b', 'f', 'c'])
+    expect(alerts(el)).toEqual([])
+    expect(fetchStatus).toHaveBeenCalledTimes(1)
+    // The button is gone; focus stays in the thread.
+    expect(el.shadowRoot!.activeElement?.tagName).toBe('UL')
+  })
+
+  it('the post fails: one alert, and Retry loads it', async () => {
+    const { fetchStatus, fetchThread } = signIn()
+    fetchStatus.mockRejectedValueOnce(new CaribouError('unreachable', 'network'))
+    fetchThread.mockRejectedValueOnce(new CaribouError('unreachable', 'network'))
+    const el = await mount(null)
+    await settle(el)
+    expect(ids(el)).toEqual([])
+    expect(alerts(el)).toEqual(['Could not load this post.'])
+    expect(el.shadowRoot!.querySelector('.loading')).toBeNull()
+    retry(el)!.click()
+    await settle(el)
+    expect(ids(el)).toEqual(['b', 'f', 'c'])
+    expect(alerts(el)).toEqual([])
+  })
+
+  it('a post that does not exist says so', async () => {
+    const { fetchStatus, fetchThread } = signIn()
+    fetchStatus.mockRejectedValue(new CaribouError('not_found', 'HTTP 404'))
+    fetchThread.mockRejectedValue(new CaribouError('not_found', 'HTTP 404'))
+    const el = await mount(null)
+    await settle(el)
+    expect(alerts(el)).toEqual(['This post is not available. It may be deleted, or you may not have access to it.'])
+  })
+
+  it('a Retry that fails again empties the alert, fills it again, and keeps the focused button', async () => {
+    const { fetchStatus } = signIn()
+    fetchStatus.mockRejectedValueOnce(new CaribouError('server_error', 'HTTP 500'))
+    const el = await mount(null)
+    await settle(el)
+    let fail!: (e: Error) => void
+    fetchStatus.mockReturnValue(new Promise((_, rej) => { fail = rej }))
+    const button = retry(el)!
+    button.focus()
+    button.click()
+    await settle(el)
+    expect(alerts(el)).toEqual([''])
+    expect(retry(el)).toBe(button)
+    fail(new CaribouError('server_error', 'HTTP 500'))
+    await settle(el)
+    expect(alerts(el)).toEqual(['Could not load this post.'])
+    expect(retry(el)).toBe(button)
+    expect(el.shadowRoot!.activeElement).toBe(button)
+  })
+
+  it('a revisit after a failure loads again', async () => {
+    const { fetchThread } = signIn()
+    fetchThread.mockRejectedValueOnce(new CaribouError('server_error', 'HTTP 500'))
+    const first = await mount(null)
+    await settle(first)
+    first.remove()
+    const again = await mount(null)
+    await settle(again)
+    expect(ids(again)).toEqual(['b', 'f', 'c'])
+    expect(alerts(again)).toEqual([])
   })
 })
 

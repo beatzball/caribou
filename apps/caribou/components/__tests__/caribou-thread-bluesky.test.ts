@@ -126,6 +126,31 @@ describe('<caribou-thread> keeps a Bluesky thread per reader', () => {
     }
   })
 
+  it('a seed that mixes the reader\'s copies with signed-out ones is not kept as the reader\'s', async () => {
+    const getPostThread = vi.fn(async () => ({
+      data: { thread: node(view('focus'), { replies: [node(view('reply'))] }) },
+    }))
+    agent = fakeAgent({ getPosts: vi.fn(async () => ({ data: { posts: [view('focus')] } })), getPostThread })
+    const client = blueskyClient(agent)
+    signInBluesky(client)
+    const statusId = blueskyPostUri(ALICE, 'focus')
+    // A cached page: the post was seen on Home, the reply only by the server.
+    const cached = document.createElement('caribou-thread') as CaribouThread
+    cached.statusId = statusId
+    cached.initial = { focused: await client.fetchStatus(statusId), ancestors: [], descendants: [publicPost(view('reply'))] }
+    expect(cached.initial.focused.bluesky!.viewerOf).toBe(READER_KEY)
+    document.body.appendChild(cached)
+    await settle(cached)
+    cached.remove()
+    const el = document.createElement('caribou-thread') as CaribouThread
+    el.statusId = statusId
+    document.body.appendChild(el)
+    await settle(el)
+    expect(getPostThread).toHaveBeenCalledTimes(1)
+    const cards = [...el.shadowRoot!.querySelectorAll<CaribouStatusCard>('caribou-status-card')]
+    expect(cards.map((c) => c.status!.bluesky!.viewerOf)).toEqual([READER_KEY, READER_KEY])
+  })
+
   it('the key: a Bluesky reader\'s store is apart; no reader keys by the id alone', () => {
     expect(threadStoreKey('at://x/app.bsky.feed.post/1', null)).toBe('at://x/app.bsky.feed.post/1')
     expect(threadStoreKey('at://x/app.bsky.feed.post/1', READER_KEY)).not.toBe(threadStoreKey('at://x/app.bsky.feed.post/1', null))
