@@ -20,7 +20,8 @@ export function securityHeaders(origin: string | undefined): Record<string, stri
   return {
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'strict-origin-when-cross-origin',
-    'content-security-policy': "frame-ancestors 'none'",
+    // 'self', not 'none': Caribou may show its own pages side by side one day.
+    'content-security-policy': "frame-ancestors 'self'",
     // 30 days, for this host name only: no `includeSubDomains`, no `preload`.
     ...(/^https:/i.test(origin?.trim() ?? '') ? { 'strict-transport-security': 'max-age=2592000' } : {}),
   }
@@ -57,5 +58,5 @@ export const PAGE_CSP = [
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  "frame-ancestors 'self'",
 ].join('; ')

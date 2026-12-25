@@ -2207,9 +2207,11 @@ The rules, in order. Each one has a test in
 
 - **Every response** gets `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin` and
-  `Content-Security-Policy: frame-ancestors 'none'`
+  `Content-Security-Policy: frame-ancestors 'self'`
   (`server/plugins/security-headers.ts`). A route that sets one itself wins:
-  the sign-in callback and `/signin/bluesky` are stricter.
+  the sign-in callback and `/signin/bluesky` are stricter. `'self'` and not
+  `'none'`: Caribou may show its own pages inside a page later. No other site
+  can frame it.
 - **`Strict-Transport-Security`** is sent only when `PUBLIC_BASE_URL` is
   https: 30 days, for this host name only. It has no `includeSubDomains` and
   no `preload`, since the other names of the domain belong to the operator.

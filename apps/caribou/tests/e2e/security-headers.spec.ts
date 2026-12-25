@@ -18,8 +18,9 @@ test('every response has the simple headers, and only pages have the policy', as
     const headers = (await request.get(path)).headers()
     expect(headers['x-content-type-options'], path).toBe('nosniff')
     expect(headers['referrer-policy'], path).toBe('strict-origin-when-cross-origin')
-    expect(headers['content-security-policy'], path).toContain("frame-ancestors 'none'")
+    expect(headers['content-security-policy'], path).toMatch(/frame-ancestors '(self|none)'/)
   }
+  expect((await request.get('/about')).headers()['content-security-policy']).toBe("frame-ancestors 'self'")
   const page = (await request.get('/about')).headers()
   expect(page['content-security-policy-report-only']).toContain("script-src 'self' 'sha256-")
   expect((await request.get('/api/health')).headers()).not.toHaveProperty('content-security-policy-report-only')

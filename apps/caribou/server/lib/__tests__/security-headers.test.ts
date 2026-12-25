@@ -5,11 +5,11 @@ import { PAGE_CSP, inlineScriptHashes, securityHeaders } from '../security-heade
 import { THEME_SCRIPT } from '../theme-head.js'
 
 describe('securityHeaders', () => {
-  it('sends the simple headers and lets no site frame a page', () => {
+  it('sends the simple headers and lets only Caribou itself frame a page', () => {
     expect(securityHeaders(undefined)).toEqual({
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'strict-origin-when-cross-origin',
-      'content-security-policy': "frame-ancestors 'none'",
+      'content-security-policy': "frame-ancestors 'self'",
     })
   })
 
@@ -29,6 +29,10 @@ describe('PAGE_CSP', () => {
     const scripts = PAGE_CSP.split('; ').find((d) => d.startsWith('script-src '))!
     expect(scripts).toContain(hash(THEME_SCRIPT))
     expect(scripts).not.toMatch(/unsafe|https:|data:|blob:/)
+  })
+
+  it('lets only Caribou itself frame a page, as the enforced header does', () => {
+    expect(PAGE_CSP.split('; ')).toContain("frame-ancestors 'self'")
   })
 
   it('hashes each inline script once, and no JSON block or module', () => {
