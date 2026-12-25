@@ -35,8 +35,10 @@ export class PrivacyPage extends LitroPage {
             server proxies unauthenticated public reads (timelines, profiles,
             threads) on your behalf and stores a hostname-only
             <code>caribou.instance</code> cookie when you sign in so bare-URL
-            profile views know which instance to query — your access token and
-            post content stay on your device.
+            profile views know which instance to query. Your access token and
+            post content stay on your device. The token passes through
+            Caribou's server only when you sign in and when you choose “Sign
+            out on all devices”; the server does not keep it.
           </p>
         </article>
       </caribou-app-shell>

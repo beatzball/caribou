@@ -37,6 +37,9 @@ export interface MastodonSession extends SessionBase {
   server: string
   token: string
   vapidKey: string
+  // The id of the app registration that issued the token; only that one can
+  // revoke it. Absent on sign-ins from before it was stored.
+  clientId?: string
 }
 
 /** A Bluesky sign-in (rules 8 to 12). The SDK keeps its tokens in IndexedDB under the DID. */
@@ -290,6 +293,30 @@ export function signOutActive(): UserSession | null {
   if (!key) return null
   signOut(key)
   return activeUser.value
+}
+
+/**
+ * The Mastodon sign-ins of an account, one per token: the one this tab has
+ * and the stored one, which can be newer.
+ */
+export function signInsOf(userKey: UserKey): MastodonSession[] {
+  const byToken = new Map<string, MastodonSession>()
+  for (const s of [users.value.get(userKey), readStoredUsers()?.get(userKey)]) {
+    if (s && !isBlueskySession(s) && !byToken.has(s.token)) byToken.set(s.token, s)
+  }
+  return [...byToken.values()]
+}
+
+/**
+ * Signs out of one account, active or not, as `signOutActive` does (rule 6).
+ * `tokens` are the ones the caller means: when a sign-in with another token
+ * came since, nothing changes and the answer is `'stale'`.
+ */
+export function signOutOf(userKey: UserKey, tokens: readonly string[]): 'active' | 'inactive' | 'stale' {
+  if (signInsOf(userKey).some((s) => !tokens.includes(s.token))) return 'stale'
+  const wasActive = activeUserKey.value === userKey
+  signOut(userKey)
+  return wasActive ? 'active' : 'inactive'
 }
 
 /**
