@@ -37,10 +37,11 @@ export interface UpstreamAnswer {
 /**
  * Asks a server that a visitor can name, through the address check. `form`
  * makes it a POST. A request with a form or a token follows no redirect.
+ * `errorBody` also reads the body of a 4xx or 5xx, or gives '' when it cannot.
  */
 export async function fetchUpstream(
   url: string,
-  opts: { timeoutMs: number; form?: URLSearchParams; token?: string },
+  opts: { timeoutMs: number; form?: URLSearchParams; token?: string; errorBody?: boolean },
 ): Promise<UpstreamAnswer> {
   const body = opts.form?.toString()
   const res = await guardedRequest(url, {
@@ -48,6 +49,7 @@ export async function fetchUpstream(
     transport: httpsTransport,
     signal: AbortSignal.timeout(opts.timeoutMs),
     maxBytes: MAX_UPSTREAM_BYTES,
+    ...(opts.errorBody ? { errorBody: true } : {}),
     headers: {
       accept: 'application/json',
       'accept-encoding': 'gzip',

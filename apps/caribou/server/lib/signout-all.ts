@@ -1,5 +1,4 @@
-import { describeError } from './page-error.js'
-import { appKey, isUsableApp, keptAppKey, keptAppsOf, type OAuthApp } from './storage.js'
+import { MAX_KEPT_APPS, appKey, isUsableApp, keptAppKey, readKeptApps, type OAuthApp } from './storage.js'
 import { SIGNIN_TIMEOUT_MS, fetchUpstream, normalizeHost } from './upstream-fetch.js'
 
 // "Sign out on all devices" (#365): ends a Mastodon token at the server that
@@ -38,8 +37,12 @@ interface Deps {
   }
 }
 
-// How many registrations to try for a sign-in that does not name its own.
-const MAX_TRIES = 5
+// The reason of a failed request in fixed words: an error's message can quote
+// what was sent.
+function reason(err: unknown): string {
+  const { name, code } = (err ?? {}) as { name?: unknown; code?: unknown }
+  return [name, code].filter((s) => typeof s === 'string' && /^\w{1,40}$/.test(s)).join(' ') || 'unknown error'
+}
 
 // The registrations of this server that can have issued the token: the one the
 // sign-in names, or for an older sign-in the current one and then the kept
@@ -50,10 +53,10 @@ async function findApps({ server, clientId }: SignoutAllInput, origin: string, {
     const app = current?.client_id === clientId ? current : await storage.getItem<OAuthApp>(keptAppKey(server, clientId))
     return isUsableApp(app) ? [app] : []
   }
-  const kept = (await Promise.all((await storage.getKeys(keptAppsOf(server))).map((key) => storage.getItem<OAuthApp>(key))))
-    .filter(isUsableApp).sort((a, b) => b.registered_at - a.registered_at)
+  const kept = await readKeptApps(storage, server)
   const byId = new Map([current, ...kept].filter(isUsableApp).map((app) => [app.client_id, app]))
-  return [...byId.values()].slice(0, MAX_TRIES)
+  // The kept ones have a limit (`keepApp`), but it only acts at a sign-in.
+  return [...byId.values()].slice(0, MAX_KEPT_APPS + 1)
 }
 
 // Revokes with the first registration that the server accepts for the token.
@@ -87,7 +90,7 @@ export async function signoutAll(input: SignoutAllInput, origin: string, deps: D
     console.warn(`[caribou] sign-out on all devices: ${server} answered ${check.status} for the token after the revoke`)
     return check.ok ? 'refused' : 'failed'
   } catch (err) {
-    console.warn(`[caribou] sign-out on all devices: no answer from ${server}: ${describeError(err)}`)
+    console.warn(`[caribou] sign-out on all devices: no answer from ${server}: ${reason(err)}`)
     return 'failed'
   }
 }

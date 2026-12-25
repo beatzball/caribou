@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { submitBlueskySignin } from './_signin.js'
 import { createServer } from 'node:net'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -127,9 +128,7 @@ async function signIn(page: Page) {
   await installFixtureAuth(page, { sub: ALICE, xrpc: pds })
   await page.goto(`${origin}/`)
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill('alice.example.com')
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, 'alice.example.com')
   await waitForSignedInHome(page, origin)
 }
 

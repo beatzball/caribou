@@ -165,13 +165,13 @@ test('two accounts on two servers: add, switch, reload, sign out, 401', async ({
   await expect(page.locator('caribou-landing')).toHaveCount(1)
   await expect(page.getByText(`You are signed in as ${handle(ALICE)}.`)).toBeVisible()
   // The router focuses its outlet after the swap; the field takes it back.
-  await expect.poll(() => deepActiveId(page)).toBe('server')
+  await expect.poll(() => deepActiveId(page)).toBe('account')
   expect(loads).toEqual([])
 
   // 2. Sign in to Bob on the other server. The start sets the sign-in cookie.
   const start = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/signin/start')
   const bobCookie = cookiePost(page)
-  await page.keyboard.type(TWO)
+  await page.keyboard.type(`@bob@${TWO}`)
   await page.keyboard.press('Enter')
   const started = await start
   expect(started.request().postDataJSON()).toEqual({ server: TWO, add: true })
@@ -240,8 +240,8 @@ async function startedCallback(page: Page): Promise<string> {
     return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>authorize</p>' })
   })
   await gotoSettled(page, '/')
-  await page.getByLabel(/your mastodon instance/i).fill(TWO)
-  await page.getByRole('button', { name: /sign in/i }).click()
+  await page.getByLabel('Your handle, or your server').fill(`@bob@${TWO}`)
+  await page.getByRole('button', { name: `Continue to ${TWO}` }).click()
   const callback = await url
   // Let the authorize page arrive, so its navigation does not cut off the
   // next one.

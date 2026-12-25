@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { submitBlueskySignin } from './_signin.js'
 import { ALICE, BOB, installFixtureAuth, loopbackOrigin, type XrpcAnswer, waitForSignedInHome } from './_bluesky-auth.js'
 
 // "Act as another account" (#197; app README, "Act as another account").
@@ -59,9 +60,7 @@ function fixturePds(creates: Create[], auth: () => { pdsCalls: { method: string;
 async function signIn(page: Page, origin: string, handle: string, path: string) {
   await page.goto(`${origin}${path}`)
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill(handle)
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, handle)
   await waitForSignedInHome(page, origin)
   await page.waitForLoadState('networkidle')
 }

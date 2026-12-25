@@ -21,11 +21,11 @@ export function authorizedApps(server: string): TemplateResult {
   return html`<a href=${`https://${server}/oauth/authorized_applications`} target="_blank" rel="noopener noreferrer">Authorized apps on ${server}</a>`
 }
 
-// Never "on all devices": a browser that signed in at another time can have
-// its own token, which this one did not end.
+// Never "on all devices": a sign-in through another registration has its own
+// token, which this one did not end.
 export function signedOutAllText({ name, server }: SignedOutAll): TemplateResult {
-  return html`<span>Signed out of ${name} here and in the browsers that share this sign-in.
-    Another browser can still be signed in. To end every sign-in, revoke each “Caribou” in ${authorizedApps(server)}.</span>`
+  return html`<span>Signed out of ${name} here and in every browser that shares this sign-in.
+    Another sign-in can stay: revoke each “Caribou” in ${authorizedApps(server)}.</span>`
 }
 
 async function revoke({ server, token, clientId }: MastodonSession): Promise<SignoutAllResult> {

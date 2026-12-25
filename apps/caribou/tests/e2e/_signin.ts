@@ -28,3 +28,12 @@ export async function authorizeSignsIn(page: Page, origin: string, server: strin
     body: completeSigninPage({ ...session, vapidKey: '' }),
   }))
 }
+
+/**
+ * Fills the sign-in form for a Bluesky account and sends it. The @ says that
+ * the name is a handle, so the form asks nobody what it is.
+ */
+export async function submitBlueskySignin(page: Page, handle: string) {
+  await page.getByLabel('Your handle, or your server').fill(`@${handle}`)
+  await page.getByRole('button', { name: 'Continue to Bluesky' }).click()
+}

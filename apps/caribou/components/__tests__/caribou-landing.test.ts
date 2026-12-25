@@ -3,7 +3,7 @@ import { toUserKey } from '@beatzball/caribou-auth'
 import { activeUserKey, users, type UserSession } from '@beatzball/caribou-state'
 import '../caribou-landing.js'
 import { signedInAs, type CaribouLanding } from '../caribou-landing.js'
-import type { CaribouSigninPanels } from '../caribou-signin-panels.js'
+import type { CaribouSigninForm } from '../caribou-signin-form.js'
 
 async function mount(add = false): Promise<CaribouLanding> {
   const el = document.createElement('caribou-landing') as CaribouLanding
@@ -35,13 +35,13 @@ describe('caribou-landing', () => {
     const el = await mount()
     const main = el.shadowRoot!.querySelector('main')!
     expect(main.querySelector('h1')?.textContent).toBe('Caribou')
-    expect(main.querySelector('p')?.textContent?.trim()).toBe('A Mastodon and Bluesky client. Pick a network to sign in.')
+    expect(main.querySelector('p')?.textContent?.trim()).toBe('A Mastodon and Bluesky client. Sign in with the account you have.')
   })
 
   it('renders the error banner above the sign-in panels', async () => {
     const el = await mount()
     const tags = [...el.shadowRoot!.querySelectorAll('main > *')].map((c) => c.localName)
-    expect(tags).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-panels'])
+    expect(tags).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-form'])
   })
 
   // Bluesky is on for everyone (#169): no flag is read in the browser, so
@@ -59,7 +59,7 @@ describe('caribou-landing', () => {
     document.body.appendChild(el)
     await el.updateComplete
     await el.updateComplete
-    expect(first).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-panels'])
+    expect(first).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-form'])
     expect([...el.shadowRoot!.querySelectorAll('main > *')].map((c) => c.localName)).toEqual(first)
   })
 
@@ -68,7 +68,7 @@ describe('caribou-landing', () => {
     const el = await mount()
     expect(el.shadowRoot!.querySelector('h1')?.textContent).toBe('Caribou')
     expect(el.shadowRoot!.querySelector('.who')).toBeNull()
-    expect(el.shadowRoot!.querySelector<CaribouSigninPanels>('caribou-signin-panels')!.add).toBe(false)
+    expect(el.shadowRoot!.querySelector<CaribouSigninForm>('caribou-signin-form')!.add).toBe(false)
   })
 
   describe('add', () => {
@@ -78,8 +78,8 @@ describe('caribou-landing', () => {
       const main = el.shadowRoot!.querySelector('main')!
       expect(main.querySelector('h1')?.textContent).toBe('Add an account')
       const tags = [...main.children].map((c) => c.localName + (c.className ? `.${c.className}` : ''))
-      expect(tags).toEqual(['h1', 'p', 'p.who', 'caribou-error-banner', 'caribou-signin-panels', 'p.cancel'])
-      expect((main.querySelector('caribou-signin-panels') as CaribouSigninPanels).add).toBe(true)
+      expect(tags).toEqual(['h1', 'p', 'p.who', 'caribou-error-banner', 'caribou-signin-form', 'p.cancel'])
+      expect((main.querySelector('caribou-signin-form') as CaribouSigninForm).add).toBe(true)
       const cancel = main.querySelector<HTMLAnchorElement>('.cancel a')!
       expect(cancel.getAttribute('href')).toBe('/home')
       expect(cancel.textContent).toBe('Cancel')
@@ -126,7 +126,7 @@ describe('caribou-landing', () => {
       expect(el.shadowRoot!.querySelector('h1')!.textContent).toBe('Caribou')
       expect(el.shadowRoot!.querySelector('.who')).toBeNull()
       expect(el.shadowRoot!.querySelector('.cancel')).toBeNull()
-      expect(el.shadowRoot!.querySelector<CaribouSigninPanels>('caribou-signin-panels')!.add).toBe(false)
+      expect(el.shadowRoot!.querySelector<CaribouSigninForm>('caribou-signin-form')!.add).toBe(false)
     })
 
     it('the last account signs out elsewhere: the add form becomes the plain landing', async () => {

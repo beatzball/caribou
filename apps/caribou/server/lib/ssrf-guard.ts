@@ -43,6 +43,8 @@ export interface TransportRequest {
   /** In place of the handle resolver's own headers. `host` is always set here. */
   headers?: Record<string, string>
   body?: string
+  /** Read the body of a 4xx or 5xx too. One that cannot be read is empty. */
+  errorBody?: boolean
 }
 
 export interface TransportResponse {
@@ -50,7 +52,7 @@ export interface TransportResponse {
   location: string | undefined
   /** The raw `Retry-After` header. */
   retryAfter?: string | undefined
-  /** Empty when the status is not 2xx: that body is not read. */
+  /** Empty when the status is not 2xx: that body is read only with `errorBody`. */
   body: string
 }
 
@@ -257,9 +259,9 @@ export async function guardedGet(url: string, opts: GuardOptions): Promise<{ sta
  */
 export async function guardedRequest(
   url: string,
-  opts: GuardOptions & Pick<TransportRequest, 'method' | 'headers' | 'body'>,
+  opts: GuardOptions & Pick<TransportRequest, 'method' | 'headers' | 'body' | 'errorBody'>,
 ): Promise<TransportResponse> {
-  const { method, headers, body } = opts
+  const { method, headers, body, errorBody } = opts
   const bound = body !== undefined || (method ?? 'GET') !== 'GET'
     || Object.keys(headers ?? {}).some((h) => /^(authorization|cookie)$/i.test(h))
   const maxRedirects = bound ? 0 : opts.maxRedirects ?? MAX_REDIRECTS
@@ -289,6 +291,7 @@ export async function guardedRequest(
           ...(method ? { method } : {}),
           ...(headers ? { headers } : {}),
           ...(body === undefined ? {} : { body }),
+          ...(errorBody ? { errorBody } : {}),
         })
       } catch (err) {
         // Slow is not dead: it gets the time that is left if no other address works.
@@ -357,9 +360,11 @@ export function createHttpsTransport(opts: { ca?: string } = {}): Transport {
           const status = res.statusCode ?? 0
           const location = typeof res.headers.location === 'string' ? res.headers.location : undefined
           const head = { status, location, retryAfter: res.headers['retry-after'] }
-          // No caller reads the body of a redirect or an error, so a large,
-          // slow or broken one must not hide the status.
-          if (status < 200 || status > 299) {
+          // A large or broken body of a redirect or an error must not hide the
+          // status, so it is read only for a caller that asks.
+          const failed = status < 200 || status > 299
+          const fail = (err: Error) => { if (failed) resolve({ ...head, body: '' }); else reject(err) }
+          if (failed && !(req.errorBody && status >= 400)) {
             res.destroy()
             resolve({ ...head, body: '' })
             return
@@ -367,7 +372,7 @@ export function createHttpsTransport(opts: { ca?: string } = {}): Transport {
           const declared = Number(res.headers['content-length'])
           if (Number.isFinite(declared) && declared > req.maxBytes) {
             res.destroy()
-            reject(new Error(`body over ${req.maxBytes} bytes`))
+            fail(new Error(`body over ${req.maxBytes} bytes`))
             return
           }
           // The cap counts the bytes that come out.
@@ -375,7 +380,7 @@ export function createHttpsTransport(opts: { ca?: string } = {}): Transport {
           if (req.headers?.['accept-encoding'] === 'gzip' && res.headers['content-encoding']?.toLowerCase() === 'gzip') {
             stream = pipeline(res, createGunzip(), () => { /* readCapped reports it */ })
           }
-          readCapped(stream, req.maxBytes).then((body) => resolve({ ...head, body }), reject)
+          readCapped(stream, req.maxBytes).then((body) => resolve({ ...head, body }), fail)
         },
       )
       r.on('error', reject)

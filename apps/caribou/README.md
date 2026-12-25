@@ -930,10 +930,7 @@ shortcut there and in `onKey` together. `n` belongs here too: it sends
 `caribou:compose`, which the compose dialog answers.
 
 **Bluesky is on for everyone (#169).** The browser has no Bluesky flag. The
-landing page shows the Mastodon and Bluesky sign-in panels on the server and
-in the first client render, so the two match. A tab chosen or text typed
-before the router's swap carries over to the new page
-(`caribou-signin-panels.ts`). The atproto libraries load in three cases
+landing page has one sign-in field for both networks ("Signing in"). The atproto libraries load in three cases
 only: a Bluesky account restores, a reader starts a Bluesky sign-in, or a
 public Bluesky page is deferred because the AppView rate limited the server
 (#187; the browser then loads the moderation code itself). A Mastodon page
@@ -1968,6 +1965,22 @@ from the page cache follows the same rules (`installRestoreHandler`). A page ask
 another active account. The rules are "Other tabs" in
 `packages/state/README.md`.
 
+**The app registration.** Caribou registers itself once at each Mastodon
+server (`apps:<server>:<origin>`). Every sign-in through one registration
+gets the same token, so a registration stays as long as its server knows it.
+A sign-in with one that is a day old or older first asks the server
+(`checkMastodonApp`, 5 s). A 401 with the error `invalid_client` means
+unknown, and Caribou registers again. A 200 counts only when a made-up
+registration, asked about at the same time, is refused: some servers say yes
+to everything. No answer changes nothing. A server that cannot tell gets a
+new registration after 7 days, and the old one is kept (below), because its
+tokens can still live. The same happens at once when the scopes or the
+callback address in the code are not those the registration was made with.
+The state of a sign-in holds the registration it
+started with, so a replacement in between does not break it. One that issued
+a token is also kept under `kept-apps:<server>:`, at most 5 for each server;
+the oldest go first. A sign-in that nobody finished keeps nothing.
+
 **Sign out on all devices** (#365). Mastodon gives the same token to each
 browser that signs in through the same app registration, so a normal sign-out
 never revokes it: that would sign out the other browsers. /settings has a
@@ -1988,14 +2001,13 @@ separate button for that, one for each Mastodon account
    A yes counts for the sign-ins the account had at the question. When it has
    another one since, Retry asks again and nothing is sent for the new one.
 3. **The right registration.** A sign-in stores the `clientId` of its
-   registration. Every registration stays under `kept-apps:` after a newer
-   one takes its place (`keptAppKey`), because a Mastodon token has no end
-   date. An older sign-in has no `clientId`; for it the current registration
-   and then the kept ones of the same server are tried, newest first, at
-   most 5, within 10 s.
-4. **The words never promise all devices.** Sign-ins from before and after a
-   new registration have different tokens, and one revoke ends one of them.
-   The text says so, and links to the list where the reader can end them all.
+   registration, and the server keeps that one ("The app registration"
+   above). An older sign-in has no `clientId`; for it the current
+   registration and then the kept ones of the same server are tried, newest
+   first, within 10 s.
+4. **The words never promise all devices.** Two sign-ins through different
+   registrations have different tokens, and one revoke ends one of them. The
+   text says so, and links to the list where the reader can end them all.
 5. **Limits.** Same-origin only, 10 calls a minute for each address, 10 s for
    each request. The token and the client secret go to the account's own
    server only, and into no log, error, URL or answer.
@@ -2044,6 +2056,29 @@ feeds keep their server. At start, `app-main.ts` heals a stale cookie: when
 the page's instance came from the cookie and differs from the active
 account's server, it posts once (`healInstanceCookie`).
 
+**Signing in** is one field for both networks (`caribou-signin-form.ts`).
+
+1. `_signin-target.ts` reads the text. `@name@server`, or the address of a
+   Mastodon profile, is Mastodon. `@name.example.com`, `….bsky.social`, a DID
+   or a bsky.app profile is Bluesky. The page says in words where the reader
+   goes next, and sends nothing while they type.
+2. Any other name with a dot can be a Mastodon server or a Bluesky handle. On
+   Continue the form asks `POST /api/signin/check` once. It is same-origin
+   only, counts with the sign-in starts, and asks the name for Mastodon's
+   instance data through `upstream-fetch.ts` and the handle resolver for a
+   DID. When one says yes and the other a sure no, the sign-in goes on.
+   Anything else asks the reader: both, none, or a check that could not tell
+   (no answer in time, a 401, 403 or 429, a 5xx). When a start for such a name
+   fails, the page asks too.
+3. The text, the answer, a sign-in in flight and the focus are shared by the
+   two mounts of a full page load, so they survive the router's swap.
+4. New text, Cancel, leaving the page and Back from the page cache end a
+   sign-in on its way. Its late answer moves nobody. A second start waits for
+   the end of the first, because each sets the one sign-in cookie.
+5. Sign-in needs JavaScript: a script keeps the session in the browser.
+   Without it, the form says so. The field has no `name`, so Enter does not
+   put the text into the address.
+
 **Sign-in is bound to the browser that started it.** `POST /api/signin/start`
 is same-origin only (else `403`). It sets a random nonce in a `caribou.signin`
 cookie (HttpOnly, SameSite=Lax, path `/api/signin`, 10 minutes, Secure on
@@ -2055,7 +2090,7 @@ goes to `/?error=state_mismatch`; a callback with no `caribou.signin` cookie
 at all (cookies blocked, or finished in another browser) goes to
 `/?error=no_cookie`. One sign-in at a time per browser: starting a second one
 replaces the cookie, so the first one's callback fails. A client IP can start
-30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
+or check 30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
 finished are removed at start and every hour
 (`server/plugins/state-sweep.ts`).
 
@@ -2521,7 +2556,9 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
 4. **Limits.** 5 s for each page data request and 10 s for each sign-in
    request, from the DNS lookup to the last byte. 2 MB of body after
    decompression; more is a failure, not a cut. The body of an answer that is
-   not a 2xx is not read, so it cannot hide a 401 or a redirect.
+   not a 2xx is not read, so it cannot hide a 401 or a redirect. Only the
+   check of an app registration asks for it (`errorBody`); one that cannot be
+   read is empty there.
 5. **Errors stay here.** `pageError` logs the reason (no query string, no
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile"), and

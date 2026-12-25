@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { submitBlueskySignin } from './_signin.js'
 import { ALICE, BOB, installFixtureAuth, loopbackOrigin, type XrpcAnswer, waitForSignedInHome } from './_bluesky-auth.js'
 
 // Bluesky card actions through the real SDK and the fixture PDS (#188):
@@ -90,9 +91,7 @@ async function signIn(page: Page, origin: string) {
   // The panels are in the server HTML: wait for the router's mount swap, or
   // the tab click lands on the mount it drops.
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill('alice.example.com')
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, 'alice.example.com')
   await waitForSignedInHome(page, origin)
   await page.getByRole('link', { name: 'Notifications' }).click()
   await page.waitForURL(`${origin}/notifications`)
