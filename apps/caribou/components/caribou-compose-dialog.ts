@@ -307,7 +307,9 @@ export class CaribouComposeDialog extends LitElement {
     caribou-menu.labels button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .spacer { flex: 1; }
     .note { margin: 0; color: var(--fg-muted); font-size: 0.875rem; }
-    .count { color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+    /* The auto margin keeps the count and the send button at the end when
+       they wrap to a row of their own, without the spacer. */
+    .count { margin-inline-start: auto; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
     .count[data-over] { color: var(--danger); }
     .toolbar select { min-block-size: 2.25rem; }
     @media (pointer: coarse) {
@@ -342,6 +344,11 @@ export class CaribouComposeDialog extends LitElement {
         padding-right: max(var(--space-4), env(safe-area-inset-right, 0px));
       }
       header, .toolbar { flex-shrink: 0; }
+      /* The send button names the network, so it needs a row with the count.
+         The select's width is its longest option's, and that differs by
+         system font: it stays beside the three icon buttons, so the bar is
+         two rows and the editor keeps its room above a phone keyboard. */
+      .toolbar select { max-width: max(7rem, calc(100% - 3 * (max(44px, 2.25rem) + var(--space-2)))); }
       .compose-error {
         max-height: 20%; overflow-y: auto; overscroll-behavior: contain;
         overflow-wrap: anywhere;

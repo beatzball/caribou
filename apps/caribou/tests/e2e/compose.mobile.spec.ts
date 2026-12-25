@@ -154,3 +154,24 @@ for (const rejection of [
     await expect(dialog).toBeHidden()
   })
 }
+
+test('the toolbar is two rows, also where the visibility names are wide', async ({ page }) => {
+  const dialog = await replyFromTimeline(page)
+  // The select is as wide as its longest option, and that depends on the
+  // system's font. This stands for a wide one.
+  await dialog.locator('#compose-visibility').evaluate((el) => {
+    el.append(new Option('A visibility name in a much wider font'))
+  })
+  const top = async (selector: string) => {
+    const b = (await dialog.locator(selector).boundingBox())!
+    return b.y + b.height / 2
+  }
+  expect(Math.abs(await top('#compose-visibility') - await top('[data-action="toggle-cw"]'))).toBeLessThan(4)
+  expect(Math.abs(await top('.count') - await top('[data-action="post"]'))).toBeLessThan(4)
+  // The send button is at the end of its row.
+  const end = async (selector: string) => {
+    const b = (await dialog.locator(selector).boundingBox())!
+    return b.x + b.width
+  }
+  expect(Math.abs(await end('[data-action="post"]') - await end('.toolbar'))).toBeLessThan(2)
+})
