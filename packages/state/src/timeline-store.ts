@@ -74,12 +74,26 @@ export const TIMELINE_POLL_PAGE = 40
 /** The most pages one check pages forward before it goes to the newest page. */
 export const TIMELINE_POLL_MAX_PAGES = 3
 
+/**
+ * How many checks in a row may bring nothing before one also reads the
+ * newest page: a page of posts that the server hid after it applied the
+ * limit is empty too, and would stop the checks there.
+ */
+export const TIMELINE_POLL_EMPTY_LIMIT = 10
+
 export type TimelineOp = 'load' | 'loadMore' | 'poll'
 
 export interface CreateTimelineStoreOpts {
   clientSource: () => CaribouClient | null
   pollIntervalMs?: number
   initial?: { statuses: Status[]; nextCursor: string | null }
+  /**
+   * True for a feed page from a server that is not the reader's. Its posts
+   * stay in this store and out of the shared cache, as for a thread, and it
+   * asks for no more: the reader's client is on another server. Fresh page
+   * data still comes in through `offer`.
+   */
+  elsewhere?: boolean
 }
 
 export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStoreOpts): TimelineStore {
@@ -98,15 +112,19 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   const gap        = signal(false)
   // Where the page after the gap answer starts, for when it becomes the list.
   let gapCursor: string | null = null
+  // The posts of an `elsewhere` store, by id.
+  const own = opts.elsewhere ? signal<ReadonlyMap<string, Status>>(new Map()) : null
+  const posts = own ?? statusCache
+  const clientSource = own ? () => null : opts.clientSource
 
   const statuses = computed<Status[]>(() => {
-    const cache = statusCache.value
+    const cache = posts.value
     return statusIds.value
       .map((id) => cache.get(id))
       .filter((s): s is Status => !!s)
   })
   const newPosts = computed<Status[]>(() => {
-    const cache = statusCache.value
+    const cache = posts.value
     return newPostIds.value
       .map((id) => cache.get(id))
       .filter((s): s is Status => !!s)
@@ -118,6 +136,14 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
     return page.map((s) => s.id)
   }
 
+  // Page data: no reader's token fetched it. A merge, so a copy cached
+  // earlier with the token keeps its reader state (filters, flags).
+  function ingestPageData(page: Status[]): string[] {
+    if (own) own.value = new Map([...own.peek(), ...page.map((s) => [s.id, s] as const)])
+    else for (const s of page) mergeStatus(s)
+    return page.map((s) => s.id)
+  }
+
   // Track whether the SSR-seeded first page has been "consumed": the first
   // load() after construction is a no-op when seeded (the SSR pageData
   // already paid for that fetch). Subsequent load()s run normally. The
@@ -126,10 +152,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   let firstLoadConsumed = false
 
   if (opts.initial) {
-    // A merge: a copy cached earlier with the reader's token keeps its
-    // reader state (filters, flags) over the server's token-less one.
-    for (const s of opts.initial.statuses) mergeStatus(s)
-    statusIds.value = opts.initial.statuses.map((s) => s.id)
+    statusIds.value = ingestPageData(opts.initial.statuses)
     hasMore.value = opts.initial.nextCursor != null
     firstLoadConsumed = true
     cursor.value = opts.initial.nextCursor
@@ -143,19 +166,21 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   // The check in flight, if any. A check while one is in flight joins it,
   // so the last check to finish is always the last one started.
   let inFlightPoll: Promise<void> | null = null
+  // Checks in a row that brought nothing (`TIMELINE_POLL_EMPTY_LIMIT`).
+  let emptyChecks = 0
 
   // The client says how this timeline is ordered: Mastodon sorts by post
   // id, newest first, except bookmarks; a feed whose ids say nothing of age
   // keeps the order it was sent in. With no client the page came from a
   // Mastodon server's public API.
   function order(): TimelineOrder {
-    const client = opts.clientSource()
+    const client = clientSource()
     return client ? client.timelineOrder(kind) : mastodonTimelineOrder(kind)
   }
 
   async function runFetch(
     params: { sinceId?: string; minId?: string; cursor?: string; limit?: number } | undefined,
-    client = opts.clientSource(),
+    client = clientSource(),
   ): Promise<[TimelinePage, CopySource]> {
     if (!client) return [Object.assign([], { nextCursor: null }), readerNow()]
     return readAs(client, () => client.fetchTimeline(kind, params))
@@ -258,6 +283,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       firstLoadConsumed = false
       return
     }
+    if (own) return
     const generation = ownerGeneration()
     listEpoch += 1
     loading.value = true
@@ -284,7 +310,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   }
 
   async function loadMore() {
-    if (loading.value || !hasMore.value) return
+    if (own || loading.value || !hasMore.value) return
     const anchor = cursor.value
     if (!anchor) return
     const generation = ownerGeneration()
@@ -317,6 +343,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   }
 
   async function checkOnce() {
+    if (own) return
     const compare = order()
     // A sorted buffer holds posts newer than the list, so ask from its top.
     // A feed asks from the top shown post: its answer is every new entry.
@@ -324,11 +351,11 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
     if (!first) return
     const generation = ownerGeneration()
     const epoch = listEpoch
-    const client = opts.clientSource()
+    const client = clientSource()
     // A check that lands for another account, or for a list that started
     // again since it went out, is dropped; the next check asks again.
     const stale = () => generation !== ownerGeneration() || epoch !== listEpoch
-      || opts.clientSource()?.userKey !== client?.userKey
+      || clientSource()?.userKey !== client?.userKey
     // A failed check earlier left an error; this one worked.
     const worked = () => {
       syncedAt.value = Date.now()
@@ -347,29 +374,40 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       // Page forward from the newest known post. `since_id` would give the
       // newest page and leave a hole under it when more than a page came in.
       const read: Array<[TimelinePage, CopySource]> = []
+      const newerThan = (page: Status[], id: string) => page.some((s) => compare(s.id, id) < 0)
+      const gapAt = ([page, source]: [TimelinePage, CopySource]) => batch(() => {
+        worked()
+        startGap(ingest(page, source), page.nextCursor ?? null, compare)
+      })
       let top = first
       let full = true
       for (let i = 0; full && i < TIMELINE_POLL_MAX_PAGES; i++) {
         const [page, source] = await runFetch({ minId: top, limit: TIMELINE_POLL_PAGE }, client)
         if (stale()) return
         read.push([page, source])
-        const before = top
+        // A post at or below the asked one: the server ignored `min_id` and
+        // sent its newest page, which joins what is known.
+        const joined = page.some((s) => compare(s.id, top) >= 0)
         for (const s of page) if (compare(s.id, top) < 0) top = s.id
-        // After a short page the next check goes on from its top. A page
-        // with nothing newer is from a server that does not know `min_id`.
-        full = page.length >= TIMELINE_POLL_PAGE && top !== before
+        // After a short page the next check goes on from its top.
+        full = page.length >= TIMELINE_POLL_PAGE && !joined
+        // A server can also send its newest page and leave posts out under
+        // it (`min_id` ignored, or read as `since_id`). The page after the
+        // first one tells: it must hold nothing newer than the asked post.
+        if (i === 0 && full && page.nextCursor) {
+          const [below] = await runFetch({ cursor: page.nextCursor, limit: TIMELINE_POLL_PAGE }, client)
+          if (stale()) return
+          if (newerThan(below, first)) return gapAt([page, source])
+        }
       }
-      if (full) {
-        // Too many to page through: take the newest page instead.
+      emptyChecks = top === first ? emptyChecks + 1 : 0
+      if (full || emptyChecks >= TIMELINE_POLL_EMPTY_LIMIT) {
+        // Too many to page through, or maybe stuck: read the newest page.
+        emptyChecks = 0
         const [newest, source] = await runFetch({ limit: TIMELINE_POLL_PAGE }, client)
         if (stale()) return
-        const next = newest.nextCursor ?? null
-        if (newest.length > 0 && !reaches(newest, next, top, compare)) {
-          batch(() => {
-            worked()
-            startGap(ingest(newest, source), next, compare)
-          })
-          return
+        if (newerThan(newest, top) && !reaches(newest, newest.nextCursor ?? null, top, compare)) {
+          return gapAt([newest, source])
         }
         read.push([newest, source])
       }
@@ -419,7 +457,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       // Page data comes from the public API, which knows nothing of the
       // reader: its copy of a post the reader favourited says it is not.
       // `mergeStatus` takes edits and counts from it and keeps the flags.
-      const ids = page.map((s) => mergeStatus(s).id)
+      const ids = ingestPageData(page)
       syncedAt.value = Date.now()
       if (statusIds.value.length === 0) {
         listEpoch += 1

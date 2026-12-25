@@ -14,7 +14,7 @@ import './caribou-new-posts-banner.js'
 import './caribou-button.js'
 import { STALE_MS, isCachedSnapshot, trackUpdate } from './_page-cache.js'
 import { timelineFilterContext } from './_status-filter.js'
-import { findShell, loadReaderViewFrom } from './_shell.js'
+import { findShell, isElsewhere, loadReaderViewFrom } from './_shell.js'
 import { settleSplash } from './_splash.js'
 import { oneSlicePerThread } from './_bluesky-slices.js'
 import { CARD_AVATAR, CARD_PAD, THREAD_LINE_REACH, THREAD_LINE_X } from './_card-geometry.js'
@@ -129,6 +129,9 @@ export class CaribouTimeline extends LitElement {
   @state() private retrying: { older: boolean } | null = null
 
   private store: TimelineStore | null = null
+  // The first page is from a server that is not the reader's (README, "Post
+  // addresses"): the reader's client cannot page it.
+  private elsewhere = false
   private disposeBindings: (() => void) | null = null
   private stopPolling: (() => void) | null = null
   private io: CaribouIntersectionObserver | null = null
@@ -170,11 +173,14 @@ export class CaribouTimeline extends LitElement {
       }
       return
     }
+    const instance = findShell(this)?.getAttribute('instance') ?? ''
+    this.elsewhere = !!this.initial && !this.initial.statuses.some((s) => s.bluesky) && isElsewhere(instance)
     const keep = KEPT.has(this.kind) && isFirstPage()
     // One kept store per tag; `#AI` and `#ai` are one tag.
-    const keepKey = this.kind === 'hashtag' ? `hashtag:${this.net ? `${this.net}:` : ''}${normalizeTagName(this.tag)}`
+    const name = this.kind === 'hashtag' ? `hashtag:${this.net ? `${this.net}:` : ''}${normalizeTagName(this.tag)}`
       : this.kind === 'list' ? `list:${this.list}`
       : this.kind === 'feed' ? `feed:${this.feed}` : this.kind
+    const keepKey = this.elsewhere ? `${instance.toLowerCase()}/${name}` : name
     const kept = keep ? stores.get(keepKey) : undefined
     if (kept) {
       this.store = kept
@@ -186,7 +192,7 @@ export class CaribouTimeline extends LitElement {
         kept.offer(this.initial.statuses, this.initial.nextCursor)
         this.loadReaderView(this.initial.statuses)
       }
-      if (activeClient.peek() && !firstLoadSettling()) {
+      if (activeClient.peek() && !this.elsewhere && !firstLoadSettling()) {
         const refresh = kept.refresh()
         if (old) trackUpdate(refresh)
       }
@@ -198,6 +204,7 @@ export class CaribouTimeline extends LitElement {
     this.store = createTimelineStore(storeKind, {
       clientSource: () => activeClient.value,
       ...(this.initial ? { initial: this.initial } : {}),
+      elsewhere: this.elsewhere,
     })
     if (keep) stores.set(keepKey, this.store)
     this.bind(this.store)
@@ -228,7 +235,7 @@ export class CaribouTimeline extends LitElement {
       this.nextCursor = store.nextCursor.value
       this.newPostsCount = store.newPostsCount.value
       this.newPostsGap = store.gap.value
-      this.canFetch = activeClient.value !== null
+      this.canFetch = !this.elsewhere && activeClient.value !== null
     })
     if (this.kind === 'home') {
       this.stopPolling = startPolling({
