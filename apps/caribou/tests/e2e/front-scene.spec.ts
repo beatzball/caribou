@@ -7,6 +7,9 @@ import { expect, test, type Page } from './_fixtures.js'
 // draws some edges anew, one or two color steps off, with nothing moving.
 test.use({ viewport: { width: 1280, height: 1000 } })
 
+// The night: its lights and stars are drawn only then. The last test takes both.
+test.use({ colorScheme: 'dark' })
+
 const settled = (page: Page) => page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
 async function gotoSettled(page: Page, path: string) {
   await page.goto(path)

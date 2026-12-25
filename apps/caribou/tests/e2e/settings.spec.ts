@@ -195,11 +195,15 @@ async function blockStorage(page: Page) {
   })
 }
 
-test('blocked storage leaves the dark theme and the page works', async ({ page }) => {
+test('with storage blocked the page follows the system and works', async ({ page }) => {
   await blockStorage(page)
   await watchFirstPaint(page)
-  await page.goto('/about')
-  expect(await firstPaint(page)).toEqual({ theme: 'dark', bg: DARK_BG })
+  for (const [colorScheme, bg] of [['light', LIGHT_BG], ['dark', DARK_BG]] as const) {
+    await page.emulateMedia({ colorScheme })
+    await gotoSettled(page, '/about')
+    expect(await firstPaint(page)).toEqual({ theme: colorScheme, bg })
+    expect(await htmlTheme(page)).toBe(colorScheme)
+  }
 })
 
 test('with storage blocked, Settings shows the defaults and says they cannot be saved', async ({ page }) => {
@@ -210,12 +214,13 @@ test('with storage blocked, Settings shows the defaults and says they cannot be 
   // A full load.
   await gotoSettled(page, '/settings')
   await expect(page.getByText(/cannot save settings here/)).toBeVisible()
-  await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
+  // Nobody can be signed in: the page follows the system, which is light here.
+  await expect(page.getByRole('radio', { name: /System/ })).toBeChecked()
   await expect(page.getByRole('radio', { name: 'Home' })).toBeChecked()
-  await page.getByRole('radio', { name: 'Light' }).click()
+  await page.getByRole('radio', { name: 'Dark' }).click()
   await expect(page.getByRole('region', { name: 'Appearance' }).getByRole('status')).toHaveText(/Not saved/)
-  await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
-  expect(await htmlTheme(page)).toBe('dark')
+  await expect(page.getByRole('radio', { name: /System/ })).toBeChecked()
+  expect(await htmlTheme(page)).toBe('light')
 
   // A client-side navigation: the router must show the page.
   await gotoSettled(page, '/about')
@@ -300,7 +305,10 @@ test('the account section shows who is signed in and signs out of this account',
   await account.getByRole('button', { name: 'Sign out of @alice@example.social' }).click()
   await page.waitForURL((url) => url.pathname === '/')
   await expect.poll(() => page.evaluate(() => localStorage.getItem('caribou.users'))).toBe('[]')
-  // The prefs went with the account, so the theme is the default again.
+  // The prefs went with the account; the chosen theme stays on this device,
+  // also when the system asks for the other one.
   expect(await page.evaluate((k) => localStorage.getItem(k), PREFS)).toBeNull()
-  await expect.poll(() => htmlTheme(page)).toBe('dark')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await gotoSettled(page, '/')
+  expect(await htmlTheme(page)).toBe('light')
 })

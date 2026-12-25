@@ -1,5 +1,14 @@
-// The theme: dark (the default), light, or system, per account (spec §8.6,
-// issue 49). The setting is `theme` in `caribou.prefs.<userKey>`.
+// The theme: dark, light, or system (spec §8.6, issues 49 and 519).
+//
+// - Somebody signed in: the account's own setting, `theme` in
+//   `caribou.prefs.<userKey>`. Dark when the reader never chose one.
+// - Nobody signed in: the last theme chosen on this device, `caribou.theme`.
+//   With none, the page follows the system.
+//
+// A sign-out removes the account's settings, so the device keeps the choice
+// in a key of its own, as plain text; it names no account. It is written
+// when the reader chooses, and copied from the active account (`startTheme`),
+// for choices from before this key. An account that never chose writes nothing.
 //
 // Two places apply it, with the same rules. On a full page load the inline
 // script in the head (`server/lib/theme-head.ts`) sets `data-theme` on
@@ -12,9 +21,9 @@
 // hydration.
 import { effect, signal } from '@preact/signals-core'
 import {
-  activeUserKey, readPrefs, themeOf, updatePrefs, type ThemePref,
+  THEME_PREFS, activeUserKey, readPrefs, themeOf, updatePrefs, type ThemePref,
 } from '@beatzball/caribou-state'
-import { isUserKey } from '@beatzball/caribou-auth'
+import { isUserKey, type UserKey } from '@beatzball/caribou-auth'
 import { LIGHT_THEME_COLOR, THEME_COLOR } from '../server/lib/brand-head.js'
 
 export type ResolvedTheme = 'dark' | 'light'
@@ -29,22 +38,54 @@ export function resolveTheme(pref: ThemePref, systemLight: boolean): ResolvedThe
   return pref
 }
 
-/**
- * The active account's theme, read straight from `local`. Dark when nothing
- * is active, nothing is stored, or storage is blocked.
- */
-export function themeFromStorage(local: Pick<Storage, 'getItem'>): ThemePref {
+/** The last theme chosen on this device. Keep in step with the head script. */
+export const THEME_KEY = 'caribou.theme'
+
+/** The value when it is a theme that somebody chose, else null. */
+function chosenTheme(raw: unknown): ThemePref | null {
+  return (THEME_PREFS as readonly unknown[]).includes(raw) ? raw as ThemePref : null
+}
+
+/** The theme with nobody signed in: this device's choice, else the system. */
+function deviceTheme(local: () => Pick<Storage, 'getItem'>): ThemePref {
   try {
-    const key: unknown = JSON.parse(local.getItem('caribou.activeUserKey') ?? 'null')
-    const users: unknown = JSON.parse(local.getItem('caribou.users') ?? '[]')
-    if (typeof key !== 'string' || !isUserKey(key) || !Array.isArray(users)) return 'dark'
-    // `loadFromStorage` drops an active key that names no stored account,
-    // and an account whose session is damaged.
-    if (!users.some((e) => Array.isArray(e) && e[0] === key && e[1] && typeof e[1] === 'object')) return 'dark'
+    return chosenTheme(local().getItem(THEME_KEY)) ?? 'system'
+  } catch {
+    return 'system'
+  }
+}
+
+/** Keeps a choice for this device. A refused write is no error: the account has it. */
+function keepOnDevice(pref: ThemePref | null): void {
+  if (!pref) return
+  try {
+    localStorage.setItem(THEME_KEY, pref)
+  } catch { /* blocked or full */ }
+}
+
+/** The theme to show, read straight from `local`: the rules at the top. */
+export function themeFromStorage(local: Pick<Storage, 'getItem'>): ThemePref {
+  const key = activeKeyIn(local)
+  if (!key) return deviceTheme(() => local)
+  try {
     const raw: unknown = JSON.parse(local.getItem(`caribou.prefs.${key}`) ?? 'null')
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? themeOf(raw as Record<string, unknown>) : 'dark'
   } catch {
     return 'dark'
+  }
+}
+
+// The active account, or null when nobody is signed in or storage is blocked.
+function activeKeyIn(local: Pick<Storage, 'getItem'>): string | null {
+  try {
+    const key: unknown = JSON.parse(local.getItem('caribou.activeUserKey') ?? 'null')
+    const users: unknown = JSON.parse(local.getItem('caribou.users') ?? '[]')
+    if (typeof key !== 'string' || !isUserKey(key) || !Array.isArray(users)) return null
+    // `loadFromStorage` drops an active key that names no stored account,
+    // and an account whose session is damaged.
+    return users.some((e) => Array.isArray(e) && e[0] === key && e[1] && typeof e[1] === 'object') ? key : null
+  } catch {
+    return null
   }
 }
 
@@ -98,19 +139,23 @@ export function dimChrome(alpha: number): () => void {
 // Bumped by `setThemePref`, so the effect in `startTheme` reads the setting again.
 const changed = signal(0)
 
-/** The active account's stored theme. Dark with no account. */
+const themePrefOf = (key: UserKey | null): ThemePref =>
+  key ? themeOf(readPrefs(key)) : deviceTheme(() => localStorage)
+
+/** The active account's stored theme; with no account, this device's. */
 export function currentThemePref(): ThemePref {
-  const key = activeUserKey.peek()
-  return key ? themeOf(readPrefs(key)) : 'dark'
+  return themePrefOf(activeUserKey.peek())
 }
 
 /**
- * Saves the active account's theme and applies it. False, and nothing
- * changes, when there is no active account or storage refused the write.
+ * Saves the active account's theme, also for this device, and applies it.
+ * False, and nothing changes, when there is no active account or storage
+ * refused the write.
  */
 export function setThemePref(pref: ThemePref): boolean {
   const key = activeUserKey.peek()
   if (!key || !updatePrefs(key, { theme: pref })) return false
+  keepOnDevice(pref)
   changed.value++
   return true
 }
@@ -121,13 +166,19 @@ export function startTheme(win: Window, doc: Document): () => void {
   const systemLight = signal(media?.matches ?? false)
   const onChange = () => { systemLight.value = media?.matches ?? false }
   media?.addEventListener?.('change', onChange)
+  // A choice from before `THEME_KEY` is only in the account's settings. Copy
+  // it while the account is signed in: a sign-out removes them.
+  const stopCopy = effect(() => {
+    const key = activeUserKey.value
+    if (key) keepOnDevice(chosenTheme(readPrefs(key).theme))
+  })
   const stop = effect(() => {
     const key = activeUserKey.value
     void changed.value
-    const pref = key ? themeOf(readPrefs(key)) : 'dark'
-    applyTheme(doc, resolveTheme(pref, systemLight.value), chromeDim.value)
+    applyTheme(doc, resolveTheme(themePrefOf(key), systemLight.value), chromeDim.value)
   })
   return () => {
+    stopCopy()
     stop()
     media?.removeEventListener?.('change', onChange)
   }
