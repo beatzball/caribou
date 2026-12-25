@@ -159,8 +159,8 @@ server-rendered element, builds a second one off-screen, then swaps them and
 sets `data-litro-settled` on `<litro-outlet>`. Both run their lifecycle, so
 clean up in `disconnectedCallback`, and wait for
 `litro-outlet[data-litro-settled]` in an e2e test before interacting.
-While a pointer is down, the first swap waits for its release, for at most
-a second (`components/_first-swap.ts`): a press on the server's page and a
+While a pointer or Space is down, each swap waits for its release, for at most
+a second (`components/_swap-hold.ts`): a press on the old page and a
 release on the router's copy make no click. A head script
 (`server/lib/press-head.ts`) keeps the presses from before the app runs.
 

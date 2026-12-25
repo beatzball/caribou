@@ -5,6 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@beatzball/litro-router@0.3.2':
+    hash: a41b4daf1b0ba83ab2a2117019b12ca84d053194688ba71ea2683432c55f52d1
+    path: patches/@beatzball__litro-router@0.3.2.patch
   '@beatzball/litro@0.18.1':
     hash: af9389d8ff4a36b54ef109752d43649b88ad57cb5e83a8795879f1ab9126d21f
     path: patches/@beatzball__litro@0.18.1.patch
@@ -51,7 +54,7 @@ importers:
         version: 0.18.1(patch_hash=af9389d8ff4a36b54ef109752d43649b88ad57cb5e83a8795879f1ab9126d21f)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.12)(terser@5.46.1)(typescript@5.9.3)
       '@beatzball/litro-router':
         specifier: 0.3.2
-        version: 0.3.2
+        version: 0.3.2(patch_hash=a41b4daf1b0ba83ab2a2117019b12ca84d053194688ba71ea2683432c55f52d1)
       '@lit-labs/ssr':
         specifier: ^3.3.0
         version: 3.3.1
@@ -4597,11 +4600,11 @@ snapshots:
 
   '@bcoe/v8-coverage@0.2.3': {}
 
-  '@beatzball/litro-router@0.3.2': {}
+  '@beatzball/litro-router@0.3.2(patch_hash=a41b4daf1b0ba83ab2a2117019b12ca84d053194688ba71ea2683432c55f52d1)': {}
 
   '@beatzball/litro@0.18.1(patch_hash=af9389d8ff4a36b54ef109752d43649b88ad57cb5e83a8795879f1ab9126d21f)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.12)(terser@5.46.1)(typescript@5.9.3)':
     dependencies:
-      '@beatzball/litro-router': 0.3.2
+      '@beatzball/litro-router': 0.3.2(patch_hash=a41b4daf1b0ba83ab2a2117019b12ca84d053194688ba71ea2683432c55f52d1)
       '@lit-labs/ssr': 3.3.1
       '@lit-labs/ssr-client': 1.1.8
       '@resvg/resvg-js': 2.6.2
