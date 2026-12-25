@@ -102,10 +102,12 @@ export function titleStructureTests() {
             await expect(page.getByRole('complementary', { name: 'Supporting information' })).toHaveCount(0)
             await expect(page.getByRole('search', { name: 'Search' })).toHaveCount(0)
           } else {
-            const rail = page.getByRole('complementary', { name: 'Supporting information' })
-            await expect(rail).toHaveCount(1)
-            await expect(rail.getByRole('link', { name: 'Keyboard shortcuts' })).toBeVisible()
-            await expect(rail).toContainText('Caribou')
+            // No server is known here, so the rail has nothing but Search and
+            // adds no empty landmark. The links are in the nav's footer.
+            await expect(page.getByRole('complementary', { name: 'Supporting information' })).toHaveCount(0)
+            const nav = page.getByRole('navigation', { name: 'Primary' })
+            await expect(nav.getByRole('link', { name: 'Keyboard shortcuts' })).toBeVisible()
+            await expect(nav).toContainText('Caribou v')
             await expect(page.getByRole('search', { name: 'Search' })).toHaveCount(1)
           }
         })

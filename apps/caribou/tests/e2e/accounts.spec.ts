@@ -152,7 +152,7 @@ test('sign-out of the last account goes to / and keeps the cookie', async ({ pag
   await expect(page.locator('caribou-landing')).toHaveCount(1)
 })
 
-// The account menu (#58 phase 2): the account button at the foot of the rail
+// The account menu (#58 phase 2): the account button at the top of the rail
 // opens a list of the stored accounts, the current one first.
 
 const BOB_HANDLE = `@bob@${TWO}`
@@ -166,7 +166,7 @@ test('the account menu lists both accounts, current first, and works from the ke
   await setup(page, context, [ALICE, BOB])
   await gotoSettled(page, '/home')
   // The active account is loaded; the button shows it.
-  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts bob ${BOB_HANDLE}`)
+  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts Mastodon ${BOB_HANDLE}`)
 
   await accountTrigger(page).focus()
   await page.keyboard.press('Enter')
@@ -225,7 +225,7 @@ test('switching reloads the page as the other account, with the cookie on its se
   expect(await stored(page)).toEqual([ALICE, BOB])
   if (browserName !== 'webkit') expect(await instanceCookie(context)).toBe(ONE)
   // The new page shows Alice as current.
-  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts alice ${ALICE_HANDLE}`)
+  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts Mastodon ${ALICE_HANDLE}`)
   await accountTrigger(page).click()
   await expect(accountMenu(page).locator('.account-item').first()).toHaveAccessibleName(`Signed in as alice ${ALICE_HANDLE}`)
 })
@@ -254,9 +254,9 @@ test('at medium width the button is the avatar only, and the open menu still sho
   await page.setViewportSize({ width: 900, height: 700 })
   await setup(page, context, [ALICE, BOB])
   await gotoSettled(page, '/home')
-  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts bob ${BOB_HANDLE}`)
+  await expect(accountTrigger(page)).toHaveAccessibleName(`Accounts Mastodon ${BOB_HANDLE}`)
   // The name and handle are clipped, still in the button's name.
-  const text = (await accountMenu(page).locator('[slot="trigger"] .who-text').boundingBox())!
+  const text = (await accountMenu(page).locator('[slot="trigger"] .plate-text').boundingBox())!
   expect(text.width).toBeLessThanOrEqual(1)
   const box = (await accountTrigger(page).boundingBox())!
   expect(box.width).toBeLessThanOrEqual(56)
@@ -265,12 +265,18 @@ test('at medium width the button is the avatar only, and the open menu still sho
   await expect(accountMenu(page).locator('.account-item .who-acct').first()).toHaveText(BOB_HANDLE)
 })
 
-test('in a short window the rail scrolls, so the account menu stays reachable', async ({ page, context }) => {
+test('in a short window the rail scrolls, and the account menu fits', async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 340 })
   await setup(page, context, [ALICE, BOB])
   await gotoSettled(page, '/home')
+  // The button is at the top; the rest of the rail scrolls on its own.
+  const profile = page.locator('caribou-nav-rail nav > a[href="/@me"]')
+  await profile.scrollIntoViewIfNeeded()
+  await expect(profile).toBeInViewport()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
   await accountTrigger(page).scrollIntoViewIfNeeded()
   const box = (await accountTrigger(page).boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(0)
   expect(box.y + box.height).toBeLessThanOrEqual(340)
   await accountTrigger(page).click()
   await expect(accountMenu(page).getByRole('button', { name: `Sign out of ${BOB_HANDLE}`, exact: true })).toBeInViewport()

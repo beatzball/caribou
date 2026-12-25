@@ -19,9 +19,9 @@ describe('caribou-app-shell SSR', () => {
     expect(out).toMatch(/Signed in to <strong><!--lit-part-->example\.social/)
   })
 
-  it('shows the logo beside the app name in the right rail, sized so nothing moves', async () => {
+  it('shows the logo beside the app name in the nav footer, sized so nothing moves', async () => {
     const out = await ssr(html`<caribou-app-shell></caribou-app-shell>`)
-    expect(out).toMatch(/<strong class="brand"><img src="\/logo\.png" alt="" width="24" height="24"[^>]*>/)
+    expect(out).toMatch(/<p><img src="\/logo\.png" alt="" width="16" height="16"[^>]*>Caribou v/)
   })
 
   it('server-renders real anchors for the nav rail', async () => {

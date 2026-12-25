@@ -11,6 +11,8 @@
 //   as in the client's map. A damaged entry is skipped on both sides.
 // - No account, blocked storage or bad JSON set no attribute: the house.
 // - Without JavaScript nothing runs, and the Home item shows the house.
+// - The account plate at the top of the nav shows by the same attribute, so
+//   its room is there, or not, from the first frame.
 // - It changes only `<html>`, which is outside every Lit template, so it does
 //   not touch hydration.
 //
@@ -31,7 +33,7 @@ if(n)h.setAttribute('${NETWORK_ATTR}',n);else h.removeAttribute('${NETWORK_ATTR}
 
 // Each icon's `display`, for `components/caribou-nav-rail.ts`. Unset, the
 // house shows and the two brand icons do not.
-const STYLE = `html[${NETWORK_ATTR}="mastodon"]{--caribou-net-none:none;--caribou-net-mastodon:inline-flex}`
-  + `html[${NETWORK_ATTR}="bluesky"]{--caribou-net-none:none;--caribou-net-bluesky:inline-flex}`
+const STYLE = `html[${NETWORK_ATTR}="mastodon"]{--caribou-net-none:none;--caribou-net-mastodon:inline-flex;--caribou-plate:flex}`
+  + `html[${NETWORK_ATTR}="bluesky"]{--caribou-net-none:none;--caribou-net-bluesky:inline-flex;--caribou-plate:flex;--caribou-plate-avatar:50%}`
 
 export const NETWORK_HEAD = `<style>${STYLE}</style><script>${SCRIPT.replace(/\n/g, '')}</script>`

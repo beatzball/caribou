@@ -12,6 +12,7 @@ import {
 } from '@beatzball/caribou-state'
 import { findShell } from './_shell.js'
 import { accountPath, outsidePermalinkName, postPath } from './_profile-path.js'
+import { avatarShape } from './_network.js'
 import { spaClick } from './_spa-link.js'
 import { blueskyTagPathOf, hashtagOf, sameUrl } from './_post-links.js'
 import { tagPath } from './_tag-path.js'
@@ -127,6 +128,7 @@ export class CaribouStatusQuote extends LitElement {
     .author strong, .acct { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .author:hover strong { text-decoration: underline; }
     .author img { border-radius: var(--radius-sm); }
+    .author img.round { border-radius: 50%; }
     .author strong { color: var(--fg-0); }
     .acct { color: var(--fg-muted); overflow-wrap: anywhere; }
     .permalink { color: var(--fg-muted); font-size: 0.875rem; text-decoration: none; }
@@ -441,7 +443,7 @@ export class CaribouStatusQuote extends LitElement {
     return html`<div class="quote" role="group" aria-label=${`Quoted post by ${name}`} @click=${this.onCardClick}>
       <header>
         <a class="author" href=${this.profileHref(display.account)} @click=${spaClick}>
-          <img class=${uiOf(this.liveModeration(display), 'avatar')?.blur ? 'avatar blurred' : 'avatar'} src=${display.account.avatarStatic || display.account.avatar}
+          <img class=${['avatar', avatarShape(display), uiOf(this.liveModeration(display), 'avatar')?.blur ? 'blurred' : ''].filter(Boolean).join(' ')} src=${display.account.avatarStatic || display.account.avatar}
                alt="" width="20" height="20" loading="lazy" decoding="async" />
           <strong>${name}</strong>
           <span class="acct">@${display.account.acct}</span>

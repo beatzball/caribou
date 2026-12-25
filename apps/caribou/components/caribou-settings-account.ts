@@ -3,6 +3,7 @@ import { customElement, state } from 'lit/decorators.js'
 import { effect } from '@preact/signals-core'
 import { activeUserKey, userName, users, type UserSession } from '@beatzball/caribou-state'
 import { readSessionEnds, SESSION_END_KEY, SESSION_END_EVENT } from '@beatzball/caribou-bluesky-client/session-diagnostics'
+import { networkOf } from './_network.js'
 import { spaClick } from './_spa-link.js'
 import { switchToAccount } from './_switch-account.js'
 import { fullHandle, networkLabel, orderAccounts } from './caribou-nav-rail.js'
@@ -24,11 +25,12 @@ export class CaribouSettingsAccount extends LitElement {
     }
     .who { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); }
     .avatar {
-      width: 48px; height: 48px; flex: none; border-radius: 50%; object-fit: cover;
+      width: 48px; height: 48px; flex: none; border-radius: var(--radius-md); object-fit: cover;
       background: var(--bg-2); color: var(--fg-1);
       display: inline-flex; align-items: center; justify-content: center;
       font-weight: 600; font-size: 1.25rem; text-transform: uppercase;
     }
+    .avatar.round { border-radius: 50%; }
     .who-text { display: flex; flex-direction: column; min-width: 0; }
     .who-label { color: var(--fg-muted); font-size: 0.875em; }
     .who-name { color: var(--fg-0); font-weight: 600; overflow-wrap: anywhere; }
@@ -102,8 +104,9 @@ export class CaribouSettingsAccount extends LitElement {
   private renderAvatar(user: UserSession) {
     const a = user.account
     const src = a ? a.avatarStatic || a.avatar : ''
-    if (src) return html`<img class="avatar" src=${src} alt="" width="48" height="48" decoding="async" />`
-    return html`<span class="avatar" aria-hidden="true">${userName(user).charAt(0)}</span>`
+    const shape = networkOf(user) === 'bluesky' ? 'avatar round' : 'avatar'
+    if (src) return html`<img class=${shape} src=${src} alt="" width="48" height="48" decoding="async" />`
+    return html`<span class=${shape} aria-hidden="true">${userName(user).charAt(0)}</span>`
   }
 
   override render() {

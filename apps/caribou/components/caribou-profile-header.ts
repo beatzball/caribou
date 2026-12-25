@@ -11,6 +11,7 @@ import {
 } from '@beatzball/caribou-state'
 import { mastodonLinkText } from './_shared-styles.js'
 import { accountPath } from './_profile-path.js'
+import { avatarShape } from './_network.js'
 import { spaClick } from './_spa-link.js'
 import { confirmBlock } from './caribou-confirm-dialog.js'
 import { openListPicker } from './caribou-list-picker.js'
@@ -38,6 +39,7 @@ export class CaribouProfileHeader extends LitElement {
     .who .name, .who .handle { overflow-wrap: anywhere; }
     img.avatar { width: 80px; height: 80px; border-radius: var(--radius-md); flex-shrink: 0; }
     /* A Bluesky avatar or banner label (README, "Bluesky views"). */
+    img.avatar.round { border-radius: 50%; }
     .banner.blurred, img.avatar.blurred { filter: blur(12px); }
     .banner.blurred { clip-path: inset(0); }
     .profile-cover .notice { flex: 1 1 0; display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; color: var(--fg-muted); }
@@ -440,6 +442,7 @@ export class CaribouProfileHeader extends LitElement {
     const bsky = a.bluesky
     // 80px here: a Bluesky account's `avatarStatic` is a small thumbnail.
     const face = bsky ? a.avatar : a.avatarStatic || a.avatar
+    const shape = `avatar ${avatarShape(a)}`.trim()
     const reader = this.blueskyReaderKey
     if (bsky && reader === null && asksNoUnauthenticated(a)) {
       return html`<div class="banner blurred"></div>
@@ -459,7 +462,7 @@ export class CaribouProfileHeader extends LitElement {
         <div class=${blurBanner ? 'banner blurred' : 'banner'} style=${banner}></div>
         <div class="profile-cover">
           <div class="row">
-            <img class=${blurAvatar ? 'avatar blurred' : 'avatar'} src=${face} alt="" loading="lazy" decoding="async" />
+            <img class=${blurAvatar ? `${shape} blurred` : shape} src=${face} alt="" loading="lazy" decoding="async" />
             <div class="notice">
               <p>${note}</p>
               ${canShow
@@ -483,7 +486,7 @@ export class CaribouProfileHeader extends LitElement {
     return html`
       <div class=${blurBanner ? 'banner blurred' : 'banner'} style=${banner}></div>
       <div class="row">
-        <img class=${blurAvatar ? 'avatar blurred' : 'avatar'} src=${face} alt="" loading="lazy" decoding="async" />
+        <img class=${blurAvatar ? `${shape} blurred` : shape} src=${face} alt="" loading="lazy" decoding="async" />
         <div class="who">
           <h1 class="name">${a.displayName || a.username}</h1>
           <div class="handle">@${a.acct}</div>

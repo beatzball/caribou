@@ -108,7 +108,7 @@ test('the More menu and the compose dialog fit at the largest step', async ({ pa
   await rail.locator('.compose-btn').tap()
   const dialog = page.getByRole('dialog', { name: 'New post' })
   await expect(dialog).toBeVisible()
-  for (const name of ['Cancel', 'Post']) {
+  for (const name of ['Cancel', 'Post on Mastodon']) {
     const b = (await dialog.getByRole('button', { name, exact: true }).boundingBox())!
     expect(b.x, name).toBeGreaterThanOrEqual(0)
     expect(b.x + b.width, name).toBeLessThanOrEqual(320)

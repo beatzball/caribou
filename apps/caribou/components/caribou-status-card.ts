@@ -31,6 +31,7 @@ import { composerReady } from './_composer.js'
 import { POLL_EDIT_REFUSED, redraftOf } from './_redraft.js'
 import { showStatusHistory } from './caribou-status-history.js'
 import { OpenOnTap } from './_open-on-tap.js'
+import { avatarShape } from './_network.js'
 import { spaClick } from './_spa-link.js'
 import { tagPath } from './_tag-path.js'
 import { blueskyTagPathOf, hashtagOf, sameUrl } from './_post-links.js'
@@ -259,6 +260,7 @@ export class CaribouStatusCard extends LitElement {
       position: absolute; inset-inline-start: 0; top: 0;
       border-radius: var(--radius-md);
     }
+    .author img.round { border-radius: 50%; }
     .body { min-width: 0; }
     header { display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
     .author {
@@ -1642,7 +1644,7 @@ export class CaribouStatusCard extends LitElement {
             <header>
               <a class="author" href=${this.profileHref(display.account)} @click=${spaClick}>
                 <img src=${display.account.avatarStatic || display.account.avatar}
-                     class=${ifDefined(avatarBlurred ? 'blurred' : undefined)}
+                     class=${ifDefined([avatarShape(display), avatarBlurred ? 'blurred' : ''].filter(Boolean).join(' ') || undefined)}
                      alt=""
                      width="48" height="48"
                      loading="lazy"

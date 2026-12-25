@@ -189,7 +189,7 @@ test.describe('Bluesky delete and redraft', () => {
       `getRecord ${OLD_RKEY}`, `getBlob ${BLOB_CID}`, 'uploadBlob image/jpeg', `deleteRecord ${ALICE} app.bsky.feed.post ${OLD_RKEY}`,
     ])
 
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     expect(pds.creates).toHaveLength(1)
     expect(pds.creates[0]!.rkey).toMatch(TID)
@@ -224,7 +224,7 @@ test.describe('Bluesky delete and redraft', () => {
     // The two reads of each pair run at once: their order is not fixed.
     expect([...pds.gateReads].sort()).toEqual(['app.bsky.feed.postgate', 'app.bsky.feed.postgate', 'app.bsky.feed.threadgate', 'app.bsky.feed.threadgate'])
 
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     const sent = pds.applyWrites.at(-1)!
     expect(sent.map((w) => w.collection)).toEqual(['app.bsky.feed.post', 'app.bsky.feed.threadgate', 'app.bsky.feed.postgate'])

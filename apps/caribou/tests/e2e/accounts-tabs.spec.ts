@@ -181,7 +181,7 @@ test('rule 2: a 401 in another tab leaves this one as it is, until its own next 
   const dialog = one.getByRole('dialog', { name: 'New post' })
   await expect(dialog.getByRole('textbox', { name: 'Post text' })).toHaveValue('half a post')
   // Its next request: the reader sends the post, and gets the usual 401 landing.
-  await dialog.getByRole('button', { name: 'Post', exact: true }).click()
+  await dialog.getByRole('button', { name: /^Post on / }).click()
   await expect(privatePost(one, 'bob')).toBeVisible()
   const now = await local(one)
   expect([now.keys, now.drafts]).toEqual([[BOB], [`caribou.drafts.${ALICE}`]])

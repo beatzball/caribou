@@ -101,8 +101,8 @@ describe('NETWORK_HEAD', () => {
 
   it('shows one icon per network through custom properties, and none of them unset', () => {
     const style = /<style>(.*)<\/style>/.exec(NETWORK_HEAD)![1]!
-    expect(style).toContain('html[data-network="mastodon"]{--caribou-net-none:none;--caribou-net-mastodon:inline-flex}')
-    expect(style).toContain('html[data-network="bluesky"]{--caribou-net-none:none;--caribou-net-bluesky:inline-flex}')
+    expect(style).toContain('html[data-network="mastodon"]{--caribou-net-none:none;--caribou-net-mastodon:inline-flex;--caribou-plate:flex}')
+    expect(style).toContain('html[data-network="bluesky"]{--caribou-net-none:none;--caribou-net-bluesky:inline-flex;--caribou-plate:flex;--caribou-plate-avatar:50%}')
   })
 })
 
