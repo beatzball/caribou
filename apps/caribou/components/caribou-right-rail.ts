@@ -111,10 +111,10 @@ export class CaribouRightRail extends LitElement {
         : nothing}</div>
       <div class="about">
         <slot></slot>
-        ${this.post ? html`<caribou-writer .status=${this.post.status} instance=${this.instance}></caribou-writer>` : nothing}
+        ${this.post ? html`<caribou-writer .author=${this.post.author} instance=${this.post.instance}></caribou-writer>` : nothing}
       </div>
       <div class="vh" role="status">${this.post?.say
-        ? `About ${this.post.status.account.displayName || this.post.status.account.username}: in the side bar.` : ''}</div>
+        ? `About ${this.post.author.account.displayName || this.post.author.account.username}: in the side bar.` : ''}</div>
     `
   }
 }

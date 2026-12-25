@@ -45,6 +45,7 @@ function fakeClient(impl?: PlainImpl): FakeClient {
     bookmark: unused as CaribouClient['bookmark'],
     unbookmark: unused as CaribouClient['unbookmark'],
     fetchRelationships: unused as CaribouClient['fetchRelationships'],
+    fetchAbout: unused as CaribouClient['fetchAbout'],
     follow: unused as CaribouClient['follow'],
     unfollow: unused as CaribouClient['unfollow'],
     mute: unused as CaribouClient['mute'],

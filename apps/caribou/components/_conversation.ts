@@ -11,6 +11,33 @@ import { findShell } from './_shell.js'
 /** The author a card shows now; null while it shows no post (hidden, covered). */
 export interface ShownAuthor { account: Account; blurred: boolean }
 
+/** What the panel about a writer needs of a post card (`caribou-status-card`). */
+export interface WriterCard extends HTMLElement {
+  status: Status | null
+  shownAuthor: ShownAuthor | null
+  /** The server the post's ids are of (a bare host). */
+  readonly server: string
+}
+
+/** A card sends it when its `shownAuthor` changes, and when it left the page. */
+export const SHOWN_AUTHOR = 'caribou:shown-author'
+
+/**
+ * Tells what the card shows from now on, and null, once, when it does not
+ * show this post any more. Returns what ends it.
+ */
+export function followCard(card: WriterCard, tell: (author: ShownAuthor | null) => void): () => void {
+  const id = card.status?.id
+  const read = () => {
+    const author = card.isConnected && card.status?.id === id ? card.shownAuthor : null
+    if (!author) stop()
+    tell(author)
+  }
+  const stop = () => card.removeEventListener(SHOWN_AUTHOR, read)
+  card.addEventListener(SHOWN_AUTHOR, read)
+  return stop
+}
+
 export interface Person {
   id: string
   name: string
@@ -45,18 +72,35 @@ export interface ConversationLink {
 }
 
 export interface ChosenPost {
-  status: Status
-  /** The card the reader chose; null for a thread's main post. */
-  card: Element | null
+  card: WriterCard
+  /** What the card shows now, not a copy from the moment of the choice. */
+  author: ShownAuthor
+  /** The card's server at the choice: the author's id counts only there. */
+  instance: string
+  /** A thread's main post: the reader did not choose it. */
+  main: boolean
   /** Chosen from a menu: the side bar says so to a screen reader. */
   say: boolean
 }
 
-/** Puts a post in the side bar and marks its card. */
-export function choosePost(link: ConversationLink, next: ChosenPost | null): void {
-  link.post.peek()?.card?.removeAttribute('data-chosen')
-  next?.card?.setAttribute('data-chosen', '')
-  link.post.value = next
+const following = new WeakMap<ConversationLink, () => void>()
+
+/** Puts a card's post in the side bar and marks the card. The bar follows the card until it is gone or covered. */
+export function choosePost(link: ConversationLink, card: WriterCard | null, { main = false, say = false } = {}): void {
+  following.get(link)?.()
+  following.delete(link)
+  link.post.peek()?.card.removeAttribute('data-chosen')
+  const author = card?.shownAuthor
+  if (!card || !author) {
+    link.post.value = null
+    return
+  }
+  if (!main) card.setAttribute('data-chosen', '')
+  link.post.value = { card, author, instance: card.server, main, say }
+  following.set(link, followCard(card, (now) => {
+    if (now) link.post.value = { ...link.post.peek()!, author: now }
+    else choosePost(link, null)
+  }))
 }
 
 /** The width from which the shell shows the side bar (`caribou-app-shell`). */

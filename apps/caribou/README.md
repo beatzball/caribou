@@ -160,18 +160,25 @@ the follow in both directions, and people the reader follows who follow them.
    A tap on the text still opens the thread ("Post links"). A line at the
    post's end edge marks it. Scrolling never chooses.
 2. A thread shows the writer of its main post until the reader chooses
-   another. A post that is hidden or covered has no writer here.
+   another. The panel shows what the post's card shows now, not a copy from
+   the moment of the choice (`followCard` in `_conversation.ts`). When the
+   card is hidden, covered or gone, or shows another post, there is no writer.
 3. It asks the server 300 ms after the choice, so stepping with `j` asks
    only for the post the reader stops on. It keeps 50 answers in memory and
    forgets them when the account changes. An answer for an earlier choice or
    an earlier account is dropped.
 4. It asks nothing when the reader is signed out, on another network, or on
    another Mastodon server than the post (account ids belong to one server),
-   and nothing about the reader. It then shows what the post itself says.
+   and nothing about the reader. That server is the card's own at the choice,
+   not the one the page around it names. It then shows what the post itself says.
 5. Below 1024 px there is no side bar, and it asks nothing. About the writer
-   opens the same panel in a sheet (`caribou-writer-sheet.ts`).
-6. A bio is cleaned like a profile's. On Bluesky, a label that covers the
-   profile leaves the bio out, and a person the reader's moderation hides is
+   opens the same panel in a sheet (`caribou-writer-sheet.ts`). It closes with
+   its card, on Back or Forward, and when the account changes; it does not
+   open when one of these happened while its code loaded.
+6. A bio is cleaned like a profile's. On Bluesky the panel and
+   the profile page ask the same function (`profileDecision`). Until the
+   profile is here and fully checked, or when it is covered, there is no bio,
+   no clear picture and no "Followed by". A person the reader's moderation hides is
    counted but not named.
 7. The code loads on the first choice.
 

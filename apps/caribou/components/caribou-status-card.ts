@@ -36,7 +36,8 @@ import { spaClick } from './_spa-link.js'
 import { tagPath } from './_tag-path.js'
 import { blueskyTagPathOf, hashtagOf, sameUrl } from './_post-links.js'
 import { threadTitleName } from './_route-title.js'
-import { choosePost, conversationLink, SIDE_BAR, type ShownAuthor } from './_conversation.js'
+import { routeKey, stillOn } from './_bluesky-route.js'
+import { choosePost, conversationLink, SHOWN_AUTHOR, SIDE_BAR, type ShownAuthor } from './_conversation.js'
 import { mastodonLinkText } from './_shared-styles.js'
 import './caribou-icon.js'
 import './caribou-icon-button.js'
@@ -579,6 +580,8 @@ export class CaribouStatusCard extends LitElement {
     this.tap.unwatch()
     this.unbindActions()
     super.disconnectedCallback()
+    // Not for a card that only moved in its list.
+    queueMicrotask(() => { if (!this.isConnected) this.dispatchEvent(new Event(SHOWN_AUTHOR)) })
   }
 
   private unbindActions() {
@@ -725,8 +728,7 @@ export class CaribouStatusCard extends LitElement {
     const before = this.shownAuthor
     if (author?.account === before?.account && author?.blurred === before?.blurred) return
     this.shownAuthor = author
-    if (!author && this.hasAttribute('data-chosen')) choosePost(conversationLink(this)!, null)
-    this.dispatchEvent(new Event('caribou:shown-author', { bubbles: true }))
+    this.dispatchEvent(new Event(SHOWN_AUTHOR, { bubbles: true }))
   }
 
   // The instance the shown post came from, the same order `profileHref`
@@ -1258,13 +1260,15 @@ export class CaribouStatusCard extends LitElement {
     </caribou-menu>`
   }
 
-  /** Puts this post's writer in the side bar. False when no post is on screen here. */
-  choosePost(say = false): boolean {
-    const status = this.shownPost()
+  /** The server the post's ids are of. A page that does not say it is the reader's own. */
+  get server(): string {
+    return this.instance || (findShell(this)?.getAttribute('instance') ?? '') || activeUser.peek()?.server || ''
+  }
+
+  /** Puts this post's writer in the side bar, when a post is on screen here. */
+  choosePost(say = false): void {
     const link = this.shownAuthor && conversationLink(this)
-    if (!status || !link) return false
-    choosePost(link, { status, card: this, say })
-    return true
+    if (link) choosePost(link, this, { say })
   }
 
   // A click on the edge of the post, beside its text and its controls: a tap
@@ -1280,11 +1284,13 @@ export class CaribouStatusCard extends LitElement {
 
   // Beside the feed when the side bar is there, else in a sheet.
   private onAbout = async () => {
-    const post = this.shownPost()
-    if (!post) return
-    if (!window.matchMedia(SIDE_BAR).matches || !this.choosePost(true)) {
+    if (window.matchMedia(SIDE_BAR).matches) this.choosePost(true)
+    else {
+      const [id, route, generation] = [this.status?.id, routeKey(window), ownerGeneration()]
       const { openWriter } = await import('./caribou-writer-sheet.js')
-      await openWriter(post, this.instance || this.shellInstance)
+      // The page, the post or the reader changed while the code loaded.
+      if (!stillOn(this, window, route) || this.status?.id !== id || ownerGeneration() !== generation) return
+      await openWriter(this)
     }
     if (this.isConnected) void this.focusIn('caribou-menu.more')
   }

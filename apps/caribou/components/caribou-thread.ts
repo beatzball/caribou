@@ -286,10 +286,8 @@ export class CaribouThread extends LitElement {
     // Fewer than two people is no list, so no choice either.
     if (shown.people.length < 2 || !shown.people.some((p) => p.id === link.chosen.peek())) link.chosen.value = null
     // The side bar is about the main post until the reader chooses another.
-    const main = link.post.peek()
-    if (!authors.get(post.data.id)) {
-      if (main && !main.card) choosePost(link, null)
-    } else if (!main) choosePost(link, { status: post.data, card: null, say: false })
+    const main = cards().find((card) => card.status?.id === post.data.id)
+    if (main && !link.post.peek()) choosePost(link, main, { main: true })
   }
 
   // The Retry button goes when its half of the thread comes. Focus on it must

@@ -8,13 +8,14 @@ import { unsafeHTML } from 'lit/directives/unsafe-html.js'
 import { effect } from '@preact/signals-core'
 import DOMPurify from 'dompurify'
 import { PURIFY_OPTS, installPurifyHooks } from '@beatzball/caribou-mastodon-client/sanitize-opts'
-import { resourceNetwork, type AccountAbout, type CaribouClient, type Relationship, type Status } from '@beatzball/caribou-mastodon-client'
+import { resourceNetwork, type AccountAbout, type CaribouClient, type Relationship } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUser, activeUserKey, createKeepAlive, isOwnAccount, loadRelationship, ownerGeneration,
   relationshipCache, relationshipFor, relationshipKnown,
 } from '@beatzball/caribou-state'
 import { personUi } from './_account-row.js'
-import { uiOf } from './_bluesky-moderation.js'
+import { blueskyDecisionSettled, currentBlueskyReader, profileDecision } from './_bluesky-moderation.js'
+import type { ShownAuthor } from './_conversation.js'
 import { avatarShape } from './_network.js'
 import { accountPath } from './_profile-path.js'
 import { readerClientFor } from './_shell.js'
@@ -71,13 +72,16 @@ export class CaribouWriter extends LitElement {
     .line { margin: var(--space-2) 0 0; color: var(--fg-muted); font-size: 0.875em; }
   `]
 
-  @property({ attribute: false }) status: Status | null = null
-  /** The server the post came from (a bare host). */
+  /** What the post's card shows now. */
+  @property({ attribute: false }) author: ShownAuthor | null = null
+  /** The server the author's id is of (a bare host). Empty: not known, so nothing is asked. */
   @property() instance = ''
 
   @state() private about: AccountAbout | null = null
   @state() private rel: Relationship | undefined = undefined
   @state() private failed = false
+  // The Bluesky profile's decision is complete for this reader.
+  @state() private settled = false
 
   private timer: ReturnType<typeof setTimeout> | undefined
   // Each question has a number; an answer to an earlier one is dropped.
@@ -93,7 +97,9 @@ export class CaribouWriter extends LitElement {
       // Read here too: with no post yet, the line below reads no cache, and
       // the effect would never hear of an answer.
       void relationshipCache.value
-      this.rel = client && this.status ? relationshipFor(this.status.account.id, client.userKey) : undefined
+      this.rel = client && this.author ? relationshipFor(this.author.account.id, client.userKey) : undefined
+      // The reader's moderation settings are signals too.
+      this.syncSettled()
       if (user !== undefined && user !== now) this.ask()
       user = now
     })
@@ -111,35 +117,39 @@ export class CaribouWriter extends LitElement {
     this.asked++
   }
 
+  private syncSettled() {
+    const client = activeClient.value
+    const profile = this.about?.account?.bluesky
+    this.settled = blueskyDecisionSettled(
+      profile ? { viewerOf: currentBlueskyReader(client), moderation: profile.moderation ?? null } : null, client)
+  }
+
   // The reader's client, when the account's id means something to it: on
   // Mastodon only on the server the post came from.
   private client(): CaribouClient | null {
-    if (!this.status) return null
     const client = activeClient.value
-    if (!client || client.capabilities.network !== resourceNetwork(this.status)) return null
-    return resourceNetwork(this.status) === 'bluesky' || !this.instance ? client : readerClientFor(this.instance)
-  }
-
-  // The server the account's short name is of. A page of the reader's own
-  // server may not say it.
-  private get host(): string {
-    return this.instance || (this.client() && activeUser.value?.server) || ''
+    if (!this.author) return null
+    const network = resourceNetwork(this.author.account)
+    if (!client || client.capabilities.network !== network) return null
+    return network === 'bluesky' ? client : readerClientFor(this.instance)
   }
 
   private get own(): boolean {
     const user = activeUser.value
-    return !!user && !!this.status && this.client() !== null && isOwnAccount(user, this.status.account)
+    return !!user && !!this.author && this.client() !== null && isOwnAccount(user, this.author.account)
   }
 
   protected override willUpdate(changed: PropertyValues<this>) {
-    const before = changed.get('status')
-    if ((changed.has('status') && before?.account.id !== this.status?.account.id) || changed.has('instance')) this.ask()
+    const before = changed.get('author')
+    if ((changed.has('author') && before?.account.id !== this.author?.account.id) || changed.has('instance')) this.ask()
+    // `about` is not a signal, so the effect does not see it change.
+    this.syncSettled()
   }
 
   private ask() {
     this.cancel()
     const client = this.client()
-    const id = this.status?.account.id
+    const id = this.author?.account.id
     this.about = null
     this.failed = false
     this.rel = client && id ? relationshipFor(id, client.userKey) : undefined
@@ -164,20 +174,26 @@ export class CaribouWriter extends LitElement {
   }
 
   override render() {
-    if (!this.status) return nothing
-    const { status, about, rel, own } = this
-    const account = about?.account ?? status.account
+    if (!this.author) return nothing
+    const { about, rel, own, instance } = this
+    const written = this.author.account
+    const profile = about?.account ?? null
+    const client = this.client()
+    // Bluesky: the same rules as the profile page. Until the profile is here
+    // and judged, it counts as covered: no bio, no clear picture, no "Followed
+    // by". With nothing to ask, only what the card shows.
+    const bluesky = resourceNetwork(written) === 'bluesky'
+    const decision = profile?.bluesky ? profileDecision(profile, client?.userKey ?? null, currentBlueskyReader(client), this.settled) : null
+    const open = !bluesky || decision?.covered === false
+    const account = open && profile ? profile : written
     const name = account.displayName || account.username
-    const mod = account.bluesky?.moderation
-    const view = account.bluesky ? uiOf(mod, 'profileView') : null
-    const bio = account.bluesky && (!view || view.blur || view.filter) ? '' : account.note
-    const blurred = uiOf(mod ?? status.bluesky?.moderation, 'avatar')?.blur === true
-    const { host } = this
-    const acct = account.bluesky || account.acct.includes('@') || !host ? account.acct : `${account.acct}@${host}`
-    const known = about && !own ? knownText(about.known) : null
+    const blurred = this.author.blurred || (decision ? decision.blurAvatar : bluesky && client !== null && !own)
+    const bio = open ? account.note : ''
+    const acct = bluesky || account.acct.includes('@') || !instance ? account.acct : `${account.acct}@${instance}`
+    const known = about && !own && open ? knownText(about.known) : null
     return html`<section aria-labelledby="title">
       <h2 id="title">The writer</h2>
-      <a class="who" href=${accountPath(account, host)} @click=${spaClick}>
+      <a class="who" href=${accountPath(account, instance)} @click=${spaClick}>
         <span class="face"><img class=${`${avatarShape(account)}${blurred ? ' blurred' : ''}`.trim() || nothing} src=${account.avatarStatic || account.avatar} alt="" width="44" height="44" decoding="async" /></span>
         <span class="text"><span class="name">${name}</span><span class="acct">@${acct}</span></span>
       </a>

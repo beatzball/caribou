@@ -5,7 +5,7 @@
 
 import { signal } from '@preact/signals-core'
 import type {
-  BlueskyModerationReason, BlueskyModerationResult, BlueskyModerationUi, CaribouClient, StatusBluesky,
+  Account, BlueskyModerationReason, BlueskyModerationResult, BlueskyModerationUi, CaribouClient, StatusBluesky,
 } from '@beatzball/caribou-mastodon-client'
 import type { BlueskyReader } from '@beatzball/caribou-bluesky-client/moderation'
 import { loadBlueskyModeration } from './_bluesky.js'
@@ -154,6 +154,21 @@ export const NO_UNAUTHENTICATED_NOTE = 'This account asked to be seen only by si
  */
 export function asksNoUnauthenticated(account: { bluesky?: { labels?: readonly { val: string; neg?: boolean }[] } | null }): boolean {
   return (account.bluesky?.labels ?? []).some((l) => l.val === '!no-unauthenticated' && !l.neg)
+}
+
+/**
+ * What a Bluesky profile may show to `reader`: the profile page and the panel
+ * about a writer both ask this. Only a decision made for this reader, and
+ * settled (`blueskyDecisionSettled`), counts; without one the pictures are
+ * blurred and the profile is covered.
+ */
+export function profileDecision(account: Account, viewerOf: string | null, reader: string | null, settled: boolean) {
+  const mod = decisionFits(viewerOf, reader) && settled ? account.bluesky?.moderation : undefined
+  const view = mod ? uiOf(mod, 'profileView')! : UNREADABLE
+  return {
+    mod, view, covered: view.blur || view.filter,
+    blurAvatar: !mod || uiOf(mod, 'avatar')!.blur, blurBanner: !mod || uiOf(mod, 'banner')!.blur,
+  }
 }
 
 /** A copy's decision fits the current reader only when it was made for that reader. */
