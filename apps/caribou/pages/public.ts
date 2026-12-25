@@ -8,8 +8,7 @@ import { resolveInstanceForRoute } from '../server/lib/resolve-instance.js'
 import { shellInfo } from '../server/lib/shell-info.js'
 import { fetchPublicTimeline } from '../server/lib/mastodon-public.js'
 import { getStorage } from '../server/lib/storage.js'
-import { pageError } from '../server/lib/page-error.js'
-import { isFeedRefusal } from '../server/lib/upstream-cache.js'
+import { feedRefusal, pageError } from '../server/lib/page-error.js'
 import type { TimelinePageData, ShellInfo } from '../server/lib/page-data-types.js'
 import '../components/caribou-app-shell.js'
 import '../components/caribou-timeline.js'
@@ -38,7 +37,8 @@ export const pageData = definePageData<PublicPageData>(async (event) => {
     const nextCursor = statuses.length > 0 ? statuses[statuses.length - 1]!.id : null
     return { kind: 'ok', statuses, nextCursor, shell }
   } catch (err) {
-    if (isFeedRefusal(err)) return { kind: 'refused', shell }
+    const refusal = feedRefusal('/public', resolution.instance, err)
+    if (refusal) return { ...refusal, shell }
     return { ...pageError('/public', resolution.instance, err), shell }
   }
 })
@@ -66,7 +66,9 @@ export class PublicPage extends LitroPage {
   protected override updated(changed: PropertyValues<this>) {
     super.updated(changed)
     const data = this.serverData as PublicPageData | undefined
-    if (data?.kind !== 'ok') settleSplash('/public')
+    // A refused feed: the reader's own timeline may still come. The page is
+    // done only when no account can read the feed.
+    if (data?.kind === 'refused' ? this.refused.reader === null : data?.kind !== 'ok') settleSplash('/public')
   }
 
   override render() {
@@ -98,7 +100,7 @@ export class PublicPage extends LitroPage {
       return html`
         <caribou-app-shell instance=${reader ?? inst}>
           <h1 class="reading-heading">Public</h1>
-          ${reader ? html`<caribou-timeline kind="public"></caribou-timeline>` : refusedFeedNotice(inst, reader)}
+          ${reader ? html`<caribou-timeline kind="public"></caribou-timeline>` : refusedFeedNotice(inst, reader, data.needsToken)}
         </caribou-app-shell>
       `
     }

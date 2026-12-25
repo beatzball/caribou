@@ -11,6 +11,8 @@ test('an unmatched path answers 404 with a page in the app shell', async ({ requ
     expect(body).toContain('<h1>Page not found</h1>')
     expect(body).toContain('<title>Not found · Caribou</title>')
     expect(body).toContain('name="viewport"')
+    expect(body).toContain('<meta name="robots" content="noindex" />')
+    expect(body).not.toContain('rel="canonical"')
   }
 })
 

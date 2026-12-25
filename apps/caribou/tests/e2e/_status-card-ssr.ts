@@ -22,7 +22,7 @@ export const SSR_STATUS = {
   },
 }
 
-export const SSR_STATUS_CARD = String.raw`<caribou-status-card  variant="timeline"><template shadowroot="open" shadowrootmode="open"><!--lit-part jqfdYnbj4a8=--><!--lit-node 0--><article data-variant="timeline"><!--lit-part YJSm3S/IUEQ=--><div class="post">
+export const SSR_STATUS_CARD = String.raw`<caribou-status-card  variant="timeline"><template shadowroot="open" shadowrootmode="open"><!--lit-part jqfdYnbj4a8=--><!--lit-node 0--><article data-variant="timeline"><!--lit-part gi3ZvDFucKc=--><div class="post">
         <!--lit-part jsefPjIxCJQ=--><div class="boost-attribution">
                    <!--lit-node 1--><caribou-icon   class="boost-icon" name="repeat2" defer-hydration><template shadowroot="open" shadowrootmode="open"><!--lit-part 5qecDuV0+bI=--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
     width="1em" height="1em" aria-hidden="true"
@@ -30,7 +30,8 @@ export const SSR_STATUS_CARD = String.raw`<caribou-status-card  variant="timelin
                    <span><!--lit-node 3--><a href="/@bob@example.social" ><!--lit-part-->Bob<!--/lit-part--></a> boosted</span>
                  </div><!--/lit-part-->
         <div class="row">
-          <div class="body">
+          <!--lit-node 3--><div class="body"
+             >
             <header>
               <!--lit-node 5--><a class="author" href="/@alice@example.social" >
                 <!--lit-node 6--><img src=""
@@ -163,10 +164,11 @@ export const SSR_CW_STATUS = {
   bookmarked: false, repliesCount: 0,
 }
 
-export const SSR_CW_STATUS_CARD = String.raw`<caribou-status-card  variant="timeline"><template shadowroot="open" shadowrootmode="open"><!--lit-part jqfdYnbj4a8=--><!--lit-node 0--><article data-variant="timeline"><!--lit-part YJSm3S/IUEQ=--><div class="post">
+export const SSR_CW_STATUS_CARD = String.raw`<caribou-status-card  variant="timeline"><template shadowroot="open" shadowrootmode="open"><!--lit-part jqfdYnbj4a8=--><!--lit-node 0--><article data-variant="timeline"><!--lit-part gi3ZvDFucKc=--><div class="post">
         <!--lit-part--><!--/lit-part-->
         <div class="row">
-          <div class="body">
+          <!--lit-node 3--><div class="body"
+             >
             <header>
               <!--lit-node 5--><a class="author" href="/@alice@example.social" >
                 <!--lit-node 6--><img src=""

@@ -1,7 +1,7 @@
-import { expect, test, type Page } from './_fixtures.js'
+import { expect, test } from './_fixtures.js'
 import {
-  ALICE, API, BOB, CAROL, INSTANCE, card, collectErrors, gotoSettled, homeWith, json, match,
-  relationship, signIn, status,
+  API, BOB, CAROL, INSTANCE, card, collectErrors, gotoSettled, homeWith, json, match,
+  openBob, relationship, signIn, status,
 } from './_moderation.js'
 
 // Server filters, mute and block (#54): the home timeline honors the
@@ -106,35 +106,6 @@ test.describe('mute and block from a post', () => {
 })
 
 test.describe('mute and block on a profile', () => {
-  // A profile's page data comes from its instance on the server, which
-  // `page.route` cannot reach. A client-side navigation asks for it from the
-  // browser instead, so the test starts on /@me and navigates to Bob's
-  // profile, as follow.spec.ts does.
-  async function openBob(page: Page) {
-    const BOB_CAMEL = {
-      id: 'b1', username: 'bob', acct: 'bob', displayName: 'BOB', avatar: `https://${INSTANCE}/a.png`,
-      avatarStatic: `https://${INSTANCE}/a.png`, url: `https://${INSTANCE}/@bob`, header: '', headerStatic: '',
-      note: '', followersCount: 0, followingCount: 0, statusesCount: 0, locked: false, bot: false,
-      discoverable: true, createdAt: '2024-01-01T00:00:00.000Z', fields: [], emojis: [],
-    }
-    await page.route(`${API}/v1/accounts/lookup*`, (route) => route.fulfill(json(ALICE)))
-    await page.route(`${API}/v1/accounts/a1/statuses*`, (route) => route.fulfill(json([])))
-    await page.route((url) => url.pathname === `/@bob@${INSTANCE}`, (route) => {
-      if (!/application\/json/.test(route.request().headers()['accept'] ?? '')) return route.continue()
-      return route.fulfill(json({
-        kind: 'ok', account: BOB_CAMEL, statuses: [], nextCursor: null, tab: 'posts',
-        shell: { instance: INSTANCE }, handle: `bob@${INSTANCE}`,
-      }))
-    })
-    await gotoSettled(page, '/@me')
-    await page.evaluate((path) => {
-      history.pushState(null, '', path)
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    }, `/@bob@${INSTANCE}`)
-    await expect(page.locator('caribou-profile-header .handle', { hasText: '@bob' })).toBeVisible()
-    await expect(page.locator('litro-outlet > *')).toHaveCount(1)
-  }
-
   test('mute shows Muted; block asks, then shows Blocked and Unblock in place of Follow', async ({ page }) => {
     const errors = collectErrors(page)
     await signIn(page)

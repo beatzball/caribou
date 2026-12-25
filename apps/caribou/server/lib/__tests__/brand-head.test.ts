@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { APP_NAME, ICONS_HEAD, PAGE_TITLE, THEME_COLOR, brandHead } from '../brand-head.js'
+import { APP_NAME, ICONS_HEAD, BRAND_HEAD, PAGE_TITLE, THEME_COLOR } from '../brand-head.js'
+import { previewHead } from '../link-preview.js'
 
 const appRoot = resolve(__dirname, '../../..')
 const publicDir = resolve(appRoot, 'public')
@@ -27,7 +28,7 @@ describe('brand head', () => {
   })
 
   it('links the icons, the manifest and the theme colour', () => {
-    const head = brandHead('https://caribou.quest')
+    const head = BRAND_HEAD
     expect(head).toContain('<link rel="icon" href="/favicon.ico"')
     expect(head).toContain('<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />')
     expect(head).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />')
@@ -35,22 +36,8 @@ describe('brand head', () => {
     expect(head).toContain(`<meta name="theme-color" content="${THEME_COLOR}" />`)
   })
 
-  it('gives link previews the name and an absolute image URL', () => {
-    const head = brandHead('https://caribou.quest')
-    expect(head).toContain('<meta property="og:site_name" content="Caribou" />')
-    expect(head).toContain('<meta property="og:title" content="Caribou" />')
-    expect(head).toContain('<meta property="og:image" content="https://caribou.quest/og-image.png" />')
-    expect(head).toContain('<meta name="twitter:card" content="summary" />')
-  })
-
-  it('escapes the origin, which can come from the Host header', () => {
-    const head = brandHead('http://x"><script>')
-    expect(head).not.toContain('<script>')
-    expect(head).toContain('content="http://x&quot;&gt;&lt;script&gt;/og-image.png"')
-  })
-
   it('points only at files that exist in public/', () => {
-    const files = linkedFiles(brandHead('https://caribou.quest'))
+    const files = linkedFiles(BRAND_HEAD + previewHead('https://caribou.quest', { title: 'Caribou' }))
     expect(files).toContain('/og-image.png')
     for (const file of files) expect(existsSync(resolve(publicDir, `.${file}`)), file).toBe(true)
     for (const file of linkedFiles(ICONS_HEAD)) expect(existsSync(resolve(publicDir, `.${file}`)), file).toBe(true)

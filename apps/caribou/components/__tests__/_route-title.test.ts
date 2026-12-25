@@ -105,12 +105,14 @@ it.each(['clear', 'blur', 'filter', 'missing', 'profile-blur'])('rule 2: server 
   const { serverRouteTitle } = await import('../../server/lib/route-title.js')
   const clear = { blur: false, filter: false }
   const status = {
+    visibility: 'public',
     account: {
-      displayName: 'Alice', username: 'alice',
-      bluesky: { moderation: { contexts: { profileView: { ...clear, blur: state === 'profile-blur' } } } },
+      displayName: 'Alice', username: 'alice', acct: 'alice.example.com',
+      bluesky: { moderation: { contexts: { profileList: clear, avatar: clear, profileView: { ...clear, blur: state === 'profile-blur' } } } },
     },
     bluesky: state === 'missing' ? {} : {
-      moderation: { contexts: { contentView: { blur: state === 'blur', filter: state === 'filter' } } },
+      uri: 'at://did:plc:alice/app.bsky.feed.post/post',
+      moderation: { contexts: { contentList: clear, contentMedia: clear, contentView: { blur: state === 'blur', filter: state === 'filter' } } },
     },
   }
   history.replaceState(null, '', '/@alice.example.com/post')
@@ -134,7 +136,7 @@ it.each(['clear', 'blur', 'filter', 'missing', 'profile-blur'])('rule 2: server 
 it('rule 2: full load keeps the server title for an un-upgraded Mastodon thread', async () => {
   const { serverRouteTitle } = await import('../../server/lib/route-title.js')
   const address = url('/@alice@example.social/42')
-  const data = { kind: 'ok', focused: { account: { displayName: 'Alice', username: 'alice' } } }
+  const data = { kind: 'ok', focused: { id: '42', visibility: 'public', account: { displayName: 'Alice', username: 'alice', acct: 'alice' } } }
   const serverTitle = serverRouteTitle(address, data)
   history.replaceState(null, '', address.pathname)
   const outlet = document.createElement('litro-outlet')

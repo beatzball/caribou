@@ -16,10 +16,11 @@ export type Failed       = { kind: 'error'; message: string; missing?: true }
 
 // `refused`: the instance (`shell.instance`) does not give this server the
 // feed without a token (`isFeedRefusal`). The browser asks with the reader's.
+// `needsToken`: it said so; else it may block this server.
 export type TimelinePageData =
   | AuthRequired
   | Failed
-  | { kind: 'refused' }
+  | { kind: 'refused'; needsToken: boolean }
   | {
       kind: 'ok'
       statuses: Status[]

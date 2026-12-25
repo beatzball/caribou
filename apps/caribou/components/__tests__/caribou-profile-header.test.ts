@@ -12,6 +12,7 @@ const BSKY_LABELER = 'did:plc:ar7c4by46qjdydhdevvrndac'
 afterEach(() => { _testOnlyResetBlueskyVeil() })
 import type { CaribouProfileHeader } from '../caribou-profile-header.js'
 import type { CaribouButton } from '../caribou-button.js'
+import type { CaribouMenu } from '../caribou-menu.js'
 import { mastodonLinkText } from '../_shared-styles.js'
 import { CaribouStatusCard } from '../caribou-status-card.js'
 
@@ -215,7 +216,7 @@ describe('<caribou-profile-header> follow button', () => {
   })
 
   // State README, A1 and R2-1: an unknown follow shows no Follow choice.
-  it('a cached relationship with no follow field ({ id, muting: true }) shows no follow button, but keeps the menu', async () => {
+  it('a cached relationship with no follow field ({ id, muting: true }) shows no follow button', async () => {
     const client = signIn()
     vi.spyOn(client, 'fetchRelationships').mockReturnValue(new Promise(() => {}))
     relationshipCache.value = new Map([[`${client.userKey} 42`, { id: '42', muting: true } as Relationship]])
@@ -357,6 +358,41 @@ describe('<caribou-profile-header> mute and block', () => {
     expect(item(el, 'mute')!.textContent).toBe('Mute @alice@example.social')
     expect(item(el, 'block')!.textContent).toBe('Block @alice@example.social')
     expect(badges(el)).toEqual([])
+  })
+
+  const shown = (el: CaribouProfileHeader) =>
+    [...el.shadowRoot!.querySelectorAll<HTMLElement>('caribou-menu.more button')].map((b) => b.dataset.action)
+
+  it('Report shows when the relationship request fails; the other entries and Follow do not', async () => {
+    const client = signIn()
+    vi.spyOn(client, 'fetchRelationships').mockRejectedValue(new Error('offline'))
+    const el = await mountWith(ACCOUNT)
+    expect(shown(el)).toEqual(['report'])
+    expect(button(el)).toBeNull()
+  })
+
+  it('no menu on the reader\'s own profile', async () => {
+    const client = signIn()
+    vi.spyOn(client, 'fetchRelationships').mockRejectedValue(new Error('offline'))
+    const el = await mountWith(ME)
+    expect(shown(el)).toEqual([])
+  })
+
+  it('a relationship that arrives while the menu is open adds its entries only after it closes', async () => {
+    const client = signIn()
+    let answer!: (r: Relationship[]) => void
+    vi.spyOn(client, 'fetchRelationships').mockReturnValue(new Promise((r) => { answer = r }))
+    const el = await mountWith(ACCOUNT)
+    const menu = el.shadowRoot!.querySelector<CaribouMenu>('caribou-menu.more')!
+    menu.show()
+    answer([rel()])
+    await settle(el)
+    expect(button(el)?.textContent).toBe('Follow')
+    expect(shown(el)).toEqual(['report'])
+    menu.hide()
+    await settle(el)
+    expect(shown(el)).toEqual(['lists', 'mute', 'block', 'report'])
+    expect(el.shadowRoot!.querySelector('caribou-menu.more')).toBe(menu)
   })
 
   it('Add to lists opens the reader\'s lists for the account, as the reader\'s server knows it', async () => {

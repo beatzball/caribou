@@ -103,6 +103,11 @@ export class CaribouProfileHeader extends LitElement {
   // README, "A decision belongs to one reader".
   @property({ attribute: false }) viewerOf: string | null = null
 
+  // While the menu is open its entries stay as they are: one that arrived
+  // would move Report, and a tap could hit Block.
+  @state() private menuOpen = false
+  private menuFull = false
+
   // The reader a Bluesky decision must be made for. Null until mount, as on
   // the server, which knows no reader.
   @state() private blueskyReaderKey: string | null = null
@@ -182,6 +187,9 @@ export class CaribouProfileHeader extends LitElement {
   // resolve itself.
   // Untyped: `refreshed` is private, so it is not a key of `this`.
   protected override willUpdate(changed: PropertyValues) {
+    // A menu taken out of the page while open says nothing.
+    if (!this.target) this.menuOpen = false
+    if (!this.menuOpen) this.menuFull = this.canFollow()
     if (changed.has('account') && changed.get('account') !== undefined) {
       this.profileShown = false
       this.refreshed = null
@@ -327,15 +335,42 @@ export class CaribouProfileHeader extends LitElement {
     this.renderRoot.querySelector<HTMLElement>('caribou-menu.more')?.focus()
   }
 
-  private renderMenu(rel: Relationship) {
+  // The dialog loads on first use: a report is rare.
+  private onReport = async () => {
+    const account = this.target
+    const userKey = activeUserKey.peek()
+    if (!account) return
+    const { openReport } = await import('./caribou-report-dialog.js')
+    // The target's id belongs to the server of the account that asked.
+    if (activeUserKey.peek() !== userKey || this.target !== account) return
+    await openReport({ account })
+    this.renderRoot.querySelector<HTMLElement>('caribou-menu.more')?.focus()
+  }
+
+  // The relationship is known, so Follow, Mute and Block can say what they do.
+  // A Bluesky ack, or a read made while blocked, can leave the follow
+  // unknown (state README, A1 and R2-1): no Follow choice until a read
+  // fills it. A known block still shows Unblock.
+  private canFollow(): boolean {
+    const rel = this.relationship
+    return !!rel && (rel.blocking === true || relationshipKnown(rel))
+  }
+
+  private onMenuChange = (e: CustomEvent<{ open: boolean }>) => { this.menuOpen = e.detail.open }
+
+  // Report needs only the account, so it does not wait for the relationship.
+  private renderMenu() {
     const acct = this.target!.acct
+    const rel = this.menuFull ? this.relationship : undefined
     // Native buttons: items in a <caribou-menu>.
-    return html`<caribou-menu class="more" anchored icon="ellipsis" label=${`More actions for @${acct}`}>
-      <button type="button" class="menu-item" data-action="lists" @click=${this.onLists}>Add to lists</button>
+    return html`<caribou-menu class="more" anchored icon="ellipsis" label=${`More actions for @${acct}`}
+      @caribou-menu:change=${this.onMenuChange}>
+      ${rel ? html`<button type="button" class="menu-item" data-action="lists" @click=${this.onLists}>Add to lists</button>
       <button type="button" class="menu-item" data-action="mute"
         @click=${this.onMute}>${rel.muting ? 'Unmute' : 'Mute'} @${acct}</button>
       <button type="button" class=${rel.blocking ? 'menu-item' : 'menu-item danger'} data-action="block"
-        @click=${this.onBlock}>${rel.blocking ? 'Unblock' : 'Block'} @${acct}</button>
+        @click=${this.onBlock}>${rel.blocking ? 'Unblock' : 'Block'} @${acct}</button>` : nothing}
+      <button type="button" class="menu-item danger" data-action="report" @click=${this.onReport}>Report @${acct}…</button>
     </caribou-menu>`
   }
 
@@ -355,22 +390,25 @@ export class CaribouProfileHeader extends LitElement {
   // account cannot be followed: the button then unblocks.
   private renderFollow() {
     const rel = this.relationship
-    // A Bluesky ack, or a read made while blocked, can leave the follow
-    // unknown (state README, A1 and R2-1): no Follow choice until a read
-    // fills it. A known block still shows Unblock.
-    if (!this.target || !rel || (rel.blocking !== true && !relationshipKnown(rel))) return nothing
+    if (!this.target) return nothing
+    return html`<div class="actions">
+      ${rel && this.canFollow() ? this.renderFollowButton(rel) : nothing}
+      ${this.renderMenu()}
+    </div>`
+  }
+
+  private renderFollowButton(rel: Relationship) {
     const state = rel.blocking ? 'blocked' : rel.following ? 'following' : rel.requested ? 'requested' : 'follow'
     const label = state === 'following'
       ? html`<span class="idle">Following</span><span class="hover">Unfollow</span>`
       : state === 'blocked' ? 'Unblock' : state === 'requested' ? 'Requested' : 'Follow'
     // A live region, so a screen reader hears the new label after a click.
-    return html`<div class="actions" aria-live="polite">
+    return html`<div aria-live="polite">
       <caribou-button class="follow" data-state=${state} variant=${state === 'follow' ? 'primary' : 'secondary'}
         @click=${state === 'blocked' ? this.onBlock : this.onFollowClick}
         @focusin=${this.onFollowFocus} @focusout=${this.onFollowFocus}
         @keydown=${this.onFollowFocus} @keyup=${this.onFollowFocus}
         >${label}</caribou-button>
-      ${this.renderMenu(rel)}
     </div>`
   }
 

@@ -45,6 +45,9 @@ const CASES: Array<[string, string, Store | null, Store | null, string | null]> 
   ['active key has two @', '', withKey('a@b@c'), {}, null],
   ['broken JSON', '', { 'caribou.activeUserKey': '{', 'caribou.users': '[' }, {}, null],
   ['users not a list', '', { ...signedIn, 'caribou.users': '{}' }, {}, null],
+  ['the active account has a damaged session', '', { ...signedIn, 'caribou.users': JSON.stringify([[KEY, null]]) }, {}, null],
+  ['a damaged entry beside the active account', '',
+    { ...signedIn, 'caribou.users': JSON.stringify([null, [KEY, { userKey: KEY }]]) }, {}, '/home'],
   ['storage blocked', '', null, null, null],
 ]
 

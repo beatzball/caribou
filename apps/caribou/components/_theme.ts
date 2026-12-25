@@ -38,8 +38,9 @@ export function themeFromStorage(local: Pick<Storage, 'getItem'>): ThemePref {
     const key: unknown = JSON.parse(local.getItem('caribou.activeUserKey') ?? 'null')
     const users: unknown = JSON.parse(local.getItem('caribou.users') ?? '[]')
     if (typeof key !== 'string' || !isUserKey(key) || !Array.isArray(users)) return 'dark'
-    // `loadFromStorage` drops an active key that names no stored account.
-    if (!users.some((e) => Array.isArray(e) && e[0] === key)) return 'dark'
+    // `loadFromStorage` drops an active key that names no stored account,
+    // and an account whose session is damaged.
+    if (!users.some((e) => Array.isArray(e) && e[0] === key && e[1] && typeof e[1] === 'object')) return 'dark'
     const raw: unknown = JSON.parse(local.getItem(`caribou.prefs.${key}`) ?? 'null')
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? themeOf(raw as Record<string, unknown>) : 'dark'
   } catch {

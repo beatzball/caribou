@@ -8,7 +8,7 @@
 //
 // - Like `loadFromStorage`, it trusts the active key only when that account
 //   is in `caribou.users`. When the key is there twice, the last entry wins,
-//   as in the client's map.
+//   as in the client's map. A damaged entry is skipped on both sides.
 // - No account, blocked storage or bad JSON set no attribute: the house.
 // - Without JavaScript nothing runs, and the Home item shows the house.
 // - It changes only `<html>`, which is outside every Lit template, so it does
@@ -22,8 +22,8 @@ const SCRIPT = `(function(){var n=null;
 try{var k=JSON.parse(localStorage.getItem('caribou.activeUserKey')||'null');
 var u=JSON.parse(localStorage.getItem('caribou.users')||'[]');
 if(typeof k==='string'&&Array.isArray(u)){var p=k.split('@');
-if(p.length===2&&p[0]&&p[1])for(var i=0;i<u.length;i++){if(Array.isArray(u[i])&&u[i][0]===k){var s=u[i][1];
-n=s&&typeof s==='object'&&s.network==='bluesky'?'bluesky':'mastodon';}}}
+if(p.length===2&&p[0]&&p[1])for(var i=0;i<u.length;i++){var s=Array.isArray(u[i])&&u[i][0]===k?u[i][1]:null;
+if(s&&typeof s==='object')n=s.network==='bluesky'?'bluesky':'mastodon';}}
 }catch(e){n=null;}
 var h=document.documentElement;
 if(n)h.setAttribute('${NETWORK_ATTR}',n);else h.removeAttribute('${NETWORK_ATTR}');

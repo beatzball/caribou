@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { boxReset } from './_shared-styles.js'
 import { devWarn } from './_dev-warn.js'
+import { notePopover, watchPopovers } from './_open-popovers.js'
 import './caribou-icon.js'
 
 // A button that opens a small menu of links and buttons.
@@ -37,6 +38,8 @@ import './caribou-icon.js'
 // The `trigger` slot replaces the icon inside the trigger, for a trigger that
 // shows more than an icon (the account button). The label is still the
 // trigger's name, read before the slotted content.
+//
+// It fires `caribou-menu:change` (`detail.open`) right before it opens or closes.
 //
 // Parts: `trigger`, `icon`, `panel`.
 @customElement('caribou-menu')
@@ -156,6 +159,7 @@ export class CaribouMenu extends LitElement {
   // open menu without JavaScript and hide the state the browser exposes.
   protected override firstUpdated() {
     this.trigger?.setAttribute('aria-expanded', 'false')
+    watchPopovers(this.renderRoot)
   }
 
   private get trigger() { return this.renderRoot.querySelector<HTMLButtonElement>('.trigger') }
@@ -172,10 +176,14 @@ export class CaribouMenu extends LitElement {
     }
     this.beforeChange(open)
     panel.toggleAttribute('data-open', open)
+    if (open) notePopover(panel)
     this.afterChange(open)
   }
 
   private beforeChange(open: boolean) {
+    // Before the panel shows or hides, so a caller can keep its items as
+    // they are while the menu is open.
+    this.dispatchEvent(new CustomEvent('caribou-menu:change', { detail: { open } }))
     if (!open) this._hadFocus = this.matches(':focus-within')
     else if (this.anchored) {
       // A closed popover has no box. Measure it before it enters the top

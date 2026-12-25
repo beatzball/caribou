@@ -30,6 +30,7 @@ import { openActAs } from './caribou-act-as-dialog.js'
 import { composerReady } from './_composer.js'
 import { POLL_EDIT_REFUSED, redraftOf } from './_redraft.js'
 import { showStatusHistory } from './caribou-status-history.js'
+import { OpenOnTap } from './_open-on-tap.js'
 import { spaClick } from './_spa-link.js'
 import { tagPath } from './_tag-path.js'
 import { blueskyTagPathOf, hashtagOf, sameUrl } from './_post-links.js'
@@ -567,6 +568,7 @@ export class CaribouStatusCard extends LitElement {
 
   override disconnectedCallback() {
     clearTimeout(this.retryTimer)
+    this.tap.unwatch()
     this.unbindActions()
     super.disconnectedCallback()
   }
@@ -843,6 +845,17 @@ export class CaribouStatusCard extends LitElement {
     // The account changed while the question was open: this id is not the
     // new account's to block.
     if (ok && stillOwner(owner)) void this.moderate('blocked', owner, () => setBlock(account, true, opts))
+  }
+
+  // The dialog loads on first use: a report is rare.
+  private onReport = async () => {
+    const post = this.shownPost()
+    const owner = currentOwner()
+    if (!this.canAct || !post || !owner) return
+    const { openReport } = await import('./caribou-report-dialog.js')
+    if (!stillOwner(owner)) return
+    await openReport({ account: post.account, status: post })
+    if (this.isConnected) void this.focusIn('caribou-menu.more')
   }
 
   // Undo runs after the mute or block in the queue, even while that is
@@ -1223,7 +1236,8 @@ export class CaribouStatusCard extends LitElement {
       ${moderates ? html`<button type="button" class="menu-item" data-action="mute"
           @click=${this.onMute}>${muting ? 'Unmute' : 'Mute'} @${acct}</button>
         <button type="button" class=${blocking ? 'menu-item' : 'menu-item danger'} data-action="block"
-          @click=${this.onBlock}>${blocking ? 'Unblock' : 'Block'} @${acct}</button>` : nothing}
+          @click=${this.onBlock}>${blocking ? 'Unblock' : 'Block'} @${acct}</button>
+        <button type="button" class="menu-item danger" data-action="report" @click=${this.onReport}>Report post…</button>` : nothing}
       ${this.renderActAsItem()}
     </caribou-menu>`
   }
@@ -1364,6 +1378,13 @@ export class CaribouStatusCard extends LitElement {
     const href = this.profileHref(mention)
     void import('@beatzball/litro-router').then(({ LitroRouter }) => LitroRouter.go(href))
   }
+
+  // A plain click on the post's own text opens its thread, as its time does
+  // (`_open-on-tap.ts`). Not on the post the page is already about.
+  private tap = new OpenOnTap(() => {
+    const post = this.shownPost()
+    return post && this.variant !== 'focused' ? statusPermalink(post, this.instance || this.shellInstance) : null
+  })
 
   // `acct` is relative to the instance the status came from. The account
   // URL's host is a last resort for a card that knows no instance: on a
@@ -1616,7 +1637,8 @@ export class CaribouStatusCard extends LitElement {
           ? html`<div class="boost-attribution pinned"><caribou-icon name="pin"></caribou-icon><span>Pinned</span></div>`
           : nothing}
         <div class="row">
-          <div class="body">
+          <div class="body" @pointerdown=${this.tap.onPointerDown} @mousedown=${this.tap.onMouseDown}
+            @click=${this.tap.onClick} @auxclick=${this.tap.onAuxClick}>
             <header>
               <a class="author" href=${this.profileHref(display.account)} @click=${spaClick}>
                 <img src=${display.account.avatarStatic || display.account.avatar}

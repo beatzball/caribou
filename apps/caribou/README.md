@@ -37,7 +37,45 @@ pnpm --filter caribou-app test:e2e   # playwright
    children inside the clipped grid. Rendered pixels verify both strokes over
    white and mixed images, GIF posters and playing GIF frames.
 
+## Link previews
+
+`server/lib/link-preview.ts` makes each page's description, canonical link and
+`og:` tags from its page data. Another site keeps a copy of a preview, so it
+has only what every visitor sees with no click. The server's page title names
+an account only when the preview does:
+
+| page | preview |
+|---|---|
+| a profile | the name, the bio, the avatar |
+| a post | the author, the text, the first image (else the avatar) |
+| a post with a content warning | the warning only, and the avatar |
+| sensitive or covered media | the text, and the avatar |
+| a covered, hidden, limited or suspended account; a covered post; a post that is not public or unlisted | the route's name and the logo |
+| a page that did not load, or needs sign-in | the route's name and the logo |
+
+A Bluesky decision that is missing counts as covered. An account that set
+`noindex`, and a page with nothing to show, also send `robots: noindex`.
+
+The canonical address has no query. A post's is its author's server's id, so
+it is the same for every reader; when that id is not known there is no
+canonical link, and also none for an account that is not shown. The browser
+removes the link when the reader goes to another page: a phone's Share uses it.
+
+`public/robots.txt` lets crawlers in, but not to the API, sign-in, search or
+the older pages of a list, which each cost a request to another server.
+
 ## Post links
+
+**Report** (More menu on a post and on a profile) opens
+`components/caribou-report-dialog.ts`, loaded on first use. It names where
+the report goes before anything is sent, and says that the moderators see
+who sent it. Mastodon: the reader's own server (`POST /api/v1/reports`); for
+an account on another server the reader can also send a copy there, without
+their name (`forward`, off by default). Bluesky: Bluesky's moderation
+service, through the reader's PDS (`atproto-proxy`); other labelers the
+reader follows are not offered. With no answer, a timeout or a 5xx the report
+may have arrived: the dialog says so, and the reader decides about a second
+one. On a profile, Report does not wait for the relationship. A test never sends a report to a real server.
 
 Every card with a web address has a More menu with **Copy link** and, where
 `navigator.share` exists, **Share…**, signed in or out, on both networks.
@@ -48,6 +86,16 @@ nothing. Both need JavaScript, so the menu is added after mount and the
 server render equals the first client render. Both reserve the menu's space
 (`.more-space`, silent and not focusable), so no button moves and the card
 keeps its height when it arrives. Focus goes back to More after either item.
+
+**A tap on the post's text** opens its thread (`components/_open-on-tap.ts`),
+like its time link, which stays the way in for the keyboard and a screen
+reader. Not on a link, a button, media, a poll, a link card, a quoted post
+(it opens its own thread) or the action bar, and not on the post the page is
+about. A press that is held (500 ms), drags, selects text, clears a selection
+or closes a menu does only that. Ctrl, Cmd or the middle button opens a new
+tab. A new control in the post's body that is not a link or a button goes in
+`OWN_MEANING` there. A component with a popover calls `watchPopovers`
+(`components/_open-popovers.ts`), so that a press knows one is open.
 
 ## Conventions
 
@@ -150,11 +198,17 @@ did not happen (a download, Stop) does not turn the recovery off.
 `pagehide` sets it again, in case a tap or a key while a slow page leaves
 turned it off and an engine drops an import after `pagehide` (not seen in
 a real engine yet; #322).
+When a full load would not help (offline, or the chunk is missing in this
+build too), `caribou-load-failed.ts` takes the place of the old page, with the
+shell and a Retry button. The router has set the address by then, so the old
+page must not stay under it. Retry asks `/api/health` and loads the page when
+it answers, whatever `navigator.onLine` says; nothing retries by itself. On a
+full load the server's page stays.
 During a rolling deploy the HTML of one build can reach the other for its
 entry; any query other than none or exactly this build's `?v=` is answered
 `no-store` (`server/plugins/app-entry-cache.ts`), so no browser keeps the
 wrong app under that URL.
-`tests/e2e/stale-build.spec.ts` covers all four.
+`tests/e2e/stale-build.spec.ts` and `tests/e2e/load-failed.spec.ts` cover this.
 
 **Test for the server with `typeof window === 'undefined'`, not `isServer`.**
 Vitest loads `lit` under Node's `node` export condition, so Lit's `isServer`
@@ -305,11 +359,13 @@ matter: `/@<name>@<host>/<id>?origin=<id on host>`.
    server the shell has `source: 'path'`, so the cookie is not changed and the
    cards turn off actions for a reader whose account is elsewhere.
 6. **Posts from another server stay in their page.** The shared status cache
-   is keyed by id and holds the posts of the reader's server. A thread or a
-   profile from another server (`isElsewhere` in `components/_shell.ts`; any
+   is keyed by id and holds the posts of the reader's server. A thread, a
+   profile or a feed page from another server (`isElsewhere` in `components/_shell.ts`; any
    server, for a signed-out reader) keeps its posts in its own store
    (`elsewhere`), the page cache does not merge them, and their cards read no
-   count, edit, filter or delete from the shared cache.
+   count, edit, filter or delete from the shared cache. "Older posts" of such
+   a feed is a plain link. When the cookie's server changed since a kept page
+   was read, the fresh page waits for the next visit.
 7. **The reader's own copy wins.** When the cookie's server gave no post (or
    there is no cookie), a signed-in reader's client asks their server for
    `<id>` with their token. The public copy, or "Loading…", shows until then.
@@ -324,11 +380,14 @@ matter: `/@<name>@<host>/<id>?origin=<id on host>`.
 feeds only to a request with a token. Mastodon then answers 422 with "This
 method requires an authenticated user".
 
-1. A 422 to one of these feed reads, a 401 and a 403 make the page data `{ kind: 'refused' }`
+1. A 422 to one of these feed reads, a 401 and a 403 make the page data `{ kind: 'refused', needsToken }`
    (`isFeedRefusal` in `server/lib/upstream-cache.ts`), and the server keeps
    the refusal for `REFUSAL_TTL_MS`. The server never reads the text of an
    error answer, so the feed reads are marked (`cachedFetch`, `feed`). A 422
    to any other read, as for a profile or a thread, is an error page.
+   `needsToken` is true for the 422 only. A 401 or a 403 can also mean that
+   the server blocks this one, so the page gives no sure reason, and the
+   operator gets a log line (`feedRefusal` in `server/lib/page-error.ts`).
 2. The server render and the first client render are the heading and
    "Loading…" (`components/_refused-feed.ts`). Without JavaScript a
    line that CSS shows (`scripting: none`) says that the feed needs a sign-in.
@@ -337,6 +396,8 @@ method requires an authenticated user".
    with its token. The shell gets that server as its `instance`. A failure
    there has the timeline's own Retry.
 4. **Else** the message names the server and links to the sign-in page.
+5. **The loading screen** of a forward from `/` stays until that timeline has
+   something to show, or until no account can read the feed.
 
 Retry on the error page of these feeds is a plain `<a>`: the router does
 nothing for a link to the address it is already on.

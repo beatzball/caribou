@@ -51,6 +51,7 @@ function fakeClient(impl?: PlainImpl): FakeClient {
     unmute: unused as CaribouClient['unmute'],
     block: unused as CaribouClient['block'],
     unblock: unused as CaribouClient['unblock'],
+    report: unused as CaribouClient['report'],
     fetchMutes: unused as CaribouClient['fetchMutes'],
     fetchBlocks: unused as CaribouClient['fetchBlocks'],
     fetchFollows: unused as CaribouClient['fetchFollows'],
@@ -248,6 +249,27 @@ describe('createTimelineStore — revisit', () => {
     const store = createTimelineStore('home', { clientSource: () => client })
     await store.refresh()
     expect(store.statusIds.value).toEqual(['a'])
+  })
+
+  it('a feed from elsewhere keeps its posts to itself and asks for nothing', async () => {
+    const mine = { ...makeStatus('b'), content: 'mine' }
+    statusCache.value = new Map([['b', mine]])
+    const client = fakeClient(async () => [makeStatus('z')])
+    const store = createTimelineStore('local', {
+      clientSource: () => client, elsewhere: true,
+      initial: { statuses: [makeStatus('b'), makeStatus('a')], nextCursor: 'a' },
+    })
+    await store.load()
+    await store.load()
+    await store.loadMore()
+    await store.refresh()
+    expect(client.fetchTimeline).not.toHaveBeenCalled()
+    store.offer([makeStatus('c'), { ...makeStatus('b'), content: 'edited' } as Status, makeStatus('a')], 'a')
+    expect(store.statuses.value.map((s) => s.content)).toEqual(['edited', '<p>a</p>'])
+    expect(store.newPosts.value.map((s) => s.id)).toEqual(['c'])
+    store.applyNewPosts()
+    expect(store.statusIds.value).toEqual(['c', 'b', 'a'])
+    expect([...statusCache.value.values()]).toEqual([mine])
   })
 
   it('offer() buffers only the posts above the newest known one', () => {

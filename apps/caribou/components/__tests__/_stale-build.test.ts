@@ -9,7 +9,7 @@ const loadError = () => new TypeError('Failed to fetch dynamically imported modu
 
 describe('stale build reload', () => {
   let assign: ReturnType<typeof vi.fn<(href: string) => void>>
-  let env: StaleBuildEnv & { v: string; up: boolean }
+  let env: StaleBuildEnv & { v: string; up: boolean; answers: ReturnType<typeof vi.fn<() => Promise<boolean>>> }
 
   // A new document: the module state starts over, sessionStorage stays.
   function newDocument(version: string) {
@@ -21,7 +21,7 @@ describe('stale build reload', () => {
     sessionStorage.clear()
     resetStaleBuildReload()
     assign = vi.fn<(href: string) => void>()
-    env = { v: 'aaaa', up: true, assign, version: () => env.v, online: () => env.up }
+    env = { v: 'aaaa', up: true, assign, version: () => env.v, online: () => env.up, answers: vi.fn(async () => false) }
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
@@ -67,6 +67,85 @@ describe('stale build reload', () => {
     newDocument('aaaa')
     await expect(route!.action!()).rejects.toThrow('dynamically imported module')
     expect(assign).toHaveBeenCalledOnce()
+  })
+
+  describe('when a load would not help, the reader is told', () => {
+    type Retry = () => Promise<boolean>
+    async function toldOffline() {
+      env.up = false
+      let retry!: Retry
+      const failed = vi.fn((r: Retry) => { retry = r; return true })
+      const action = vi.fn(() => Promise.reject(loadError()))
+      const [route] = withStaleBuildReload([{ path: '/local', action }], env, failed)
+      const done = vi.fn()
+      void Promise.resolve(route!.action!()).then(done, done)
+      await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce())
+      return { retry, action, done }
+    }
+
+    it('and nothing happens until Retry', async () => {
+      const { action, done } = await toldOffline()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(action).toHaveBeenCalledOnce()
+      expect(done).not.toHaveBeenCalled()
+      expect(assign).not.toHaveBeenCalled()
+      expect(env.answers).not.toHaveBeenCalled()
+    })
+
+    it('Retry loads the page when the server answers, though the browser still says offline', async () => {
+      const { retry } = await toldOffline()
+      env.answers.mockResolvedValue(true)
+      expect(await retry()).toBe(true)
+      expect(assign.mock.calls).toEqual([[location.href]])
+    })
+
+    it('Retry loads the page also when this build has tried it before', async () => {
+      reloadOnce(location.href, env)
+      resetStaleBuildReload()
+      assign.mockClear()
+      const { retry } = await toldOffline()
+      env.answers.mockResolvedValue(true)
+      await retry()
+      expect(assign).toHaveBeenCalledOnce()
+    })
+
+    it('Retry loads nothing when the server does not answer', async () => {
+      const { retry } = await toldOffline()
+      expect(await retry()).toBe(false)
+      expect(assign).not.toHaveBeenCalled()
+    })
+
+    it('Retry loads nothing once the reader has gone to another page', async () => {
+      const { retry } = await toldOffline()
+      const from = location.href
+      env.answers.mockImplementation(async () => { history.pushState(null, '', '/elsewhere'); return true })
+      await retry()
+      history.pushState(null, '', from)
+      expect(assign).not.toHaveBeenCalled()
+    })
+
+    it('without a message the error goes on to the router', async () => {
+      env.up = false
+      const [route] = withStaleBuildReload([{ path: '/local', action: () => Promise.reject(loadError()) }], env, () => false)
+      await expect(route!.action!()).rejects.toThrow('Failed to fetch')
+    })
+  })
+
+  it('a page the reader has left fails in silence', async () => {
+    env.up = false
+    const failed = vi.fn(() => false)
+    let fail!: () => void
+    const action = () => new Promise<void>((_, reject) => { fail = () => reject(loadError()) })
+    const [route] = withStaleBuildReload([{ path: '/local', action }], env, failed)
+    const from = location.href
+    const done = vi.fn()
+    void Promise.resolve(route!.action!()).then(done, done)
+    history.pushState(null, '', '/elsewhere')
+    fail()
+    await new Promise((r) => setTimeout(r, 0))
+    history.pushState(null, '', from)
+    expect(failed).not.toHaveBeenCalled()
+    expect(done).not.toHaveBeenCalled()
   })
 
   it('a module that loaded and threw is not a stale tab', async () => {

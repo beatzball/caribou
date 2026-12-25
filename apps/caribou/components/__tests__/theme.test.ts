@@ -36,6 +36,9 @@ const CASES: Array<[string, Store | null, boolean, 'dark' | 'light']> = [
   ['active key names no stored account', { ...active({ theme: 'light' }), 'caribou.users': '[]' }, false, 'dark'],
   ['users not a list', { ...active({ theme: 'light' }), 'caribou.users': '{}' }, false, 'dark'],
   ['broken users JSON', { ...active({ theme: 'light' }), 'caribou.users': '[' }, false, 'dark'],
+  ['the active account has a damaged session', { ...active({ theme: 'light' }), 'caribou.users': JSON.stringify([[KEY, null]]) }, false, 'dark'],
+  ['a damaged entry beside the active account',
+    { ...active({ theme: 'light' }), 'caribou.users': JSON.stringify([null, [KEY, { userKey: KEY }]]) }, false, 'light'],
   ['storage blocked', null, true, 'dark'],
 ]
 

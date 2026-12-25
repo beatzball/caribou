@@ -43,7 +43,8 @@ test('a tap on a post does not focus, name or mark it', async ({ page }) => {
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   const items = page.locator('caribou-timeline li')
   await expect(items).toHaveCount(2)
-  await page.getByText('post 2').tap()
+  // The edge of the post: a tap on its text opens the thread (#361).
+  await items.nth(1).locator('article').tap({ position: { x: 3, y: 3 } })
   await expect(items.nth(1)).not.toBeFocused()
   for (let i = 0; i < 2; i++) {
     await expect(items.nth(i)).not.toHaveAttribute('data-caribou-post')
