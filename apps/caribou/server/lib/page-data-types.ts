@@ -34,6 +34,8 @@ export type ProfilePageData =
       statuses: Status[]
       nextCursor: string | null
       tab: 'posts' | 'replies' | 'media'
+      /** An older page (`?max_id=`): with no posts, it says "No older posts". */
+      older?: boolean
     }
 
 export type ThreadPageData =
