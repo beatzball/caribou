@@ -2202,25 +2202,6 @@ The rules, in order. Each one has a test in
     each phase (TXT, then the address lookup, then each connection), so no
     phase starts after the deadline.
 
-## Status codes
-
-`server/lib/page-status.ts` sets the status of a page from its page data, in
-one place.
-
-- **404**: no page has the address (`pages/[...notfound].ts`, in the app
-  shell with a link to Home), the address is not well formed, or the other
-  server says that the account or post is not there.
-- **502**: the other server did not answer, or answered with an error.
-- **200**: all else. That includes a page that the browser can still fill
-  (`refused`, `deferred`, `auth-required`).
-- **JSON is always 200.** A client-side navigation asks for the page data
-  alone, and the router drops the body of a failed answer.
-
-A private post answers 404 to the server, which has no token. The page still
-loads, and the reader's browser then reads the post with their token.
-A missing address under `/_litro/`, `/api/` and the like gets a short text and
-no page.
-
 ## Requests to other servers
 
 The server asks other servers for page data and for sign-in. A visitor picks
@@ -2258,6 +2239,25 @@ No setting turns the check off. Unit tests replace the two network ends
 (`tests/unit/_guard-over-fetch.ts`). A spec's own server gets
 `tests/e2e/fixtures/_fake-hosts.mjs`, which replaces Node's DNS and HTTPS for
 named hosts.
+
+## Status codes
+
+`server/lib/page-status.ts` sets the status of a page from its page data, in
+one place.
+
+- **404**: no page has the address (`pages/[...notfound].ts`, in the app
+  shell with a link to Home), the address is not well formed, or the other
+  server says that the account or post is not there.
+- **502**: the other server did not answer, or answered with an error.
+- **200**: all else. That includes a page that the browser can still fill
+  (`refused`, `deferred`, `auth-required`).
+- **JSON is always 200.** A client-side navigation asks for the page data
+  alone, and the router drops the body of a failed answer.
+
+A private post answers 404 to the server, which has no token. The page still
+loads, and the reader's browser then reads the post with their token.
+A missing address under `/_litro/`, `/api/` and the like gets a short text and
+no page.
 
 ## Tests
 
