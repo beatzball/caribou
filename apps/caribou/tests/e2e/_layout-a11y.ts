@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './_fixtures.js'
 import type { Locator } from '@playwright/test'
 import { SSR_STATUS } from './_status-card-ssr.js'
+import { loadComposeDialog } from './_compose-load.js'
 
 // Mount the real components with plain fixture data. No live accounts,
 // SDK sign-in or upstream requests are needed to measure layout.
@@ -81,6 +82,7 @@ export function layoutAccessibilityTests() {
     test(`${theme}: rule 2, attached-image label menu stays inside phone viewports`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 })
       await fixturePage(page, theme)
+      await loadComposeDialog(page)
       await page.evaluate(async () => {
         const compose = document.createElement('caribou-compose-dialog') as unknown as HTMLElement & {
           ready: boolean; client: unknown; draft: { bluesky: unknown }; updateComplete: Promise<boolean>

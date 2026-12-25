@@ -3,9 +3,9 @@ import { customElement, property } from 'lit/decorators.js'
 import './caribou-nav-rail.js'
 import './caribou-right-rail.js'
 import './caribou-toaster.js'
-import './caribou-compose-dialog.js'
 import './caribou-session-expired.js'
 import './caribou-gone-labelers.js'
+// Not caribou-compose-dialog: `_composer.ts` loads it on first use.
 
 @customElement('caribou-app-shell')
 export class CaribouAppShell extends LitElement {
