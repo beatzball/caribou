@@ -2,7 +2,8 @@ import { LitElement, html, css } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { boxReset } from './_shared-styles.js'
 import { animalStyles } from './_animal-art.js'
-import { RIDGE } from './_ridge-art.js'
+import { flightPath, type Box, type Flight } from './_flight-path.js'
+import { BIRDS, RIDGE } from './_ridge-art.js'
 import './caribou-button.js'
 
 /** For this device and every account, like the text size: `stopped`, or nothing. */
@@ -26,6 +27,15 @@ function keepStopped(value: boolean): void {
   } catch { /* blocked: `stopped` has it */ }
 }
 
+/** Who looks up at each flight, one after the other: the numbers in `_ridge-art.ts`. */
+const LOOKERS = [[4, 2], [1], [0, 2], [3], [4]]
+
+/** In ms. `up`: when the first one looks up. `down`: when it looks down again. */
+const FIRST = 3000
+const EVERY = 20_000
+const NIGHT = { up: 250, down: 4200, lasts: 1500 }
+const DAY = { up: 1200, down: 7500, lasts: 11_000 }
+
 /** Tests only: as a new page, which has only the storage. */
 export function resetRidge(): void {
   stopped = null
@@ -34,9 +44,16 @@ export function resetRidge(): void {
 /**
  * The scene of the front page (README, "The front page"), with the page's
  * first content on it (the slot). The drawing is decoration: it is hidden
- * from screen readers. It is in the server's HTML and stands still there. It
- * moves only when the Stop button works, never with reduced motion, and only
- * while it is on the screen.
+ * from screen readers. It is in the server's HTML and stands still there.
+ *
+ * It moves only when the Stop button works, never with reduced motion, and
+ * only while it is on the screen of a tab that shows: light walks through the
+ * northern light, and now and then a star or some birds fly over, and one or
+ * two caribou look up at them. Without that no timer runs. The next flight
+ * then waits its time again, so none is late.
+ *
+ * The slot has the page's `.brand`, `h1`, `.lead` and `.signin`: a flight
+ * measures them to stay clear of them.
  */
 @customElement('caribou-ridge')
 export class CaribouRidge extends LitElement {
@@ -44,7 +61,7 @@ export class CaribouRidge extends LitElement {
     :host { display: block; position: relative; overflow: hidden; }
     .scene { position: absolute; inset: 0; overflow: hidden; background: var(--s0); }
     /* The herd stays at the bottom, at the same size, however tall the content is. */
-    .scene > svg {
+    .scene > svg:first-child {
       /* One pixel lower: a line of the sky showed under it at some heights. */
       position: absolute; inset-block-end: -1px; inset-inline-start: 50%; transform: translateX(-50%);
       height: 100%; max-height: 820px; overflow: visible;
@@ -56,7 +73,10 @@ export class CaribouRidge extends LitElement {
     /* The full light. The words stand on it: with more, they are under 4.5:1.
        The blue strands are the brightest ones that the words can reach. */
     .lights { opacity: 0.88; }
-    .a2 { opacity: 0.84; }
+    .a0 { stroke: var(--a1, #1fe6b0); }
+    .a1 { stroke: var(--a2, #18c8c8); }
+    .a2 { stroke: var(--a3, #3b8cff); opacity: 0.84; }
+    .a3 { stroke: var(--a4, #8a5cff); }
     .stop { position: absolute; inset-block-end: var(--space-2); inset-inline-end: var(--space-4); --caribou-button-size: 44px; }
     /* On a narrow page the moon of the drawing sets behind the ridge, below
        the words. On a wide page it stands in the open sky, above the heading.
@@ -68,39 +88,51 @@ export class CaribouRidge extends LitElement {
       .high { display: block; position: absolute; inset-block-start: 30px; left: calc(50% + 205px); width: 56px; height: 56px; border-radius: 50%; background: var(--orb); }
     }
     @media (max-width: 860px) {
-      .scene > svg { height: 560px; }
+      .scene > svg:first-child { height: 560px; }
       .content { padding-block-end: 252px; }
     }
 
-    /* Each animal passes the walk on to its legs through a custom property:
-       a selector cannot reach from here into the copies that <use> makes. */
-    .l1, .l3 { animation: var(--walk, none); animation-play-state: var(--play, paused); }
-    .l2, .l4 { animation: var(--walk-back, none); animation-play-state: var(--play, paused); }
-    .d1 { --step: -0.4s; }
-    .d2 { --step: -0.8s; }
-    .d3 { --step: -1.1s; }
+    .head { transform-origin: 126px 82px; }
+    /* Only while it moves: Stop puts the head down at once. */
+    .moves .head { transition: transform 1.1s cubic-bezier(0.45, 0, 0.25, 1); }
+    .up .head { transform: rotate(-27deg); }
+
+    /* They hold on to the top, as the words do, which they must not cross. */
+    .star, .birds { position: absolute; inset-block-start: 0; left: 0; opacity: 0; }
+    /* Its light part is at 0, 0, and the tail behind it. */
+    .star {
+      width: 150px; height: 3px; margin: -1.5px 0 0 -150px; transform-origin: 100% 50%; border-radius: 3px;
+      color: #fff; background: linear-gradient(to right, transparent, currentColor);
+    }
+    /* No color: the night, also in a browser without light-dark(). */
+    .birds { margin: -40px 0 0 -96px; transform-origin: 96px 40px; color: transparent; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    @supports (color: light-dark(#000, #fff)) {
+      .star { color: light-dark(transparent, #fff); }
+      .birds { color: light-dark(#2e4a6e, transparent); }
+    }
+
     @media (prefers-reduced-motion: no-preference) {
-      .moves { --play: running; }
-      .started .go {
-        --walk: swing 1.5s ease-in-out var(--step, 0s) infinite alternate;
-        --walk-back: swing 1.5s ease-in-out var(--step, 0s) infinite alternate-reverse;
-      }
-      .started .herd { animation: drift 60s ease-in-out infinite alternate; animation-play-state: var(--play, paused); }
-      .started .lights { animation: glow 8s ease-in-out infinite alternate; animation-play-state: var(--play, paused); }
+      /* Always there, and held until it may move: so the start is no jump. */
+      .b { animation: walk 7s linear calc(var(--k) * -0.37s) infinite paused; }
+      .moves .b { animation-play-state: running; }
     }
     @media (prefers-reduced-motion: reduce) {
       .stop { display: none; }
     }
-    @keyframes swing { from { transform: rotate(-15deg); } to { transform: rotate(14deg); } }
-    @keyframes drift { from { transform: none; } to { transform: translateX(120px); } }
-    @keyframes glow { from { opacity: 0.88; } to { opacity: 0.5; } }
+    @keyframes walk { 0%, 42%, 100% { opacity: 0.62; } 50% { opacity: 1; } 60% { opacity: 0.7; } }
   `]
 
   // False on the server and in the first client render.
   @state() private live = false
   @state() private onScreen = true
+  /** The tab shows, and the reader has no reduced motion. */
+  @state() private mayMove = true
 
   private _seen?: IntersectionObserver
+  private _reduced?: MediaQueryList
+  private _timers = new Set<ReturnType<typeof setTimeout>>()
+  private _flight?: Animation
+  private _turn = 0
 
   protected override firstUpdated() {
     // Before the first motion.
@@ -117,13 +149,83 @@ export class CaribouRidge extends LitElement {
   override disconnectedCallback() {
     this._seen?.disconnect()
     this._seen = undefined
+    this._reduced?.removeEventListener('change', this.follow)
+    document.removeEventListener('visibilitychange', this.follow)
+    this.land()
     super.disconnectedCallback()
   }
 
   private watch() {
+    // The router can drop a page before its first update.
+    if (!this.isConnected) return
+    this._reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    this._reduced.addEventListener('change', this.follow)
+    document.addEventListener('visibilitychange', this.follow)
+    this.follow()
+    // After a new connect nothing else has changed: plan the flights again.
+    this.requestUpdate()
     if (typeof IntersectionObserver === 'undefined') return
-    this._seen = new IntersectionObserver(([e]) => { this.onScreen = e!.isIntersecting })
+    this._seen = new IntersectionObserver((all) => { this.onScreen = all.at(-1)!.isIntersecting })
     this._seen.observe(this)
+  }
+
+  private follow = () => { this.mayMove = !document.hidden && !this._reduced!.matches }
+
+  private get moves(): boolean {
+    return this.live && this.isConnected && !stopped && this.onScreen && this.mayMove
+  }
+
+  protected override updated() {
+    if (!this.moves) this.land()
+    else if (!this._timers.size) this.plan(FIRST, this.fly)
+  }
+
+  private plan(ms: number, act: () => void) {
+    const timer = setTimeout(() => { this._timers.delete(timer); act() }, ms)
+    this._timers.add(timer)
+  }
+
+  /** Ends the flight and every plan: all are at rest. */
+  private land() {
+    for (const timer of this._timers) clearTimeout(timer)
+    this._timers.clear()
+    this._flight?.cancel()
+    this._flight = undefined
+    for (const el of this.renderRoot.querySelectorAll('.up')) el.classList.remove('up')
+  }
+
+  private fly = () => {
+    this.plan(EVERY, this.fly)
+    const birds = this.renderRoot.querySelector('.birds')!
+    // The birds have a color only in the day.
+    const day = !/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(birds).color)
+    const time = day ? DAY : NIGHT
+    LOOKERS[this._turn++ % LOOKERS.length]!.forEach((n, i) => {
+      const { classList } = this.renderRoot.querySelector(`.n${n}`)!
+      this.plan(time.up + i * 350, () => classList.add('up'))
+      this.plan(time.down + i * 500, () => classList.remove('up'))
+    })
+    const { x0, y0, x1, y1, scale } = this.path(day)
+    const turn = day ? '' : `rotate(${Math.atan2(y1 - y0, x1 - x0)}rad)`
+    const at = (x: number, y: number) => `translate(${x}px, ${y}px) ${turn} scale(${scale})`
+    const flyer = day ? birds : this.renderRoot.querySelector('.star')!
+    this._flight = flyer.animate(
+      [{ transform: at(x0, y0), opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.8 }, { transform: at(x1, y1), opacity: 0 }],
+      { duration: time.lasts, easing: day ? 'linear' : 'cubic-bezier(0.3, 0.1, 0.7, 1)' },
+    )
+  }
+
+  /** Clear of the words, as they are now: of the text of a line, and of the whole form. */
+  private path(day: boolean): Flight {
+    const scene = this.getBoundingClientRect()
+    const range = document.createRange()
+    const box = (el: Element): Box => {
+      range.selectNodeContents(el)
+      const at = (el.matches('.signin') ? el : range).getBoundingClientRect()
+      return { left: at.left - scene.left, top: at.top - scene.top, right: at.right - scene.left, bottom: at.bottom - scene.top }
+    }
+    const [brand, heading, ...rest] = [...this.querySelectorAll('.brand, h1, .lead, .signin')].map(box)
+    return flightPath(day, scene.width, brand!, heading!, rest)
   }
 
   private toggle = () => {
@@ -132,9 +234,8 @@ export class CaribouRidge extends LitElement {
   }
 
   override render() {
-    const moves = this.live && !stopped && this.onScreen
     return html`
-      <div class="scene ${this.live ? 'started' : ''} ${moves ? 'moves' : ''}" aria-hidden="true">${RIDGE}<i class="high"></i></div>
+      <div class="scene ${this.moves ? 'moves' : ''}" aria-hidden="true">${RIDGE}<i class="star"></i><i class="high"></i>${BIRDS}</div>
       <div class="content"><slot></slot></div>
       <caribou-button class="stop" ?hidden=${!this.live} @click=${this.toggle}>${stopped ? 'Start motion' : 'Stop motion'}</caribou-button>
     `
