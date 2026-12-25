@@ -24,6 +24,9 @@ function seed(...sessions: UserSession[]) {
   activeUserKey.value = sessions.at(-1)?.userKey ?? null
 }
 
+const HEADING = 'Mastodon and Bluesky, read in one place.'
+const PARTS = 'h1, caribou-error-banner, caribou-signin-form, caribou-front-posts'
+
 describe('caribou-landing', () => {
   beforeEach(() => seed())
   afterEach(() => {
@@ -34,14 +37,14 @@ describe('caribou-landing', () => {
   it('renders the heading and the intro inside <main>', async () => {
     const el = await mount()
     const main = el.shadowRoot!.querySelector('main')!
-    expect(main.querySelector('h1')?.textContent).toBe('Caribou')
-    expect(main.querySelector('p')?.textContent?.trim()).toBe('A Mastodon and Bluesky client. Sign in with the account you have.')
+    expect(main.querySelector('h1')?.textContent).toBe(HEADING)
+    expect(main.querySelector('.lead')?.textContent).toBe('New posts wait until you ask for them.')
   })
 
   it('renders the error banner above the sign-in panels', async () => {
     const el = await mount()
-    const tags = [...el.shadowRoot!.querySelectorAll('main > *')].map((c) => c.localName)
-    expect(tags).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-form', 'caribou-front-posts'])
+    const tags = [...el.shadowRoot!.querySelectorAll(PARTS)].map((c) => c.localName)
+    expect(tags).toEqual(['h1', 'caribou-error-banner', 'caribou-signin-form', 'caribou-front-posts'])
   })
 
   // Bluesky is on for everyone (#169): no flag is read in the browser, so
@@ -53,20 +56,20 @@ describe('caribou-landing', () => {
     const hook = el as unknown as { firstUpdated(...args: unknown[]): void }
     const origFirstUpdated = hook.firstUpdated
     hook.firstUpdated = function (this: CaribouLanding, ...args: unknown[]) {
-      first = [...this.shadowRoot!.querySelectorAll('main > *')].map((c) => c.localName)
+      first = [...this.shadowRoot!.querySelectorAll(PARTS)].map((c) => c.localName)
       return origFirstUpdated.apply(this, args)
     }
     document.body.appendChild(el)
     await el.updateComplete
     await el.updateComplete
-    expect(first).toEqual(['h1', 'p', 'caribou-error-banner', 'caribou-signin-form', 'caribou-front-posts'])
-    expect([...el.shadowRoot!.querySelectorAll('main > *')].map((c) => c.localName)).toEqual(first)
+    expect(first).toEqual(['h1', 'caribou-error-banner', 'caribou-signin-form', 'caribou-front-posts'])
+    expect([...el.shadowRoot!.querySelectorAll(PARTS)].map((c) => c.localName)).toEqual(first)
   })
 
   it('without add, a signed-in reader still gets the plain landing', async () => {
     seed(session('bob', 'two.example'))
     const el = await mount()
-    expect(el.shadowRoot!.querySelector('h1')?.textContent).toBe('Caribou')
+    expect(el.shadowRoot!.querySelector('h1')?.textContent).toBe(HEADING)
     expect(el.shadowRoot!.querySelector('.who')).toBeNull()
     expect(el.shadowRoot!.querySelector<CaribouSigninForm>('caribou-signin-form')!.add).toBe(false)
   })
@@ -123,7 +126,7 @@ describe('caribou-landing', () => {
     it('signed out (a stale link): the plain landing after hydration', async () => {
       const el = await mount(true)
       await el.updateComplete
-      expect(el.shadowRoot!.querySelector('h1')!.textContent).toBe('Caribou')
+      expect(el.shadowRoot!.querySelector('h1')!.textContent).toBe(HEADING)
       expect(el.shadowRoot!.querySelector('.who')).toBeNull()
       expect(el.shadowRoot!.querySelector('.cancel')).toBeNull()
       expect(el.shadowRoot!.querySelector<CaribouSigninForm>('caribou-signin-form')!.add).toBe(false)
@@ -136,7 +139,7 @@ describe('caribou-landing', () => {
       expect(el.shadowRoot!.querySelector('h1')!.textContent).toBe('Add an account')
       seed()
       await el.updateComplete
-      expect(el.shadowRoot!.querySelector('h1')!.textContent).toBe('Caribou')
+      expect(el.shadowRoot!.querySelector('h1')!.textContent).toBe(HEADING)
     })
 
     it('the who line carries the full text in its title (a long handle may be cut)', async () => {

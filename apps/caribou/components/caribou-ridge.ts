@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit'
+import { LitElement, html, css } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { boxReset } from './_shared-styles.js'
 import { animalStyles } from './_animal-art.js'
@@ -96,7 +96,7 @@ export class CaribouRidge extends LitElement {
     return html`
       <div class="scene ${this.live ? 'started' : ''} ${moves ? 'moves' : ''}" aria-hidden="true">${RIDGE}</div>
       <div class="content"><slot></slot></div>
-      ${this.live ? html`<caribou-button class="stop" @click=${this.toggle}>${stopped ? 'Start motion' : 'Stop motion'}</caribou-button>` : nothing}
+      <caribou-button class="stop" ?hidden=${!this.live} @click=${this.toggle}>${stopped ? 'Start motion' : 'Stop motion'}</caribou-button>
     `
   }
 }

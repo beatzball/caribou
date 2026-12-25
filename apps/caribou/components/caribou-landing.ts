@@ -43,7 +43,7 @@ export class CaribouLanding extends LitElement {
     .front { inline-size: min(1120px, 100% - 2 * var(--space-4)); margin-inline: auto; }
     .brand { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding-block: var(--space-4); color: var(--fg-0); font-weight: 700; font-size: 1.25rem; }
     .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: var(--space-6); align-items: start; padding-block: var(--space-6); }
-    .front h1 { display: block; font-size: clamp(2.25rem, 5vw, 3.75rem); line-height: 1.1; letter-spacing: -0.02em; max-width: 12ch; }
+    .front h1 { display: block; font-size: min(clamp(2.25rem, 5vw, 3.75rem), 11vw); line-height: 1.1; letter-spacing: -0.02em; max-width: 12ch; }
     .lead { color: var(--fg-0); font-size: 1.125rem; margin: var(--space-4) 0 0; max-width: 34ch; }
     .card { background: var(--bg-0); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: var(--space-5); }
     .card h2 { font-size: 1.25rem; margin: 0 0 var(--space-3); }

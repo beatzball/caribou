@@ -1,0 +1,65 @@
+import { expect, test, type Page } from './_fixtures.js'
+
+
+// The scene on `/` (app README, "The front page", rule 6).
+
+async function gotoSettled(page: Page, path: string) {
+  await page.goto(path)
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+}
+
+/** True when the picture of the scene changes in the time of a step. */
+async function changes(page: Page): Promise<boolean> {
+  const shot = () => page.locator('caribou-ridge .scene').screenshot({ animations: 'allow' })
+  const before = await shot()
+  await page.waitForTimeout(700)
+  return !before.equals(await shot())
+}
+
+/** Holds the walk of the whole herd and the lights, so that only legs can change the picture. */
+const onlyLegs = (page: Page) => page.locator('caribou-ridge').evaluate((el) => {
+  const style = document.createElement('style')
+  style.textContent = '.herd, .lights { animation: none !important; }'
+  el.shadowRoot!.append(style)
+})
+
+test('the legs move, and Stop motion stops them, by keyboard too', async ({ page }) => {
+  await gotoSettled(page, '/')
+  await onlyLegs(page)
+  expect(await changes(page)).toBe(true)
+  await page.getByRole('button', { name: 'Stop motion' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Start motion' })).toBeFocused()
+  expect(await changes(page)).toBe(false)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Stop motion' })).toBeFocused()
+  expect(await changes(page)).toBe(true)
+})
+
+test.describe('with reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } })
+  test('the scene stands still, with no button for it', async ({ page }) => {
+    await gotoSettled(page, '/')
+    await expect(page.locator('caribou-ridge .stop')).toBeHidden()
+    expect(await changes(page)).toBe(false)
+  })
+})
+
+test('the start of the app does not move the sign-in', async ({ page }) => {
+  const top = () => page.getByLabel('Your handle, or your server').evaluate((el) => el.getBoundingClientRect().top)
+  await page.route('**/*.js', async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue() })
+  await page.goto('/', { waitUntil: 'commit' })
+  await page.getByLabel('Your handle, or your server').waitFor()
+  const first = await top()
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  expect(await top()).toBe(first)
+})
+
+test('largest text at 320 px: nothing is cut off sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await gotoSettled(page, '/')
+  await page.evaluate(() => document.documentElement.setAttribute('data-text-size', 'xl'))
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  const heading = page.getByRole('heading', { level: 1 })
+  expect(await heading.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+})

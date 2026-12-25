@@ -83,7 +83,11 @@ same ones: nothing about the reader is read or sent.
 4. **No list:** the page has only the sign-in, and no error.
 5. A post is plain text with one still picture and a link to its page in
    Caribou (`caribou-front-posts.ts`). It is not a full card, so `/` stays small.
-||||||| 8e858cb
+6. **The scene** (`caribou-ridge.ts`) is a drawing in the server's HTML
+   (`_ridge-art.ts`), hidden from screen readers. It moves only after the app
+   starts, on the screen, and without reduced motion. Its Stop motion button
+   holds until the page is loaded again.
+
 ## Pictures
 
 `picture(name)` in `components/_picture.ts` is a drawing for a state with
