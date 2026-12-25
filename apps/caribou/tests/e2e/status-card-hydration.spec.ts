@@ -80,8 +80,17 @@ async function replay(
     // The nested icons hydrate last, once their button has.
     const icons = deep(card.shadowRoot!, 'caribou-icon') as Lit[]
     await Promise.all(icons.map((i) => i.updateComplete))
-    const now = deep(card.shadowRoot!, watched)
+    // The post menu is not in the server's markup (only its space is): it is
+    // new after mount, with its own button and icon.
+    const inMenu = (el: Element): boolean => {
+      if (el.closest('caribou-menu')) return true
+      const host = (el.getRootNode() as ShadowRoot).host
+      return !!host && host !== card && inMenu(host)
+    }
+    const now = deep(card.shadowRoot!, watched).filter((el) => !inMenu(el))
     return {
+      menus: card.shadowRoot!.querySelectorAll('caribou-menu').length,
+      spaces: card.shadowRoot!.querySelectorAll('.more-space').length,
       kept: now.length === sent.length && now.every((el, i) => el === sent[i]),
       buttonsPerControl: hosts.map((h) => h.shadowRoot!.querySelectorAll('button').length),
       deferred: deep(card.shadowRoot!, '[defer-hydration]').map((el) => el.localName),
@@ -111,6 +120,8 @@ test('a server-rendered status card hydrates its action buttons and icons withou
     // Every host, nested icon, native button, SVG, link and image is the node
     // the server sent, the link card's included.
     kept: true,
+    menus: 1,
+    spaces: 0,
     buttonsPerControl: [1, 1, 1, 1],
     deferred: [],
     linkCard: ['https://news.example/story', 'https://files.example.social/card.png'],

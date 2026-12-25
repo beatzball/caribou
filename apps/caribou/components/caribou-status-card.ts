@@ -267,8 +267,11 @@ export class CaribouStatusCard extends LitElement {
     header { display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
     .author {
       display: inline-flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap;
-      min-width: 0; color: inherit; text-decoration: none; border-radius: var(--radius-sm);
+      min-width: 0; max-width: 100%; color: inherit; text-decoration: none; border-radius: var(--radius-sm);
     }
+    /* WebKit keeps a long name or handle on one line, wider than a phone,
+       unless the flex item may shrink below it (#357). */
+    .author strong, .acct { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .author:hover strong { text-decoration: underline; }
     .author:focus-visible,
     .author:focus-visible img { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -357,7 +360,13 @@ export class CaribouStatusCard extends LitElement {
       caribou-button.edited { --caribou-button-size: 44px; }
       caribou-button.edited::part(button) { padding-inline: var(--space-2); }
     }
-    .actions caribou-menu.more { margin-inline-start: auto; }
+    .actions caribou-menu.more, .actions .more-space { margin-inline-start: auto; }
+    /* The menu comes after mount. Until then its place is held at the size
+       of its trigger, so no button moves when it arrives (#358). */
+    .more-space {
+      inline-size: max(44px, calc(1.25rem + 2 * var(--space-2)));
+      block-size: max(44px, calc(1.25rem + 2 * var(--space-2)));
+    }
     /* A Bluesky bar has six controls (it has Quote). On a small phone six
        44 px targets do not fit beside the avatar: the bar starts under the
        avatar, the space between controls shrinks, and big counts are short
@@ -372,7 +381,7 @@ export class CaribouStatusCard extends LitElement {
            never a page that scrolls sideways. */
         flex-wrap: wrap;
       }
-      .actions caribou-menu.more { margin-inline-start: 0; }
+      .actions caribou-menu.more, .actions .more-space { margin-inline-start: 0; }
       /* Less side padding: a count still has room, the target stays 44 px.
          2px, not 4px: at the default text size (17px) a busy Bluesky bar
          is then one row at 360 px. */
@@ -381,6 +390,10 @@ export class CaribouStatusCard extends LitElement {
     .actions caribou-menu.more::part(trigger) { color: var(--fg-muted); }
     @media (pointer: fine) {
       .actions caribou-menu.more::part(trigger) { min-inline-size: 2.25rem; min-block-size: 2.25rem; }
+      .more-space {
+        inline-size: max(2.25rem, calc(1.25rem + 2 * var(--space-2)));
+        block-size: max(2.25rem, calc(1.25rem + 2 * var(--space-2)));
+      }
     }
     .menu-item {
       display: block; inline-size: 100%; padding: var(--space-2) var(--space-3);
@@ -414,6 +427,7 @@ export class CaribouStatusCard extends LitElement {
       padding: 0 0 var(--space-2) var(--space-2);
       color: var(--fg-muted); font-size: 0.875rem;
     }
+    .boost-attribution span { min-width: 0; overflow-wrap: anywhere; }
     .boost-attribution a { color: inherit; text-decoration: none; }
     .boost-attribution a:hover { text-decoration: underline; }
     .boost-attribution a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -529,6 +543,10 @@ export class CaribouStatusCard extends LitElement {
   // and the first render hydrates it instead of creating it.
   private adoptedServerRender = false
 
+  // False on the server and in the first client render, so the two match.
+  // Copy link and Share need JavaScript, so the server prints neither.
+  @state() private mounted = false
+
   private retryUrl = ''
   private retries = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -540,6 +558,7 @@ export class CaribouStatusCard extends LitElement {
 
   protected override firstUpdated() {
     this.relativeTime = true
+    this.mounted = true
     this.bindActions()
   }
 
@@ -1170,38 +1189,75 @@ export class CaribouStatusCard extends LitElement {
           hint=${quoteHint} description=${quoteHint}
           ?soft-disabled=${off || !!limits.quote}
           @click=${this.onQuote}></caribou-icon-button>` : nothing}
-        ${this.mine ? this.renderOwnMenu() : this.canAct && !this.ownPost ? this.renderMenu(post)
-          : this.actAsShown ? this.renderActAsMenu(post) : nothing}
+        ${!this.mounted && httpUrl(post.url) ? html`<span class="more-space" aria-hidden="true"></span>`
+          : this.mine ? this.renderOwnMenu(post) : this.renderMenu(post)}
         ${this.mine ? html`<p class="redraft-status" role="status">${this.redraftNote ?? ''}</p>` : nothing}
       </div>
     `
   }
 
+  // Every post with a web address has Copy link, for a signed-out reader
+  // too. Mute and Block need a reader who can act on another's post; "Act as
+  // another account" needs a second account.
   private renderMenu(post: Status) {
     const acct = post.account.acct
     const { muting, blocking } = this.authorRel
+    const links = this.renderLinkItems(post)
+    const moderates = this.canAct && !this.ownPost
+    if (links === nothing && !moderates && !this.actAsShown) return nothing
     // Native: items in a <caribou-menu> (README, "Shared controls").
     return html`<caribou-menu class="more" anchored icon="ellipsis" label=${`More actions for post by @${acct}`}>
-      <button type="button" class="menu-item" data-action="mute"
-        @click=${this.onMute}>${muting ? 'Unmute' : 'Mute'} @${acct}</button>
-      <button type="button" class=${blocking ? 'menu-item' : 'menu-item danger'} data-action="block"
-        @click=${this.onBlock}>${blocking ? 'Unblock' : 'Block'} @${acct}</button>
+      ${links}
+      ${moderates ? html`<button type="button" class="menu-item" data-action="mute"
+          @click=${this.onMute}>${muting ? 'Unmute' : 'Mute'} @${acct}</button>
+        <button type="button" class=${blocking ? 'menu-item' : 'menu-item danger'} data-action="block"
+          @click=${this.onBlock}>${blocking ? 'Unblock' : 'Block'} @${acct}</button>` : nothing}
       ${this.renderActAsItem()}
     </caribou-menu>`
+  }
+
+  // The post's address on its own server (or bsky.app), not Caribou's.
+  private renderLinkItems(post: Status) {
+    const url = this.mounted ? httpUrl(post.url) : undefined
+    if (!url) return nothing
+    // A list, not one template: happy-dom drops a child binding at the top
+    // level of a template (README, Tests).
+    return [
+      html`<button type="button" class="menu-item" data-action="copy-link" @click=${() => this.onCopyLink(url)}>Copy link</button>`,
+      typeof navigator.share === 'function'
+        ? html`<button type="button" class="menu-item" data-action="share" @click=${() => this.onShare(url)}>Share…</button>`
+        : nothing,
+    ]
+  }
+
+  // The toaster is a live region, so a screen reader hears the result.
+  // Focus goes back to More by hand: WebKit does not focus a tapped button,
+  // so the menu does not know that focus was inside.
+  private async onCopyLink(url: string) {
+    try {
+      // No `clipboard` outside a secure context: that throws here too.
+      await navigator.clipboard.writeText(url)
+      toast('info', 'Link copied')
+    } catch {
+      toast('error', `Could not copy the link: ${url}`)
+    }
+    void this.focusIn('caribou-menu.more')
+  }
+
+  private async onShare(url: string) {
+    try {
+      await navigator.share({ url })
+    } catch (err) {
+      // The reader closed the share sheet: nothing went wrong.
+      if ((err as { name?: unknown } | null)?.name !== 'AbortError') toast('error', 'Could not share the link.')
+    }
+    void this.focusIn('caribou-menu.more')
   }
 
   private renderActAsItem() {
     return this.actAsShown
       ? html`<button type="button" class="menu-item" data-action="act-as" @click=${this.onActAs}>Act as another account…</button>`
       : nothing
-  }
-
-  // No other item for this reader (cannot act, or the own post before the
-  // account loads), but another account can act.
-  private renderActAsMenu(post: Status) {
-    return html`<caribou-menu class="more" anchored icon="ellipsis" label=${`More actions for post by @${post.account.acct}`}>
-      ${this.renderActAsItem()}
-    </caribou-menu>`
   }
 
   private onActAs = async () => {
@@ -1221,9 +1277,10 @@ export class CaribouStatusCard extends LitElement {
       : html`<span class="edited" title=${`Edited ${when}`}>edited</span>`
   }
 
-  private renderOwnMenu() {
+  private renderOwnMenu(post: Status) {
     // Native: items in a <caribou-menu> (README, "Shared controls").
     return html`<caribou-menu class="more" anchored icon="ellipsis" label="More actions for your post">
+      ${this.renderLinkItems(post)}
       ${this.canEdit ? html`<button type="button" class="menu-item" data-action="edit" @click=${this.onEdit}>Edit</button>` : nothing}
       <button type="button" class="menu-item danger" data-action="delete" @click=${this.onDelete}>Delete</button>
       <button type="button" class="menu-item danger" data-action="redraft" @click=${this.onRedraft}>Delete &amp; redraft</button>

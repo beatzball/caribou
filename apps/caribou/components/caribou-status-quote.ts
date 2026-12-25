@@ -121,8 +121,10 @@ export class CaribouStatusQuote extends LitElement {
     header { display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; min-width: 0; }
     .author {
       display: inline-flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; min-width: 0;
-      color: inherit; text-decoration: none; border-radius: var(--radius-sm);
+      max-width: 100%; color: inherit; text-decoration: none; border-radius: var(--radius-sm);
     }
+    /* As in the post card (#357). */
+    .author strong, .acct { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .author:hover strong { text-decoration: underline; }
     .author img { border-radius: var(--radius-sm); }
     .author strong { color: var(--fg-0); }

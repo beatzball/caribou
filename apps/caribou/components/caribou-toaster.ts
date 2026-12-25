@@ -55,7 +55,7 @@ export class CaribouToaster extends LitElement {
       pointer-events: auto;
     }
     .toast[data-kind="error"] { border-color: var(--danger); }
-    .message { flex: 1; }
+    .message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     /* Borderless and muted: the toast's own border is the frame. */
     caribou-icon-button::part(button) {
       border: 0; background: none; color: var(--fg-muted);

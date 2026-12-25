@@ -21,10 +21,15 @@ test('the post menu opens inside the viewport, next to its button, and mutes', a
   const item = card(page, '1').getByRole('button', { name: 'Mute @bob' })
   await expect(item).toBeVisible()
   const viewport = page.viewportSize()!
-  const box = (await item.boundingBox())!
+  // The panel is next to its button: measure its first item.
+  const box = (await card(page, '1').getByRole('button', { name: 'Copy link' }).boundingBox())!
   const at = (await trigger.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
+  const tapped = (await item.boundingBox())!
+  expect(tapped.x).toBeGreaterThanOrEqual(0)
+  expect(tapped.x + tapped.width).toBeLessThanOrEqual(viewport.width)
+  expect(tapped.y + tapped.height).toBeLessThanOrEqual(viewport.height)
   expect(Math.abs(box.y - (at.y + at.height))).toBeLessThan(80)
   await item.tap()
   await expect(card(page, '1')).toContainText('You muted @bob.')
