@@ -128,14 +128,14 @@ test('o and Enter open the focused post', async ({ page }) => {
   await expect(items(page)).toHaveCount(3)
   await page.keyboard.press('j')
   await page.keyboard.press('o')
-  await expect(page).toHaveURL(/\/@bob\/1$/)
+  await expect(page).toHaveURL(/\/@bob@example\.social\/1$/)
 
   await page.goBack()
   await expect(items(page)).toHaveCount(3)
   await page.keyboard.press('j')
   await expect(items(page).nth(0)).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/@bob\/1$/)
+  await expect(page).toHaveURL(/\/@bob@example\.social\/1$/)
 })
 
 test('n opens compose, and g then a letter goes to a page', async ({ page }) => {

@@ -54,12 +54,12 @@ test('muting the quoted author hides the quoted post', async ({ page }) => {
 test('a click on the quoted post opens its thread without a full page load', async ({ page }) => {
   const errors = collectErrors(page)
   await signIn(page)
-  await page.route(`${API}/v1/statuses/q1*`, (route) => route.fulfill(json(
+  await page.route(`${API}/v1/statuses/q1{,/context}`, (route) => route.fulfill(json(
     route.request().url().includes('/context') ? { ancestors: [], descendants: [] } : quoted('q1'))))
   await homeWith(page, [accepted('p1', quoted('q1'))])
   await page.evaluate(() => { (window as unknown as { __same: boolean }).__same = true })
   await quoteIn(page, 'p1').locator('.quote-content').click()
-  await expect(page).toHaveURL(/\/@bob\/q1$/)
+  await expect(page).toHaveURL(/\/@bob@example\.social\/q1$/)
   await expect(page.locator('page-handle-statusid')).toHaveCount(1)
   expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true)
   expect(errors).toEqual([])
