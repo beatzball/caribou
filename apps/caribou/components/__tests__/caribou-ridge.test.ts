@@ -14,8 +14,13 @@ beforeEach(() => {
 })
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals() })
 
-async function mount(): Promise<CaribouRidge> {
+function create(): CaribouRidge {
   const el = document.createElement('caribou-ridge')
+  el.innerHTML = '<p class="brand">Caribou</p><h1>Words</h1><p class="lead">Words</p><section class="signin"></section>'
+  return el
+}
+async function mount(): Promise<CaribouRidge> {
+  const el = create()
   document.body.appendChild(el)
   await el.updateComplete
   await el.updateComplete
@@ -144,7 +149,7 @@ describe('caribou-ridge', () => {
 
     it('removed before its first update: nothing runs, until it is on a page again', async () => {
       const left = follow()
-      const el = document.createElement('caribou-ridge')
+      const el = create()
       document.body.append(el)
       el.remove()
       await pass(0)

@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { boxReset } from './_shared-styles.js'
 import { animalStyles } from './_animal-art.js'
+import { flightPath, type Box, type Flight } from './_flight-path.js'
 import { BIRDS, RIDGE } from './_ridge-art.js'
 import './caribou-button.js'
 
@@ -50,6 +51,9 @@ export function resetRidge(): void {
  * northern light, and now and then a star or some birds fly over, and one or
  * two caribou look up at them. Without that no timer runs. The next flight
  * then waits its time again, so none is late.
+ *
+ * The slot has the page's `.brand`, `h1`, `.lead` and `.signin`: a flight
+ * measures them to stay clear of them.
  */
 @customElement('caribou-ridge')
 export class CaribouRidge extends LitElement {
@@ -201,7 +205,7 @@ export class CaribouRidge extends LitElement {
       this.plan(time.up + i * 350, () => classList.add('up'))
       this.plan(time.down + i * 500, () => classList.remove('up'))
     })
-    const [x0, y0, x1, y1, scale] = this.path(day)
+    const { x0, y0, x1, y1, scale } = this.path(day)
     const turn = day ? '' : `rotate(${Math.atan2(y1 - y0, x1 - x0)}rad)`
     const at = (x: number, y: number) => `translate(${x}px, ${y}px) ${turn} scale(${scale})`
     const flyer = day ? birds : this.renderRoot.querySelector('.star')!
@@ -211,24 +215,17 @@ export class CaribouRidge extends LitElement {
     )
   }
 
-  /**
-   * From where to where, in px, and the size. It stays clear of the heading:
-   * through the open sky beside it, or above it when that is too narrow.
-   */
-  private path(day: boolean): [x0: number, y0: number, x1: number, y1: number, scale: number] {
-    const box = this.getBoundingClientRect()
+  /** Clear of the words, as they are now: of the text of a line, and of the whole form. */
+  private path(day: boolean): Flight {
+    const scene = this.getBoundingClientRect()
     const range = document.createRange()
-    range.selectNodeContents(this.querySelector('h1') ?? this)
-    const words = range.getBoundingClientRect()
-    const [top, right, bottom] = [words.top - box.top, words.right - box.left, words.bottom - box.top]
-    const end = box.width + 100
-    if (box.width - right < 240) {
-      const from = Math.max(box.width * 0.55, 220)
-      return day ? [from, top - 32, end, 24, 0.6] : [from, 14, end, top - 14, 0.45]
+    const box = (el: Element): Box => {
+      range.selectNodeContents(el)
+      const at = (el.matches('.signin') ? el : range).getBoundingClientRect()
+      return { left: at.left - scene.left, top: at.top - scene.top, right: at.right - scene.left, bottom: at.bottom - scene.top }
     }
-    // The birds come up from below the heading, and are past it before they are as high.
-    return day ? [right - 60, bottom + 100, end, bottom + 100 - 0.34 * (end - right + 60), 1]
-      : [right + 20, top - 14, end, top - 14 + 0.24 * (end - right), 1]
+    const [brand, heading, ...rest] = [...this.querySelectorAll('.brand, h1, .lead, .signin')].map(box)
+    return flightPath(day, scene.width, brand!, heading!, rest)
   }
 
   private toggle = () => {

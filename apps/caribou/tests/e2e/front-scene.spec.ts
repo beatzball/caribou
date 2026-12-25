@@ -375,8 +375,37 @@ test.describe('the flights', () => {
     expect(await moving(page)).toContain('star')
   })
 
+  /**
+   * The moments (in % of the flight that is on its way) in which the star with
+   * its tail, or the box of the whole flock, is nearer than 16 px to any words.
+   */
+  const near = (page: Page) => page.evaluate(() => {
+    const landing = document.querySelector('litro-outlet > *')!.shadowRoot!.querySelector('caribou-landing')!.shadowRoot!
+    const form = landing.querySelector('caribou-signin-form')!.shadowRoot!
+    const scene = landing.querySelector('caribou-ridge')!.shadowRoot!
+    const words = [...landing.querySelectorAll('.brand, h1, .lead'), form.querySelector('label')!, form.querySelector('.next')!].flatMap((e) => {
+      const range = document.createRange()
+      range.selectNodeContents(e)
+      return [...range.getClientRects()]
+    })
+    const [flyer, flight] = ['.star', '.birds'].map((q) => scene.querySelector(q)!).flatMap((e) => e.getAnimations().map((a) => [e, a] as const))[0]!
+    flight.pause()
+    const host = scene.querySelector('.scene')!.getBoundingClientRect()
+    const far = 15.5 // 16, less the rounding.
+    const out: number[] = []
+    for (let t = 0; t <= 100; t += 2) {
+      flight.currentTime = Number(flight.effect!.getTiming().duration) * Math.min(t / 100, 0.999)
+      const at = new DOMMatrix(getComputedStyle(flyer).transform)
+      // Points of the star: its tail is a slanted line, less than its box.
+      const parts = flyer.localName === 'svg' ? [flyer.getBoundingClientRect()] : Array.from({ length: 16 }, (_, i) =>
+        new DOMRect(at.e + host.left - at.a * i * 10, at.f + host.top - at.b * i * 10, 0, 0))
+      if (parts.some((p) => words.some((w) => p.left < w.right + far && p.right > w.left - far && p.top < w.bottom + far && p.bottom > w.top - far))) out.push(t)
+    }
+    return out
+  })
+
   for (const theme of ['dark', 'light'] as const) {
-    test(`a flight does not cross the words, at any width and text size (${theme})`, async ({ page }) => {
+    test(`a flight stays 16 px clear of the words, at any width and text size (${theme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme })
       for (const width of [320, 390, 600, 870, 1024, 1280, 1920]) {
         for (const size of ['', 'xl']) {
@@ -384,36 +413,33 @@ test.describe('the flights', () => {
           await openMoving(page)
           await page.evaluate((s) => { document.documentElement.dataset.textSize = s }, size)
           await page.clock.runFor(3100)
-          const crossed = await page.evaluate(() => {
-            const landing = document.querySelector('litro-outlet > *')!.shadowRoot!.querySelector('caribou-landing')!.shadowRoot!
-            const form = landing.querySelector('caribou-signin-form')!.shadowRoot!
-            const scene = landing.querySelector('caribou-ridge')!.shadowRoot!
-            const words = [...landing.querySelectorAll('h1, .lead'), form.querySelector('label')!, form.querySelector('.next')!].flatMap((e) => {
-              const range = document.createRange()
-              range.selectNodeContents(e)
-              return [...range.getClientRects()]
-            })
-            const [flyer, flight] = ['.star', '.birds'].map((q) => scene.querySelector(q)!).flatMap((e) => e.getAnimations().map((a) => [e, a] as const))[0]!
-            flight.pause()
-            const out: number[] = []
-            for (let t = 0; t <= 100; t += 2) {
-              flight.currentTime = Number(flight.effect!.getTiming().duration) * Math.min(t / 100, 0.999)
-              const at = new DOMMatrix(getComputedStyle(flyer).transform)
-              const box = flyer.getBoundingClientRect()
-              // The light itself for the star: its tail is a slanted line, less than its box.
-              const parts = flyer.localName === 'svg' ? [box] : Array.from({ length: 16 }, (_, i) => {
-                const host = scene.querySelector('.scene')!.getBoundingClientRect()
-                const [x, y] = [at.e + host.left - at.a * i * 10, at.f + host.top - at.b * i * 10]
-                return new DOMRect(x - 1, y - 1, 2, 2)
-              })
-              if (parts.some((p) => words.some((w) => p.left < w.right && p.right > w.left && p.top < w.bottom && p.bottom > w.top))) out.push(t)
-            }
-            return out
-          })
-          expect(crossed, `${width} ${size}`).toEqual([])
+          expect(await near(page), `${width} ${size}`).toEqual([])
         }
       }
     })
+
+    // The fonts of each system have another width: here the heading takes them all.
+    for (const size of ['', 'xl']) {
+      test(`the same with narrow and wide fonts (${theme}, ${size || 'normal'} text)`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme })
+        await openMoving(page)
+        await page.evaluate((s) => { document.documentElement.dataset.textSize = s }, size)
+        const stop = page.locator('caribou-ridge .stop')
+        for (const width of [861, 870, 940, 1024, 1150, 1300]) {
+          await page.setViewportSize({ width, height: 900 })
+          for (const spacing of [-0.06, -0.03, 0, 0.03, 0.06]) {
+            await page.locator('caribou-landing h1').evaluate((el, s) => { (el as HTMLElement).style.letterSpacing = `${s}em` }, spacing)
+            // Ends the last flight; the next one comes 3 s after the start.
+            await stop.evaluate((el) => (el as HTMLElement).click())
+            await expect(page.locator('caribou-ridge .moves')).toHaveCount(0)
+            await stop.evaluate((el) => (el as HTMLElement).click())
+            await page.locator('caribou-ridge .moves').waitFor()
+            await page.clock.runFor(3100)
+            expect(await near(page), `${width}, ${spacing}em`).toEqual([])
+          }
+        }
+      })
+    }
   }
 })
 
