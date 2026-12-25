@@ -28,9 +28,11 @@ test('offline, a page that is not loaded yet says so, and Retry opens it', async
   await expect(alert).toBeVisible()
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)
 
+  // The browser remembers the failed import, so this Retry ends in a full
+  // load: for a moment there is a second, hidden copy of the page.
   await context.setOffline(false)
   await alert.getByRole('button', { name: 'Retry' }).click()
-  await expect(page.locator('litro-outlet > page-settings')).toBeVisible()
+  await expect(page.locator('litro-outlet > page-settings:not([hidden])')).toBeVisible()
   await expect(alert).toHaveCount(0)
   await expect(page).toHaveTitle('Settings · Caribou')
 })
@@ -47,7 +49,7 @@ test('offline, Back from the message shows the page the reader left', async ({ p
   await page.goBack()
   await expect(page).toHaveURL(/\/about$/)
   await expect(page).toHaveTitle('About · Caribou')
-  await expect(page.locator('litro-outlet > page-about')).toBeVisible()
+  await expect(page.locator('litro-outlet > page-about:not([hidden])')).toBeVisible()
   await expect(page.getByText('This page could not load')).toHaveCount(0)
 })
 
@@ -80,5 +82,5 @@ test('from a page without the app shell, the message works, and has not loaded t
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Retry' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.locator('litro-outlet > page-about')).toBeVisible()
+  await expect(page.locator('litro-outlet > page-about:not([hidden])')).toBeVisible()
 })
