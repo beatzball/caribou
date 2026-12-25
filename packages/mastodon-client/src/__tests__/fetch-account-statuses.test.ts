@@ -22,7 +22,8 @@ function captureQuery(): { url?: URL } {
   const ref: { url?: URL } = {}
   server.use(
     http.get('https://fosstodon.org/api/v1/accounts/:id/statuses', ({ request }) => {
-      ref.url = new URL(request.url)
+      const url = new URL(request.url)
+      if (!url.searchParams.has('pinned')) ref.url = url
       return HttpResponse.json([])
     }),
   )
@@ -64,7 +65,7 @@ describe('CaribouClient.fetchAccountStatuses', () => {
   it('returns a page whose cursor is the last status id, or null when empty', async () => {
     server.use(
       http.get('https://fosstodon.org/api/v1/accounts/:id/statuses', ({ request }) =>
-        new URL(request.url).searchParams.get('max_id') === '5'
+        /max_id=5|pinned/.test(request.url)
           ? HttpResponse.json([])
           : HttpResponse.json([{ id: '9' }, { id: '5' }])),
     )
@@ -74,5 +75,36 @@ describe('CaribouClient.fetchAccountStatuses', () => {
     expect(page.nextCursor).toBe('5')
     const end = await c.fetchAccountStatuses('42', { tab: 'posts', cursor: '5' })
     expect(end.nextCursor).toBeNull()
+  })
+
+  function pins(answer: () => Response): string[] {
+    const asked: string[] = []
+    server.use(http.get('https://fosstodon.org/api/v1/accounts/:id/statuses', ({ request }) => {
+      const q = new URL(request.url).searchParams
+      if (q.get('pinned') !== 'true') return HttpResponse.json([{ id: '9' }, { id: '5' }])
+      asked.push(q.toString())
+      return answer()
+    }))
+    return asked
+  }
+
+  it('the first page of posts has the pinned posts apart, and once', async () => {
+    const asked = pins(() => HttpResponse.json([{ id: '2' }, { id: '5' }]))
+    const c = createCaribouClient(userKey, sessionSource())
+    const page = await c.fetchAccountStatuses('42', { tab: 'posts' })
+    expect(page.pinned!.map((s) => s.id)).toEqual(['2', '5'])
+    expect(page.map((s) => s.id)).toEqual(['9'])
+    expect(page.nextCursor).toBe('5')
+    await c.fetchAccountStatuses('42', { tab: 'posts', cursor: '5' })
+    await c.fetchAccountStatuses('42', { tab: 'replies' })
+    await c.fetchAccountStatuses('42', { tab: 'media' })
+    expect(asked).toHaveLength(1)
+  })
+
+  it('pinned posts that fail to load leave the page as it is', async () => {
+    pins(() => HttpResponse.json({ error: 'down' }, { status: 503 }))
+    const page = await createCaribouClient(userKey, sessionSource()).fetchAccountStatuses('42', { tab: 'posts' })
+    expect(page.map((s) => s.id)).toEqual(['9', '5'])
+    expect(page.pinned).toBeUndefined()
   })
 })

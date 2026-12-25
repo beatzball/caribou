@@ -540,8 +540,9 @@ list has no `blockUri` (the reader undoes it on the list).
   replaces the list. That is the intended result, not a duplicate; do not
   "fix" it by guessing.
 - Any other reason (`reasonPin`, an unknown one) maps as a plain entry.
-  Profile feeds ask for no pins (`includePins: false`), so a pinned post
-  never shows twice.
+  Only the first page of a profile's Posts tab asks for pins
+  (`includePins`). The pinned post goes to the page's `pinned`, and its
+  plain entry is left out, so it never shows twice.
 
 ## The client (#177)
 

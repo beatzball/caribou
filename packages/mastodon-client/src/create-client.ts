@@ -55,10 +55,11 @@ export interface CaribouClient {
   }>
   lookupAccount(handle: string): Promise<Account>
   verifyCredentials(): Promise<AccountCredentials>
+  /** A profile tab. Only the first page of `posts` has `pinned`. */
   fetchAccountStatuses(
     accountId: string,
     params: { tab: 'posts' | 'replies' | 'media'; cursor?: string; limit?: number },
-  ): Promise<TimelinePage>
+  ): Promise<ProfilePage>
 
   // Status actions. Each takes the post's ref (`statusRef`) and resolves to
   // the post itself as the server now has it, never the reblog wrapper
@@ -303,6 +304,19 @@ export type Page<T> = T[] & { nextCursor: string | null }
 /** A page of a timeline or of a profile's posts. */
 export type TimelinePage = Page<Status>
 
+/**
+ * A page of a profile. `pinned`: the posts the account pinned, in its order;
+ * they are not among the page's items. Left out when there are none.
+ */
+export type ProfilePage = TimelinePage & { pinned?: Status[] }
+
+/** Puts `pinned` on a page and takes those posts out of its items. The cursor stays. */
+export function withPinned(page: TimelinePage, pinned: Status[]): ProfilePage {
+  if (pinned.length === 0) return page
+  const ids = new Set(pinned.map((s) => s.id))
+  return Object.assign(page.filter((s) => !ids.has(s.id)), { nextCursor: page.nextCursor, pinned })
+}
+
 /** A page of accounts (mutes, blocks). */
 export type AccountPage = Page<Account>
 
@@ -542,14 +556,20 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
     },
     async fetchAccountStatuses(accountId, { tab, cursor, limit }) {
       const key = `acct-statuses:${accountId}:${tab}:${cursor ?? ''}:${limit ?? ''}`
-      return run(key, async (c) => pageByLastId(
-        await c.v1.accounts.$select(accountId).statuses.list({
-          ...(tab === 'posts' ? { excludeReplies: true } : {}),
-          ...(tab === 'media' ? { onlyMedia: true } : {}),
-          ...(cursor ? { maxId: cursor } : {}),
-          ...(limit ? { limit } : {}),
-        }),
-      ))
+      return run(key, async (c) => {
+        const { statuses } = c.v1.accounts.$select(accountId)
+        const [list, pinned] = await Promise.all([
+          statuses.list({
+            ...(tab === 'posts' ? { excludeReplies: true } : {}),
+            ...(tab === 'media' ? { onlyMedia: true } : {}),
+            ...(cursor ? { maxId: cursor } : {}),
+            ...(limit ? { limit } : {}),
+          }),
+          // Extra: without them the page is still the page.
+          tab === 'posts' && !cursor ? statuses.list({ pinned: true }).then((p) => p, (): Status[] => []) : [],
+        ])
+        return withPinned(pageByLastId(list), pinned)
+      })
     },
 
     // --- status actions ---

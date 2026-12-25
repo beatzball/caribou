@@ -62,6 +62,27 @@ describe('signedOutProfilePage', () => {
     expect(xrpc.mock.calls.find((c) => c[2] === 'authorFeed')![1]).toMatchObject({ limit: '20' })
   })
 
+  it('the pinned post is apart, once, and only the first page of posts asks for it', async () => {
+    const { src } = source()
+    const real = src.xrpc.bind(src)
+    const asked: unknown[] = []
+    const answer: SignedOutSource['xrpc'] = async (method, params, call) => {
+      if (call !== 'authorFeed') return real(method, params, call)
+      asked.push(params.includePins)
+      return { feed: [
+        { post: fx.alicePosts.quote, reason: { $type: 'app.bsky.feed.defs#reasonPin' } },
+        { post: fx.alicePosts.plain }, { post: fx.alicePosts.quote },
+      ] } as never
+    }
+    const page = await signedOutProfilePage({ ...src, xrpc: answer }, 'alice.example.com', { tab: 'posts' })
+    if (page.kind !== 'ok') throw new Error('expected ok')
+    expect(page.pinned.map((s) => s.id)).toEqual([fx.alicePosts.quote.uri])
+    expect(page.statuses.map((s) => s.id)).toEqual([fx.alicePosts.plain.uri])
+    await signedOutProfilePage({ ...src, xrpc: answer }, 'alice.example.com', { tab: 'posts', cursor: 'c' })
+    await signedOutProfilePage({ ...src, xrpc: answer }, 'alice.example.com', { tab: 'media' })
+    expect(asked).toEqual(['true', 'false', 'false'])
+  })
+
   it('the tab and cursor go to the author feed; an empty page ends the list', async () => {
     const { src } = source()
     const page = await signedOutProfilePage(src, 'alice.example.com', { tab: 'media', cursor: 'cursor-page-2' })

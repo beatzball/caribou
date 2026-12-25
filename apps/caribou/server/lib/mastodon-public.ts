@@ -54,6 +54,12 @@ export async function fetchAccountStatuses(
   return fetchCamel<Status[]>(url, TTL.PROFILE_STATUSES)
 }
 
+/** The posts an account pinned, in its order. */
+export async function fetchPinnedStatuses(accountId: string, opts: PublicFetchOpts): Promise<Status[]> {
+  const url = `https://${opts.instance}/api/v1/accounts/${encodeURIComponent(accountId)}/statuses?pinned=true`
+  return fetchCamel<Status[]>(url, TTL.PROFILE_STATUSES)
+}
+
 export async function fetchStatus(statusId: string, opts: PublicFetchOpts): Promise<Status> {
   const url = `https://${opts.instance}/api/v1/statuses/${encodeURIComponent(statusId)}`
   return fetchCamel<Status>(url, TTL.STATUS)

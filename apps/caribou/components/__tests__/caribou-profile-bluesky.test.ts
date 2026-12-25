@@ -106,7 +106,7 @@ describe('<caribou-profile> for a Bluesky account', () => {
     agent.getAuthorFeed.mockResolvedValue({ data: { feed: [entry(2), entry(1)] } })
     const el = await mount(tab)
     expect(agent.getProfile).toHaveBeenCalledWith({ actor: 'alice.example.com' })
-    expect(agent.getAuthorFeed).toHaveBeenCalledWith(expect.objectContaining({ actor: ALICE, filter, includePins: false }))
+    expect(agent.getAuthorFeed).toHaveBeenCalledWith(expect.objectContaining({ actor: ALICE, filter, includePins: tab === 'posts' }))
     expect(ids(el)).toEqual([uri(2), uri(1)])
     const header = el.shadowRoot!.querySelector('caribou-profile-header') as HTMLElement & { account: Account }
     expect(header.account.acct).toBe('alice.example.com')

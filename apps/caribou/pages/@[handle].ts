@@ -4,10 +4,11 @@ import { LitroPage, pageReset, type LitroLocation } from '@beatzball/litro/runti
 import { definePageData } from '@beatzball/litro'
 import { getQuery, getRouterParams, setResponseStatus } from 'h3'
 import { activeClient, activeUserKey } from '@beatzball/caribou-state'
+import type { Status } from '@beatzball/caribou-mastodon-client'
 import { resolveInstanceForRoute } from '../server/lib/resolve-instance.js'
 import { shellInfo } from '../server/lib/shell-info.js'
 import {
-  fetchAccountByHandle, fetchAccountStatuses,
+  fetchAccountByHandle, fetchAccountStatuses, fetchPinnedStatuses,
 } from '../server/lib/mastodon-public.js'
 import { getStorage } from '../server/lib/storage.js'
 import { pageError } from '../server/lib/page-error.js'
@@ -86,20 +87,22 @@ export const pageData = definePageData<HandlePageData>(async (event) => {
     const acct = resolution.source === 'path'
       ? `${handle.slice(0, handle.lastIndexOf('@'))}@${resolution.instance}` : handle
     const account = await fetchAccountByHandle(acct, { instance: resolution.instance })
-    const rawStatuses = await fetchAccountStatuses(account.id, {
-      instance: resolution.instance,
-      tab,
-      maxId,
-    })
+    const { instance } = resolution
+    const [rawStatuses, rawPinned] = await Promise.all([
+      fetchAccountStatuses(account.id, { instance, tab, maxId }),
+      // Extra: without them the page is still the page.
+      tab === 'posts' && maxId === undefined ? fetchPinnedStatuses(account.id, { instance }).catch((): Status[] => []) : [],
+    ])
     // The fetcher never runs on the client; the dynamic import keeps the
     // jsdom-backed sanitizer out of the client bundle.
     const { sanitizeAccount, sanitizeStatus } = await import('../server/lib/sanitize.js')
-    const statuses = rawStatuses.map(sanitizeStatus)
+    const pinned = rawPinned.map((s) => sanitizeStatus(s))
+    const statuses = rawStatuses.filter((s) => !pinned.some((p) => p.id === s.id)).map(sanitizeStatus)
     // The first cursor goes to the client with the page: the profile store
     // asks for the next page by it. Mastodon pages a profile by status id.
-    const nextCursor = statuses.length > 0 ? statuses[statuses.length - 1]!.id : null
+    const nextCursor = rawStatuses.length > 0 ? rawStatuses[rawStatuses.length - 1]!.id : null
     return {
-      kind: 'ok', account: sanitizeAccount(account), statuses, nextCursor, tab, older: maxId !== undefined, shell, handle,
+      kind: 'ok', account: sanitizeAccount(account), statuses, pinned, nextCursor, tab, older: maxId !== undefined, shell, handle,
     } as HandlePageData
   } catch (err) {
     // Nothing from the refusing server reaches the page: the browser starts

@@ -198,6 +198,13 @@ link is one: avatar, name and acct are children of one `<a class="author">`.
 Build every profile path with `profilePath` from `components/_profile-path.ts`;
 it adds the instance host to a local acct.
 
+**Pinned posts** are the first cards of a profile's Posts tab, marked
+"Pinned", and on its first page only. They come with that page (Mastodon: a
+second request with `pinned=true`, whose failure is ignored; Bluesky:
+`includePins`), so nothing is added above the posts later. A pinned post is
+not shown again further down: the client, the server's page data and the
+profile store each leave it out of the list.
+
 **A refused remote profile.** On `/@name@host` the server asks `host` with
 no token. Some servers refuse this server (often by its address) while they
 answer a reader's own server.
@@ -1483,7 +1490,7 @@ definitions are `TTL.BLUESKY_LABEL_DEFS`, 1 h. An error or a 429 is never
 cached.
 Never a handle's own domain, never a PDS, and no redirect is followed
 (`redirect: 'error'`). Calls: `app.bsky.actor.getProfile`,
-`app.bsky.feed.getAuthorFeed` (`includePins=false`, the tab's filter, the
+`app.bsky.feed.getAuthorFeed` (`includePins` for the first page of Posts, the tab's filter, the
 `max_id` query as the cursor), `app.bsky.feed.getPostThread`, and
 `app.bsky.labeler.getServices` for Bluesky's labeler.
 
