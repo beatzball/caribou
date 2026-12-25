@@ -23,6 +23,26 @@ const REASONS: Record<ReportReason, string> = {
 const MASTODON_REASONS: ReportReason[] = ['spam', 'rules', 'other']
 const BLUESKY_REASONS: ReportReason[] = ['spam', 'misleading', 'sexual', 'rude', 'rules', 'other']
 
+// A 4xx is a clear "no": the server kept nothing. With no answer, a request
+// timeout or a 5xx, the server may have the report already. There is no way
+// to ask, so the reader decides about a second one.
+function failureText(err: unknown): { text: string; next: string } {
+  const status = (err as { status?: unknown } | null)?.status
+  if (typeof status !== 'number' || status < 400 || status >= 500 || status === 408) {
+    return {
+      text: 'No clear answer came back. The report may have arrived.',
+      next: ' If you send it again, the moderators may get it twice.',
+    }
+  }
+  if (status === 403) {
+    return {
+      text: 'Caribou has no permission to send reports with this sign-in. The report was not sent.',
+      next: ' To fix this, sign in again.',
+    }
+  }
+  return { text: 'The report was not sent.', next: ' Try again.' }
+}
+
 export interface ReportSubject {
   account: Account
   /** The post, or absent to report the account. */
@@ -112,6 +132,8 @@ export class CaribouReportDialog extends LitElement {
     }
     this.sending = true
     this.failure = ''
+    // The choices lock now, and a locked control loses focus.
+    this.renderRoot.querySelector<HTMLElement>('caribou-button.send')?.focus()
     try {
       await client.report({
         accountId: subject.account.id,
@@ -120,10 +142,20 @@ export class CaribouReportDialog extends LitElement {
         comment: this.comment.value.trim(),
         forward: this.renderRoot.querySelector<HTMLInputElement>('input[name="forward"]')?.checked === true,
       })
-    } catch {
+    } catch (err) {
+      const { text, next } = failureText(err)
       this.sending = false
-      this.failure = 'Could not send the report. Try again.'
-      if (this.cancelled) toast('error', 'Could not send the report.')
+      this.failure = text + next
+      if (this.cancelled) {
+        toast('error', text)
+        return
+      }
+      // To the message, not back to Send: a second Enter must not send a
+      // second report. A reader who moved to Cancel stays there.
+      await this.updateComplete
+      if (!this.renderRoot.querySelector('caribou-button.cancel:focus-within')) {
+        this.renderRoot.querySelector<HTMLElement>('[role="alert"]')?.focus()
+      }
       return
     }
     toast('info', `Report sent to ${this.destination}.`)
@@ -138,16 +170,16 @@ export class CaribouReportDialog extends LitElement {
       <form novalidate @submit=${this.onSubmit}>
         <h2 id="h">${s.status ? `Report a post by @${s.account.acct}` : `Report @${s.account.acct}`}</h2>
         <p id="to">This report goes to <strong>${this.destination}</strong>${this.bluesky ? '' : ', your server'}. They can see that you sent it.</p>
-        <fieldset>
+        <fieldset ?disabled=${this.sending}>
           <legend>What is wrong?</legend>
           ${reasons.map((r) => html`<label class="choice"><input type="radio" name="reason" value=${r}>${REASONS[r]}</label>`)}
         </fieldset>
-        <label class="comment">Anything to add? (optional)<textarea name="comment" rows="3" maxlength="1000"></textarea></label>
+        <label class="comment">Anything to add? (optional)<textarea name="comment" rows="3" maxlength="1000" ?disabled=${this.sending}></textarea></label>
         ${this.remote
-          ? html`<label class="choice"><input type="checkbox" name="forward">
+          ? html`<label class="choice"><input type="checkbox" name="forward" ?disabled=${this.sending}>
               <span>Also send a copy, without your name, to the moderators of ${this.remote}</span></label>`
           : nothing}
-        ${this.failure ? html`<p role="alert">${this.failure}</p>` : nothing}
+        ${this.failure ? html`<p role="alert" tabindex="-1">${this.failure}</p>` : nothing}
         <div class="buttons">
           <caribou-button class="cancel" variant="secondary" @click=${this.cancel}>Cancel</caribou-button>
           <caribou-button class="send" variant="danger" ?loading=${this.sending} @click=${this.onSubmit}>Send report</caribou-button>

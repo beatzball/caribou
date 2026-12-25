@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Account, CaribouClient, Status } from '@beatzball/caribou-mastodon-client'
+import { CaribouError, type Account, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
 import { activeUserKey } from '@beatzball/caribou-state'
 import type { CaribouReportDialog, ReportSubject } from '../caribou-report-dialog.js'
 import '../caribou-report-dialog.js'
@@ -74,18 +74,60 @@ describe('<caribou-report-dialog>', () => {
     expect(d.closed).toHaveBeenCalled()
   })
 
-  it('a failure stays in the dialog with what the reader wrote', async () => {
-    report.mockRejectedValueOnce(new Error('offline'))
+  const UNKNOWN = 'No clear answer came back. The report may have arrived. If you send it again, the moderators may get it twice.'
+  const REFUSED = 'The report was not sent. Try again.'
+  const DENIED = 'Caribou has no permission to send reports with this sign-in. The report was not sent. To fix this, sign in again.'
+  it.each([
+    ['no answer', new CaribouError('unreachable', 'x'), UNKNOWN],
+    ['an error with no status', new Error('x'), UNKNOWN],
+    ['a server error', new CaribouError('server_error', 'x', { status: 503 }), UNKNOWN],
+    ['a request timeout', new CaribouError('unknown', 'x', { status: 408 }), UNKNOWN],
+    ['a refusal', new CaribouError('unknown', 'x', { status: 422 }), REFUSED],
+    ['too many requests', new CaribouError('rate_limited', 'x', { status: 429 }), REFUSED],
+    ['no permission', new CaribouError('unknown', 'x', { status: 403 }), DENIED],
+  ])('%s: says what is known, keeps the words, and the reader decides', async (_name, err, message) => {
+    report.mockRejectedValueOnce(err)
     const d = await open({ account: account('bob') })
     d.$<HTMLInputElement>('input[value="other"]')!.checked = true
     d.$<HTMLTextAreaElement>('textarea')!.value = 'words'
     await d.send()
-    expect(d.$('[role="alert"]')!.textContent).toBe('Could not send the report. Try again.')
+    expect(d.$('[role="alert"]')!.textContent).toBe(message)
+    expect(d.el.shadowRoot!.activeElement).toBe(d.$('[role="alert"]'))
     expect(d.$<HTMLTextAreaElement>('textarea')!.value).toBe('words')
     expect(d.closed).not.toHaveBeenCalled()
+    expect(report).toHaveBeenCalledTimes(1)
     await d.send()
     expect(report).toHaveBeenCalledTimes(2)
     expect(d.closed).toHaveBeenCalled()
+  })
+
+  it('a failure after the dialog closed is said in a toast', async () => {
+    let fail!: (e: unknown) => void
+    report.mockReturnValueOnce(new Promise((_, no) => { fail = no }))
+    const d = await open({ account: account('bob') })
+    d.$<HTMLInputElement>('input[value="spam"]')!.checked = true
+    await d.send()
+    d.el.cancel()
+    fail(new CaribouError('unreachable', 'x'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(toasts).toEqual([{ kind: 'error', message: 'No clear answer came back. The report may have arrived.' }])
+  })
+
+  it('locks the choices while the report is on its way, and unlocks them on a failure', async () => {
+    let fail!: (e: unknown) => void
+    report.mockReturnValueOnce(new Promise((_, no) => { fail = no }))
+    const d = await open({ account: account('bob@other.example') })
+    const locked = () => ['fieldset', 'textarea', 'input[name="forward"]'].map((s) => d.$<HTMLInputElement>(s)!.disabled)
+    d.$<HTMLInputElement>('input[value="spam"]')!.checked = true
+    d.$<HTMLInputElement>('input[name="forward"]')!.checked = true
+    expect(locked()).toEqual([false, false, false])
+    await d.send()
+    expect(locked()).toEqual([true, true, true])
+    fail(new CaribouError('unreachable', 'x'))
+    await new Promise((r) => setTimeout(r, 0))
+    await d.el.updateComplete
+    expect(locked()).toEqual([false, false, false])
+    expect(d.$<HTMLInputElement>('input[name="forward"]')!.checked).toBe(true)
   })
 
   it('Cancel sends nothing', async () => {

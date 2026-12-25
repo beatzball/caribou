@@ -38,6 +38,8 @@ import './caribou-icon.js'
 // shows more than an icon (the account button). The label is still the
 // trigger's name, read before the slotted content.
 //
+// It fires `caribou-menu:change` (`detail.open`) right before it opens or closes.
+//
 // Parts: `trigger`, `icon`, `panel`.
 @customElement('caribou-menu')
 export class CaribouMenu extends LitElement {
@@ -176,6 +178,9 @@ export class CaribouMenu extends LitElement {
   }
 
   private beforeChange(open: boolean) {
+    // Before the panel shows or hides, so a caller can keep its items as
+    // they are while the menu is open.
+    this.dispatchEvent(new CustomEvent('caribou-menu:change', { detail: { open } }))
     if (!open) this._hadFocus = this.matches(':focus-within')
     else if (this.anchored) {
       // A closed popover has no box. Measure it before it enters the top

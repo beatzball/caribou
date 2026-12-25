@@ -48,3 +48,36 @@ test('an account, from its profile', async ({ page }) => {
   await expect(dialog(page)).toHaveCount(0)
   expect(got).toEqual([{ account_id: 'b1', comment: '', forward: false, category: 'violation' }])
 })
+
+test('the server keeps the report but its answer is lost: the dialog says so and sends nothing by itself', async ({ page }) => {
+  await reports(page)
+  const got: unknown[] = []
+  await page.route(`${API}/v1/reports`, (route) => {
+    got.push(route.request().postDataJSON())
+    return route.abort('connectionreset')
+  })
+  await homeWith(page, [status('p1', REMOTE_BOB)])
+  await card(page, 'p1').getByRole('button', { name: 'More actions' }).click()
+  await card(page, 'p1').getByRole('button', { name: 'Report post…' }).click()
+  await dialog(page).getByLabel('Anything to add?').fill('ads')
+  await dialog(page).getByLabel('Spam').check()
+  await dialog(page).getByRole('button', { name: 'Send report' }).press('Enter')
+  const alert = dialog(page).getByRole('alert')
+  await expect(alert).toContainText('The report may have arrived.')
+  await expect(alert).toBeFocused()
+  // A second Enter must not send a second report.
+  await page.keyboard.press('Enter')
+  await expect(dialog(page).getByLabel('Anything to add?')).toHaveValue('ads')
+  await expect(dialog(page).getByLabel('Anything to add?')).toBeEnabled()
+  expect(got).toHaveLength(1)
+})
+
+test('an account can be reported when its relationship cannot be read', async ({ page }) => {
+  await reports(page)
+  await page.route(`${API}/v1/accounts/relationships*`, (route) => route.fulfill({ status: 503, body: '' }))
+  await openBob(page)
+  await page.getByRole('button', { name: 'More actions for @bob' }).click()
+  await expect(page.getByRole('button', { name: 'Mute @bob' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Report @bob…' }).click()
+  await expect(dialog(page)).toBeVisible()
+})
