@@ -57,6 +57,8 @@ export const BLUESKY_TTL: Record<SignedOutCall, number> = {
   profile: TTL.BLUESKY_PROFILE,
   authorFeed: TTL.BLUESKY_AUTHOR_FEED,
   thread: TTL.BLUESKY_THREAD,
+  // Only the browser asks for these lists today.
+  follows: TTL.BLUESKY_PROFILE,
   labelDefs: TTL.BLUESKY_LABEL_DEFS,
 }
 
