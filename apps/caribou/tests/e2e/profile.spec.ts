@@ -195,7 +195,7 @@ test.describe('/@me — own profile', () => {
     await page.route('**/api/v1/accounts/a1/statuses*', (route) => {
       const q = new URL(route.request().url()).searchParams
       const body = q.get('pinned') ? [pin]
-        : q.get('only_media') ? [pin]
+        : q.get('only_media') ? (q.get('max_id') ? [] : [pin])
         : q.get('max_id') === 's3' ? [pin, old] : q.get('max_id') ? [] : [top]
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     })
