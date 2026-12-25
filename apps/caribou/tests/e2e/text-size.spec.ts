@@ -172,6 +172,9 @@ test('each step scales the root by its percentage, signed out too', async ({ pag
   const base = await browserDefault(page)
   for (const [size, ratio] of [['xs', RATIO.xs], ['sm', RATIO.sm], ['lg', RATIO.lg], ['xl', RATIO.xl]] as const) {
     await page.goto('/about')
+    // WebKit can fail a reload that starts while the page is still loading
+    // the app ("Frame load interrupted").
+    await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
     await page.evaluate((s) => { localStorage.setItem('caribou.textSize', s) }, size)
     await page.reload()
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })

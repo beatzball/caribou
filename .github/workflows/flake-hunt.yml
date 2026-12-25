@@ -1,0 +1,45 @@
+name: Flake hunt (temporary)
+on:
+  push:
+    branches: [p2-377]
+permissions:
+  contents: read
+jobs:
+  hunt:
+    name: ${{ matrix.project }} ${{ matrix.tests }} ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: firefox, tests: branch, n: a, repeat: 12, args: "keyboard-focus.spec.ts -g 'rule [35]'" }
+          - { project: firefox, tests: branch, n: b, repeat: 12, args: "keyboard-focus.spec.ts -g 'rule [35]'" }
+          - { project: firefox, tests: main, n: c, repeat: 40, args: "loading-screen.spec.ts -g 'keeps focus off the page while the app itself'" }
+          - { project: firefox, tests: branch, n: c, repeat: 40, args: "loading-screen.spec.ts -g 'keeps focus off the page while the app itself'" }
+          - { project: chromium, tests: main, n: d, repeat: 50, args: "shortcuts.spec.ts home.spec.ts -g 'o and Enter open|keyboard Retry at the top|re-fetch avatar'" }
+          - { project: chromium, tests: branch, n: d, repeat: 50, args: "shortcuts.spec.ts home.spec.ts -g 'o and Enter open|keyboard Retry at the top|re-fetch avatar'" }
+          - { project: webkit, tests: main, n: e, repeat: 40, args: "loading-screen.spec.ts text-size.spec.ts -g 'Back from a client-side|each step scales'" }
+          - { project: webkit, tests: branch, n: e, repeat: 40, args: "loading-screen.spec.ts text-size.spec.ts -g 'Back from a client-side|each step scales'" }
+          - { project: webkit, tests: main, n: f, repeat: 30, args: "accounts-journey.spec.ts -g 'callback works only'" }
+          - { project: webkit, tests: branch, n: f, repeat: 30, args: "accounts-journey.spec.ts -g 'callback works only'" }
+    container:
+      image: mcr.microsoft.com/playwright:v1.59.1-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.28.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.tests == 'main'
+        run: git config --global --add safe.directory "$PWD" && git checkout 4bc5287 -- apps/caribou/tests/e2e
+      - run: HOME=/root pnpm test:e2e --project=${{ matrix.project }} --retries=0 --repeat-each=${{ matrix.repeat }} --trace=retain-on-failure ${{ matrix.args }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hunt-${{ matrix.project }}-${{ matrix.tests }}-${{ matrix.n }}
+          path: apps/caribou/playwright-report
+          retention-days: 3

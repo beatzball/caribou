@@ -132,6 +132,9 @@ test('o and Enter open the focused post', async ({ page }) => {
 
   await page.goBack()
   await expect(items(page)).toHaveCount(3)
+  // The router mounts the next page hidden beside the old one, then swaps
+  // them. A key pressed before the swap goes to the page that is leaving.
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
   await page.keyboard.press('j')
   await expect(items(page).nth(0)).toBeFocused()
   await page.keyboard.press('Enter')
