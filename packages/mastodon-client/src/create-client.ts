@@ -346,6 +346,23 @@ export function withPinned(page: TimelinePage, pinned: Status[]): ProfilePage {
 /** A page of accounts (mutes, blocks, follower lists). */
 export type AccountPage = Page<Account>
 
+/** How long a profile that is ready waits for its pinned posts. */
+const PINS_WAIT_MS = 1000
+
+/**
+ * The posts of a `pinned=true` answer. They are extra: an answer that fails,
+ * is late or has a bad shape costs the pins, never the page. Ask first, then
+ * call this when the page itself is there: the wait starts at the call.
+ */
+export async function pinsInTime(asked: Promise<unknown>): Promise<Status[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, PINS_WAIT_MS, null) })
+  const answer = await Promise.race([asked.catch(() => null), late])
+  clearTimeout(timer)
+  if (!Array.isArray(answer)) return []
+  return (answer as (Status | null)[]).filter((s): s is Status => typeof s?.id === 'string' && !!s.account)
+}
+
 /** Which list: who follows the account, or whom it follows. */
 export type FollowsKind = 'followers' | 'following'
 
@@ -587,17 +604,16 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
       const key = `acct-statuses:${accountId}:${tab}:${cursor ?? ''}:${limit ?? ''}`
       return run(key, async (c) => {
         const { statuses } = c.v1.accounts.$select(accountId)
-        const [list, pinned] = await Promise.all([
-          statuses.list({
-            ...(tab === 'posts' ? { excludeReplies: true } : {}),
-            ...(tab === 'media' ? { onlyMedia: true } : {}),
-            ...(cursor ? { maxId: cursor } : {}),
-            ...(limit ? { limit } : {}),
-          }),
-          // Extra: without them the page is still the page.
-          tab === 'posts' && !cursor ? statuses.list({ pinned: true }).then((p) => p, (): Status[] => []) : [],
-        ])
-        return withPinned(pageByLastId(list), pinned)
+        // Both at once. A failure is no pins, also when the list fails first.
+        const pins = tab === 'posts' && !cursor
+          ? Promise.resolve(statuses.list({ pinned: true })).catch(() => null) : null
+        const page = pageByLastId(await statuses.list({
+          ...(tab === 'posts' ? { excludeReplies: true } : {}),
+          ...(tab === 'media' ? { onlyMedia: true } : {}),
+          ...(cursor ? { maxId: cursor } : {}),
+          ...(limit ? { limit } : {}),
+        }))
+        return pins ? withPinned(page, await pinsInTime(pins)) : page
       })
     },
 

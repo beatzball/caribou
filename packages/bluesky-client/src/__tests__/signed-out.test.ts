@@ -103,6 +103,19 @@ describe('signedOutProfilePage', () => {
     expect(asked).toEqual(['true', 'false', 'false'])
   })
 
+  it('a bad feed item costs itself only', async () => {
+    const { src } = source()
+    const real = src.xrpc.bind(src)
+    const answer: SignedOutSource['xrpc'] = async (method, params, call) => call === 'authorFeed'
+      ? { feed: [null, { post: null, reason: { $type: 'app.bsky.feed.defs#reasonPin' } }, { post: fx.alicePosts.plain }], cursor: 'c2' } as never
+      : real(method, params, call)
+    const page = await signedOutProfilePage({ ...src, xrpc: answer }, 'alice.example.com', { tab: 'posts' })
+    if (page.kind !== 'ok') throw new Error('expected ok')
+    expect(page.statuses.map((s) => s.id)).toEqual([fx.alicePosts.plain.uri])
+    expect(page.pinned).toEqual([])
+    expect(page.nextCursor).toBe('c2')
+  })
+
   it('the tab and cursor go to the author feed; an empty page ends the list', async () => {
     const { src } = source()
     const page = await signedOutProfilePage(src, 'alice.example.com', { tab: 'media', cursor: 'cursor-page-2' })

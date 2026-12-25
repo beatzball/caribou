@@ -89,7 +89,7 @@ describe('CaribouClient.fetchAccountStatuses', () => {
   }
 
   it('the first page of posts has the pinned posts apart, and once', async () => {
-    const asked = pins(() => HttpResponse.json([{ id: '2' }, { id: '5' }]))
+    const asked = pins(() => HttpResponse.json([{ id: '2', account: {} }, null, { id: '5', account: {} }]))
     const c = createCaribouClient(userKey, sessionSource())
     const page = await c.fetchAccountStatuses('42', { tab: 'posts' })
     expect(page.pinned!.map((s) => s.id)).toEqual(['2', '5'])
@@ -100,6 +100,18 @@ describe('CaribouClient.fetchAccountStatuses', () => {
     await c.fetchAccountStatuses('42', { tab: 'media' })
     expect(asked).toHaveLength(1)
   })
+
+  it.each([
+    ['never comes', () => new Promise<Response>(() => {})],
+    ['is an error object', () => HttpResponse.json({ error: 'down' })],
+    ['has only bad entries', () => HttpResponse.json([null, 5, { id: '7' }])],
+  ])('a pinned answer that %s costs the pins only', async (_name, answer) => {
+    pins(answer as () => Response)
+    const page = await createCaribouClient(userKey, sessionSource()).fetchAccountStatuses('42', { tab: 'posts' })
+    expect(page.map((s) => s.id)).toEqual(['9', '5'])
+    expect(page.pinned).toBeUndefined()
+    expect(page.nextCursor).toBe('5')
+  }, 4000)
 
   it('pinned posts that fail to load leave the page as it is', async () => {
     pins(() => HttpResponse.json({ error: 'down' }, { status: 503 }))

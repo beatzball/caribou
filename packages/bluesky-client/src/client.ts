@@ -829,10 +829,15 @@ export function createBlueskyClient(opts: BlueskyClientOptions): CaribouClient {
           actor: accountId, filter: author[tab], includePins: tab === 'posts' && !cursor,
           ...(cursor ? { cursor } : {}), ...(limit ? { limit } : {}),
         }))
-        return withPinned(
-          feedPage(data.feed, entries(data.feed.filter((e) => !isPin(e)), coverage), data.cursor),
-          entries(data.feed.filter(isPin), coverage),
-        )
+        const c = ctxFor(coverage)
+        const pinned: Status[] = []
+        // The split is in the guarded step: a bad item costs itself only.
+        const all = each(data.feed, (e) => e?.post?.uri ?? '', (e) => {
+          const status = mapFeedEntry(e, c)
+          if (isPin(e)) pinned.push(status)
+          return status
+        })
+        return withPinned(feedPage(data.feed, all.filter((s) => !pinned.includes(s)), data.cursor), pinned)
       })
     },
 

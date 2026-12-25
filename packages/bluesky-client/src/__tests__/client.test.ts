@@ -296,6 +296,16 @@ describe('accounts', () => {
     expect(agent.getAuthorFeed).toHaveBeenLastCalledWith({ actor: 'did:plc:bob', filter: 'posts_with_media', includePins: false })
   })
 
+  it('a bad feed item costs itself only', async () => {
+    const { agent, client } = setup()
+    const badPin = { post: null, reason: { $type: 'app.bsky.feed.defs#reasonPin' } }
+    agent.getAuthorFeed.mockResolvedValue({ data: { feed: [null, badPin, entry(2)], cursor: 'c2' } })
+    const res = await client.fetchAccountStatuses('did:plc:bob', { tab: 'posts' })
+    expect(res.map((s) => s.id)).toEqual([post(2).uri])
+    expect(res.pinned).toBeUndefined()
+    expect(res.nextCursor).toBe('c2')
+  })
+
   it('fetchRelationships asks 25 at a time and answers in the order asked', async () => {
     const { agent, client } = setup()
     agent.getProfiles.mockImplementation(async ({ actors }: { actors: string[] }) => ({

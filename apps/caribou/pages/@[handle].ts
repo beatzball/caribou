@@ -4,7 +4,7 @@ import { LitroPage, pageReset, type LitroLocation } from '@beatzball/litro/runti
 import { definePageData } from '@beatzball/litro'
 import { getQuery, getRouterParams, setResponseStatus } from 'h3'
 import { activeClient, activeUserKey } from '@beatzball/caribou-state'
-import type { Status } from '@beatzball/caribou-mastodon-client'
+import { pinsInTime } from '@beatzball/caribou-mastodon-client'
 import { resolveInstanceForRoute } from '../server/lib/resolve-instance.js'
 import { shellInfo } from '../server/lib/shell-info.js'
 import {
@@ -22,6 +22,7 @@ import { enterWithCache } from '../components/_page-cache.js'
 import {
   blueskyActor, didOfUserKey, decodeSegment, rendersBluesky, replaceDidRoute, routeKey, routeOf, routeSegment, stillOn,
 } from '../components/_bluesky-route.js'
+import { isWholePost } from '../components/_post-route.js'
 import { NO_UNAUTHENTICATED_NOTE } from '../components/_bluesky-moderation.js'
 import type { SignedOutProfile } from '@beatzball/caribou-bluesky-client/moderation'
 
@@ -88,11 +89,11 @@ export const pageData = definePageData<HandlePageData>(async (event) => {
       ? `${handle.slice(0, handle.lastIndexOf('@'))}@${resolution.instance}` : handle
     const account = await fetchAccountByHandle(acct, { instance: resolution.instance })
     const { instance } = resolution
-    const [rawStatuses, rawPinned] = await Promise.all([
-      fetchAccountStatuses(account.id, { instance, tab, maxId }),
-      // Extra: without them the page is still the page.
-      tab === 'posts' && maxId === undefined ? fetchPinnedStatuses(account.id, { instance }).catch((): Status[] => []) : [],
-    ])
+    // Both at once. A failure is no pins, also when the list fails first.
+    const pins = tab === 'posts' && maxId === undefined
+      ? fetchPinnedStatuses(account.id, { instance }).catch(() => null) : null
+    const rawStatuses = await fetchAccountStatuses(account.id, { instance, tab, maxId })
+    const rawPinned = pins ? (await pinsInTime(pins)).filter(isWholePost) : []
     // The fetcher never runs on the client; the dynamic import keeps the
     // jsdom-backed sanitizer out of the client bundle.
     const { sanitizeAccount, sanitizeStatus } = await import('../server/lib/sanitize.js')

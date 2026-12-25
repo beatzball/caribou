@@ -101,15 +101,30 @@ describe('/@[handle] pageData', () => {
       } as unknown as Parameters<typeof HandlePage.pageData.fetcher>[0]) as Ok
     }
 
+    const pin = (id: string, content: string) => ({ id, content, createdAt: '2024-01-01T00:00:00.000Z', account: { acct: 'alice' } })
+
     it('come first, clean, not a second time, and the cursor stays the last post the server sent', async () => {
       vi.mocked(fetchPinnedStatuses).mockResolvedValueOnce(
-        [{ id: '7', content: '<p>hi</p><script>x</script>' }] as Awaited<ReturnType<typeof fetchPinnedStatuses>>)
+        [pin('7', '<p>hi</p><script>x</script>')] as unknown as Awaited<ReturnType<typeof fetchPinnedStatuses>>)
       const page = await read()
       expect(page.pinned!.map((s) => s.id)).toEqual(['7'])
       expect(page.pinned![0]!.content).not.toContain('<script>')
       expect(page.statuses.map((s) => s.id)).toEqual(['99'])
       expect(page.nextCursor).toBe('7')
     })
+
+    it.each([
+      ['never comes', new Promise(() => {}), []],
+      ['is an error object', Promise.resolve({ error: 'down' }), []],
+      ['has a bad entry', Promise.resolve([null, { id: '5' }, pin('6', '')]), ['6']],
+    ])('an answer that %s costs those pins only', async (_name, answer, shown) => {
+      vi.mocked(fetchPinnedStatuses).mockReturnValueOnce(answer as ReturnType<typeof fetchPinnedStatuses>)
+      const page = await read()
+      expect(page.kind).toBe('ok')
+      expect(page.pinned!.map((s) => s.id)).toEqual(shown)
+      expect(page.statuses.map((s) => s.id)).toEqual(['99', '7'])
+      expect(page.nextCursor).toBe('7')
+    }, 4000)
 
     it('that fail to load do not fail the page', async () => {
       vi.mocked(fetchPinnedStatuses).mockRejectedValueOnce(new Error('503'))

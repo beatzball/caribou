@@ -243,10 +243,15 @@ export async function signedOutProfilePage(
     actor, filter: AUTHOR_FILTER[opts.tab], includePins: String(opts.tab === 'posts' && !opts.cursor), limit: String(PROFILE_PAGE_SIZE), cursor: opts.cursor,
   }, 'authorFeed')
   const ctx = context(defs)
-  const map = (entries: FeedViewPost[]) => each(entries, (e) => src.clean.status(signedOutStatus(mapFeedEntry(guardFeedEntry(e), ctx))))
-  const pinned = map(feed.feed.filter(isPin))
+  const pinned: Status[] = []
+  // The split is in the guarded step: a bad item costs itself only.
+  const all = each(feed.feed, (e) => {
+    const status = src.clean.status(signedOutStatus(mapFeedEntry(guardFeedEntry(e), ctx)))
+    if (isPin(e)) pinned.push(status)
+    return status
+  })
   const pinnedIds = new Set(pinned.map((s) => s.id))
-  const statuses = map(feed.feed.filter((e) => !isPin(e))).filter((s) => !pinnedIds.has(s.id))
+  const statuses = all.filter((s) => !pinnedIds.has(s.id))
   // An empty AppView page ends the list, even with a cursor (as in the client).
   const nextCursor = feed.feed.length > 0 ? feed.cursor ?? null : null
   return { kind: 'ok', account, statuses, pinned, nextCursor }

@@ -207,8 +207,10 @@ it adds the instance host to a local acct.
 
 **Pinned posts** are the first cards of a profile's Posts tab, marked
 "Pinned", and on its first page only. They come with that page (Mastodon: a
-second request with `pinned=true`, whose failure is ignored; Bluesky:
-`includePins`), so nothing is added above the posts later. A pinned post is
+second request with `pinned=true`; Bluesky: `includePins`), so nothing is
+added above the posts later. The Mastodon request can cost only the pins: a
+failure, a bad answer, or one more than a second after the posts is a page
+with no pins (`pinsInTime`). A pinned post is
 not shown again further down: the client, the server's page data and the
 profile store each leave it out of the list.
 
