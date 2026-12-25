@@ -1,0 +1,140 @@
+import { expect, test, type Page } from './_fixtures.js'
+import { NEWEST, USER_KEY, homeFeed, openHome, signInAt } from './_home-feed.js'
+
+const ago = (n: number) => Date.now() - n * 10 * 60_000
+const readTo = (behind: number) => ({ id: NEWEST - behind, at: ago(behind) })
+const cards = (page: Page) => page.locator('caribou-timeline caribou-status-card')
+const size = (page: Page) => page.locator('caribou-feed-size h2')
+const detail = (page: Page) => page.locator('caribou-feed-size p')
+const end = (page: Page) => page.locator('caribou-feed-end')
+const storedId = (page: Page) => page.evaluate((k) =>
+  (JSON.parse(localStorage.getItem(`caribou.prefs.${k}`) ?? '{}') as { homePlace?: { place: { id: string } } }).homePlace?.place.id ?? null, USER_KEY)
+
+test('Home says how much is new, ends there, and a reload shows the same', async ({ page }) => {
+  const { feed } = await homeFeed(page)
+  await signInAt(page, readTo(12))
+  await openHome(page)
+  await expect(size(page)).toHaveText('12 posts since you last caught up')
+  await expect(detail(page)).toHaveText('From 7 people, about 1 minute.')
+  await expect(cards(page)).toHaveCount(12)
+  expect(await storedId(page)).toBe(String(NEWEST - 12))
+  await end(page).scrollIntoViewIfNeeded()
+  await expect(end(page).getByRole('heading', { name: 'That is all of it.' })).toBeVisible()
+  await expect.poll(() => storedId(page)).toBe(String(NEWEST))
+  // Nothing older loads by itself.
+  expect(feed.requests).toBeLessThanOrEqual(2)
+  await page.reload()
+  await expect(cards(page)).toHaveCount(12)
+  await end(page).getByRole('button', { name: 'Show older posts' }).press('Enter')
+  await expect(cards(page).nth(12)).toBeVisible()
+  await expect(page.locator('caribou-timeline li').nth(13)).toBeFocused()
+})
+
+test('the number comes in place: no post moves, and no post is asked for twice', async ({ page }) => {
+  const { feed } = await homeFeed(page)
+  let hold = true
+  await page.route('**/api/v1/timelines/home*max_id*', async (route) => {
+    await expect.poll(() => hold).toBe(false)
+    await route.fallback()
+  })
+  await signInAt(page, readTo(150))
+  await openHome(page)
+  await expect(size(page)).toHaveText('At least 20 posts since you last caught up')
+  const top = () => cards(page).first().evaluate((el) => el.getBoundingClientRect().top)
+  const before = await top()
+  hold = false
+  await expect(size(page)).toHaveText('150 posts since you last caught up')
+  await expect(detail(page)).toHaveText(/^From 7 people, about \d+ minutes\.$/)
+  expect(await top()).toBe(before)
+  const requests = feed.requests
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await expect.poll(() => cards(page).count()).toBeGreaterThan(20)
+  expect(feed.requests).toBe(requests)
+})
+
+test('a long time away: the count stops at 400, and "Start from today" skips the rest', async ({ page }) => {
+  const midnight = new Date().setHours(0, 0, 0, 0)
+  // Three posts today, whatever the time is; the others before.
+  await homeFeed(page, { at: (id) => id > NEWEST - 3 ? Date.now() - (NEWEST - id) : midnight - (NEWEST - id) * 60_000 })
+  await signInAt(page, { id: 1, at: midnight - 9e8 })
+  await openHome(page)
+  await expect(size(page)).toHaveText('At least 400 posts since you last caught up')
+  await expect(detail(page)).toHaveText('That is a lot to read.')
+  await page.getByRole('button', { name: 'Start from today' }).press('Enter')
+  await expect(size(page)).toHaveText('3 posts today')
+  await expect(cards(page)).toHaveCount(3)
+  await expect(end(page)).toBeVisible()
+  await expect(page.locator('caribou-timeline li:focus')).toHaveCount(1)
+})
+
+test('Back from a post shows the same Home, and new posts wait', async ({ page }) => {
+  const { feed } = await homeFeed(page)
+  await signInAt(page, readTo(5))
+  await openHome(page)
+  await expect(cards(page)).toHaveCount(5)
+  await end(page).scrollIntoViewIfNeeded()
+  await expect.poll(() => storedId(page)).toBe(String(NEWEST))
+  await page.locator('caribou-nav-rail').getByRole('link', { name: 'Settings' }).first().click()
+  await expect(page).toHaveURL(/settings/)
+  feed.newest = NEWEST + 2
+  await page.goBack()
+  await expect(cards(page)).toHaveCount(5)
+  await page.getByRole('button', { name: '2 new posts' }).click()
+  await expect(cards(page)).toHaveCount(2)
+  await expect(size(page)).toHaveText('2 posts since you last caught up')
+  await expect(end(page)).toBeVisible()
+  // The reader has read them; a reload still shows the same two.
+  await expect.poll(() => storedId(page)).toBe(String(NEWEST + 2))
+  await page.reload()
+  await expect(cards(page)).toHaveCount(2)
+})
+
+test('the switch in Settings turns it off', async ({ page }) => {
+  const { feed } = await homeFeed(page)
+  await signInAt(page, readTo(150))
+  await page.goto('/settings')
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  const box = page.getByRole('checkbox', { name: 'Home stops where I last caught up' })
+  await expect(box).toBeChecked()
+  await box.uncheck()
+  await openHome(page)
+  await expect(cards(page).first()).toBeVisible()
+  await expect(size(page)).toHaveCount(0)
+  await expect(end(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  // The first page, and no read-ahead (a poll or the scroll sentinel may add one).
+  expect(feed.requests).toBeLessThanOrEqual(2)
+  expect(await storedId(page)).toBe(String(NEWEST - 150))
+})
+
+test('a sign-out removes the place', async ({ page }) => {
+  await homeFeed(page)
+  await page.route('**/api/signout*', (route) => route.fulfill({ json: {} }))
+  await signInAt(page, null)
+  await openHome(page)
+  await expect(size(page)).toHaveText('From here on, Home has an end')
+  expect(await storedId(page)).toBe(String(NEWEST))
+  await page.locator('caribou-nav-rail').getByRole('button', { name: /^Accounts/ }).click()
+  await page.locator('caribou-nav-rail caribou-menu.account button.signout-btn').click()
+  await page.waitForURL((url) => url.pathname === '/')
+  await page.waitForLoadState('load')
+  await expect.poll(() => page.evaluate((k) => localStorage.getItem(`caribou.prefs.${k}`), USER_KEY)).toBeNull()
+})
+
+for (const theme of ['dark', 'light']) {
+  test(`the size line and the end fit 320px at the largest text (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await homeFeed(page)
+    await signInAt(page, readTo(3), { theme })
+    await page.addInitScript(() => localStorage.setItem('caribou.textSize', 'xl'))
+    await openHome(page)
+    await expect(cards(page)).toHaveCount(3)
+    await end(page).scrollIntoViewIfNeeded()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    for (const el of [size(page), end(page).locator('h2'), end(page).locator('caribou-button')]) {
+      const box = (await el.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(320)
+    }
+  })
+}

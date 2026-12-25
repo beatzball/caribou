@@ -1,10 +1,11 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
-import { effect } from '@preact/signals-core'
+import { batch, effect, untracked } from '@preact/signals-core'
 import type { Status } from '@beatzball/caribou-mastodon-client'
 import {
-  activeClient, createKeepAlive, createTimelineStore, normalizeTagName, startPolling, type TimelineStore,
+  activeClient, activeUserKey, createKeepAlive, createTimelineStore, homeEndsOf, normalizeTagName, readPrefs,
+  startPolling, type TimelineStore,
 } from '@beatzball/caribou-state'
 import {
   createIntersectionObserver, type CaribouIntersectionObserver,
@@ -12,6 +13,9 @@ import {
 import './caribou-status-card.js'
 import './caribou-new-posts-banner.js'
 import './caribou-button.js'
+import './caribou-feed-size.js'
+import './caribou-feed-end.js'
+import { HomeVisit, type FeedSize } from './_home-visit.js'
 import { STALE_MS, isCachedSnapshot, trackUpdate } from './_page-cache.js'
 import { timelineFilterContext } from './_status-filter.js'
 import { findShell, isElsewhere, loadReaderViewFrom } from './_shell.js'
@@ -41,6 +45,8 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
 // shows its posts at once instead of fetching them again. The keep-alive
 // empties itself when the active account changes.
 const stores = createKeepAlive<TimelineStore>(12)
+// The visit to Home that goes with its kept store (README, "Home ends").
+const visits = new WeakMap<TimelineStore, HomeVisit>()
 
 // On a full page load the router mounts the page twice (README); the second
 // mount must not refetch what the first one has just loaded. The outlet is
@@ -134,7 +140,17 @@ export class CaribouTimeline extends LitElement {
   // block was, since the store no longer does.
   @state() private retrying: { older: boolean } | null = null
 
+  // Home only: the index of the first post under the end (-1: no end in the
+  // list), the line on top, and what the reader opened.
+  @state() private endAt = -1
+  @state() private size: FeedSize | null = null
+  @state() private offerToday = false
+  @state() private olderOpen = false
+
   private store: TimelineStore | null = null
+  private visit: HomeVisit | null = null
+  private endIo: CaribouIntersectionObserver | null = null
+  private observedEnd: unknown[] = []
   // The first page is from a server that is not the reader's (README, "Post
   // addresses"): the reader's client cannot page it.
   private elsewhere = false
@@ -161,6 +177,8 @@ export class CaribouTimeline extends LitElement {
     this.stopPolling = null
     this.io?.disconnect()
     this.observedSentinel = null
+    this.endIo?.disconnect()
+    this.observedEnd = []
     super.disconnectedCallback()
   }
 
@@ -190,6 +208,7 @@ export class CaribouTimeline extends LitElement {
     const kept = keep ? stores.get(keepKey) : undefined
     if (kept) {
       this.store = kept
+      this.visit = this.visitOf(kept)
       this.bind(kept)
       const old = Date.now() - kept.syncedAt.peek() > STALE_MS
       // The list is already there; what is new goes to the banner. A cached
@@ -213,10 +232,23 @@ export class CaribouTimeline extends LitElement {
       elsewhere: this.elsewhere,
     })
     if (keep) stores.set(keepKey, this.store)
+    if (keep) this.visit = this.visitOf(this.store)
     this.bind(this.store)
     // The server already paid for the first page when `initial` is set.
     if (!this.initial) void this.store.load()
     else this.loadReaderView(this.initial.statuses)
+  }
+
+  // The visit that goes with a kept Home store. None when the reader turned
+  // it off in Settings: Home then has no size line and no end.
+  private visitOf(store: TimelineStore): HomeVisit | null {
+    const reader = activeUserKey.peek()
+    if (this.kind !== 'home' || this.elsewhere || !reader || !homeEndsOf(readPrefs(reader))) return null
+    const kept = visits.get(store)
+    if (kept) return kept
+    const visit = new HomeVisit(reader, store, () => activeClient.peek()?.timelineOrder('home') ?? null)
+    visits.set(store, visit)
+    return visit
   }
 
   // The server fetched `initial` without the reader's token, so it has none
@@ -232,6 +264,9 @@ export class CaribouTimeline extends LitElement {
       // statuses this timeline does not show yet. So the array is a new
       // reference on every poll. Keep the old array unless an element
       // really changed, so a quiet poll does not even re-render the list.
+      const visit = this.visit
+      void store.statuses.value
+      if (visit) untracked(() => visit.begin())
       const statuses = store.statuses.value
       if (!sameItems(statuses, this.statuses)) this.statuses = statuses
       this.loading = store.loading.value
@@ -241,6 +276,13 @@ export class CaribouTimeline extends LitElement {
       this.nextCursor = store.nextCursor.value
       this.newPostsCount = store.newPostsCount.value
       this.newPostsGap = store.gap.value
+      if (visit) {
+        this.endAt = visit.end.value
+        const size = visit.size.value
+        if (JSON.stringify(size) !== JSON.stringify(this.size)) this.size = size
+        this.offerToday = visit.offerToday.value
+        this.olderOpen = visit.older.value
+      }
       this.canFetch = !this.elsewhere && activeClient.value !== null
     })
     if (this.kind === 'home') {
@@ -252,6 +294,7 @@ export class CaribouTimeline extends LitElement {
   }
 
   protected override updated() {
+    this.watchEnd()
     // The timeline has something to show: posts, an error, or the empty
     // notice. The loading screen of a forward from `/` to it goes (issue 142).
     // A feed is a tab of Home.
@@ -275,6 +318,42 @@ export class CaribouTimeline extends LitElement {
     if (!sentinel) return
     this.io ??= createIntersectionObserver(this.onSentinelIntersect)
     this.io.observe(sentinel)
+  }
+
+  // The end on the screen means that the reader has read down to it. After an
+  // Apply it can still be on the screen: a new observer reports it again.
+  private watchEnd() {
+    const end = this.renderRoot.querySelector('[data-end]')
+    const watch = [end, this.visit?.place.peek(), this.statuses[0]?.id]
+    if (sameItems(watch, this.observedEnd)) return
+    this.observedEnd = watch
+    this.endIo?.disconnect()
+    if (!end) return
+    this.endIo ??= createIntersectionObserver((e) => { if (e.isIntersecting) this.visit?.reached() })
+    this.endIo.observe(end)
+  }
+
+  // The button that had focus is gone: focus goes to the posts it showed.
+  // With no row there, it goes to the row before.
+  private async focusItem(index: number) {
+    await this.updateComplete
+    const list = this.renderRoot.querySelector('ul')
+    const target = (list?.children[index] ?? list?.children[index - 1] ?? list) as HTMLElement | null | undefined
+    target?.setAttribute('tabindex', '-1')
+    target?.focus()
+  }
+
+  private onShowOlder = () => {
+    if (!this.visit) return
+    const end = this.renderRoot.querySelector('[data-end]')
+    const at = end ? Array.from(end.parentElement!.children).indexOf(end) : 0
+    this.visit.older.value = true
+    void this.focusItem(at + 1)
+  }
+
+  private onStartFromToday = () => {
+    this.visit?.startFromToday()
+    void this.focusItem(0)
   }
 
   private onSentinelIntersect = async (entry: IntersectionObserverEntry) => {
@@ -304,7 +383,10 @@ export class CaribouTimeline extends LitElement {
   private onApplyNewPosts = async () => {
     const banner = this.renderRoot.querySelector('caribou-new-posts-banner')
     const hadFocus = !!banner && this.shadowRoot?.activeElement === banner
-    this.store?.applyNewPosts()
+    batch(() => {
+      this.store?.applyNewPosts()
+      this.visit?.applied()
+    })
     await this.updateComplete
     // Only recover the banner's focus. A programmatic apply must leave
     // the reader's work position alone, including on a gap replacement.
@@ -347,8 +429,8 @@ export class CaribouTimeline extends LitElement {
     // Else, after an older page, the first post that came in (or the last
     // one, when the page was empty); else the top of the list.
     const list = this.renderRoot.querySelector('ul')
-    const items = list?.children
-    const target = (older ? items?.[before] ?? items?.[before - 1] : null)
+    const items = Array.from(list?.children ?? []).filter((li) => !li.hasAttribute('data-end'))
+    const target = (older ? items[before] ?? items[before - 1] : null)
       ?? list ?? this.renderRoot.querySelector<HTMLElement>('.notice')
     if (!(target instanceof HTMLElement)) return
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
@@ -390,6 +472,14 @@ export class CaribouTimeline extends LitElement {
         : this.kind === 'feed' ? 'No posts in this feed yet.' : 'No posts yet.'
       return html`<div class="notice">${empty}</div>`
     }
+    // Home ends where the reader last caught up; `closed` keeps what is under
+    // the end behind its button.
+    const above = this.endAt === -1 ? shown : this.shownAbove(statuses, shown)
+    const ends = this.visit?.place.peek() != null && (this.endAt !== -1 || !hasMore)
+    const closed = this.endAt !== -1 && !this.olderOpen
+    const items: readonly (Status | null)[] = !ends ? shown
+      : closed ? [...above, null] : [...above, null, ...shown.slice(above.length)]
+    const none = this.size?.kind === 'exact' && this.size.posts === 0
     // Keyed by status id, and each card gets the status object itself. A
     // poll or a prepend therefore leaves every surviving card alone: same
     // key, same `.status` reference, no card update, no avatar re-fetch.
@@ -405,8 +495,13 @@ export class CaribouTimeline extends LitElement {
           ?many=${this.newPostsGap}
           @apply-new-posts=${this.onApplyNewPosts}
         ></caribou-new-posts-banner>
+        ${this.size && !none ? html`<caribou-feed-size .size=${this.size} ?offer=${this.offerToday}
+          @start-from-today=${this.onStartFromToday}></caribou-feed-size>` : nothing}
         <ul>
-          ${repeat(shown, (s) => s.id, (s) => this.contextOf(s)
+          ${repeat(items, (s) => s?.id ?? 'end', (s) => !s
+            ? html`<li data-end><caribou-feed-end ?none=${none} since=${this.size?.since ?? 'end'}
+              ?older=${closed && (hasMore || this.endAt < statuses.length)} @show-older=${this.onShowOlder}></caribou-feed-end></li>`
+            : this.contextOf(s)
             // A slice with context is one group, "Thread", inside its list
             // item (README, "Bluesky views").
             ? html`
@@ -418,7 +513,7 @@ export class CaribouTimeline extends LitElement {
               filter-context=${context}></caribou-status-card></li>
           `)}
         </ul>
-        ${failed && failedOlder
+        ${closed ? nothing : failed && failedOlder
           ? this.renderFailed()
           : hasMore
           ? html`<a href="?${this.net ? `net=${encodeURIComponent(this.net)}&` : ''}max_id=${encodeURIComponent(nextCursor!)}" rel="next" data-sentinel
@@ -439,6 +534,12 @@ export class CaribouTimeline extends LitElement {
       this.shownList = oneSlicePerThread(statuses)
     }
     return this.shownList
+  }
+
+  // The shown posts above the end. A thread is above it when its newest post is.
+  private shownAbove(statuses: readonly Status[], shown: readonly Status[]): readonly Status[] {
+    const newer = new Set(statuses.slice(0, this.endAt).map((s) => s.id))
+    return shown.filter((s) => newer.has(s.id))
   }
 
   // The root, a gap, and the parent of a Bluesky Home reply, oldest first.
