@@ -64,6 +64,28 @@ removes the link when the reader goes to another page: a phone's Share uses it.
 `public/robots.txt` lets crawlers in, but not to the API, sign-in, search or
 the older pages of a list, which each cost a request to another server.
 
+## The front page
+
+`/` shows the sign-in and, below it, up to six popular public posts. The
+server chooses them (`server/lib/front-posts.ts`), and every visitor gets the
+same ones: nothing about the reader is read or sent.
+
+1. **Sources.** `trends/statuses` of `FRONT_PAGE_SERVER` (docs/deploy.md) and
+   Bluesky's Discover feed. Three of each, one after the other. When one list
+   is short or missing, the other fills it up. The page names both sources.
+2. **Left out:** a post with a content warning, marked sensitive, a reply or a
+   boost, or not public; a Mastodon author with `noindex`, `indexable: false`
+   or `discoverable: false`; any Bluesky label on the post or its author,
+   which includes `!no-unauthenticated`. A quoted post follows the same rule.
+   Also a post with a field that is not what it should be, and only that post.
+3. **Time.** A page never waits for a list (`server/lib/front-lists.ts`). The
+   lists load when the server starts. A visit after 5 minutes asks for a new
+   one in the background, and shows the last one until it comes, for an hour
+   at most. After a failure, no request for one minute.
+4. **No list (yet):** the page has only the sign-in, and no error.
+5. A post is plain text with one still picture and a link to its page in
+   Caribou (`caribou-front-posts.ts`). It is not a full card, so `/` stays small.
+
 ## Pictures
 
 `picture(name)` in `components/_picture.ts` is a drawing for a state with

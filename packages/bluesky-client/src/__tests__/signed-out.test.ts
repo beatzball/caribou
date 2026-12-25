@@ -3,7 +3,7 @@ import type { Account, Status } from '@beatzball/caribou-mastodon-client'
 import * as fx from '../__fixtures__/ssr-appview.js'
 import {
   guardActor, guardFeedEntry, guardThreadNode, hiddenAccount, signedOutFollows, signedOutLabelDefs, signedOutProfilePage,
-  signedOutStatus, signedOutThread, type SignedOutCall, type SignedOutSource,
+  signedOutFeed, signedOutStatus, signedOutThread, type SignedOutCall, type SignedOutSource,
 } from '../signed-out.js'
 
 // The signed-out pages (README, "Signed-out pages"): the one copy of the
@@ -39,6 +39,24 @@ function expectNone(v: unknown, secrets: readonly string[]) {
   const text = JSON.stringify(v)
   for (const s of secrets) expect(text, s).not.toContain(s)
 }
+
+describe('signedOutFeed', () => {
+  it('maps a public feed; a hidden author, and one not proven visible, is only a marker', async () => {
+    const { src, cleaned } = source()
+    const feed = [fx.alicePosts.plain, { ...fx.alicePosts.plain, author: fx.hana }, { ...fx.alicePosts.plain, author: fx.pia }]
+    const asked: unknown[] = []
+    const xrpc = async <T>(method: string, params: Record<string, string | undefined>, call: SignedOutCall): Promise<T> => {
+      if (method !== 'app.bsky.feed.getFeed') return src.xrpc<T>(method, params, call)
+      asked.push(params)
+      return { feed: feed.map((post) => ({ post })) } as T
+    }
+    const posts = await signedOutFeed({ ...src, xrpc }, 'at://did:plc:x/app.bsky.feed.generator/y', 5)
+    expect(asked).toEqual([{ feed: 'at://did:plc:x/app.bsky.feed.generator/y', limit: '5' }])
+    expect(posts.map((p) => p.content !== '')).toEqual([true, false, false])
+    expect(cleaned.status).toBe(3)
+    expectNone(posts, ALL_SECRETS)
+  })
+})
 
 describe('signedOutFollows', () => {
   it.each([['followers', 'app.bsky.graph.getFollowers'], ['following', 'app.bsky.graph.getFollows']] as const)(
