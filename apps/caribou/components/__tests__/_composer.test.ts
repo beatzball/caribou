@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const ALICE = 'alice@example.social'
 const BOB = 'bob@example.social'
 
+const loadError = () => new TypeError('Failed to fetch dynamically imported module')
+
 async function setup() {
   vi.resetModules()
   const { activeUserKey } = await import('@beatzball/caribou-state')
@@ -14,9 +16,9 @@ async function setup() {
     requestIdleCallback: (run: () => void) => { idle.push(run) },
   })
   const idle: (() => void)[] = []
-  const settle: { ok: () => void; fail: () => void }[] = []
+  const settle: { ok: () => void; fail: (err?: unknown) => void }[] = []
   const load = vi.fn(() => new Promise<void>((resolve, reject) => {
-    settle.push({ ok: resolve, fail: () => reject(new TypeError('Failed to fetch dynamically imported module')) })
+    settle.push({ ok: resolve, fail: (err = loadError()) => reject(err as Error) })
   }))
   composer.startComposer(target as unknown as Window, load)
   const composes: unknown[] = []
@@ -54,30 +56,65 @@ describe('the compose dialog loads on first use', () => {
     expect(t.composes).toEqual([{ a: 1 }])
   })
 
-  it('sends an early press again once the dialog is there, with its detail, and only the first', async () => {
+  it('does not load for a reader who signed out before the page was idle, but for the next one', () => {
     t.activeUserKey.value = ALICE
-    const detail = { inReplyTo: { id: '1' } }
-    t.press(detail)
-    t.press({ second: true })
+    t.activeUserKey.value = null
+    t.idle[0]!()
+    expect(t.load).not.toHaveBeenCalled()
+    t.activeUserKey.value = BOB
+    t.idle[1]!()
+    expect(t.load).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the newest early press again, once, with its own detail', async () => {
+    t.activeUserKey.value = ALICE
+    const newest = { inReplyTo: { id: '2' } }
+    t.press({ inReplyTo: { id: '1' } })
+    t.press(newest)
     expect(t.load).toHaveBeenCalledTimes(1)
     t.composes.length = 0
     t.settle[0]!.ok()
     await t.flush()
-    expect(t.composes).toEqual([detail])
-    expect(t.composes[0]).toBe(detail)
+    expect(t.composes).toHaveLength(1)
+    expect(t.composes[0]).toBe(newest)
   })
 
-  it.each([
-    ['page', () => { t.target.location.href = 'https://caribou.example/public' }],
-    ['account', () => { t.activeUserKey.value = BOB }],
-  ])('drops an early press after a change of %s', async (_, change) => {
-    t.activeUserKey.value = ALICE
-    t.press({})
-    t.composes.length = 0
-    change()
-    t.settle[0]!.ok()
-    await t.flush()
-    expect(t.composes).toEqual([])
+  const goTo = (path: string) => {
+    t.target.location.href = `https://caribou.example${path}`
+    t.target.dispatchEvent(new Event('popstate'))
+  }
+  describe.each([
+    ['page', () => goTo('/public'), () => goTo('/home')],
+    ['account', () => { t.activeUserKey.value = BOB }, () => { t.activeUserKey.value = ALICE }],
+  ])('after a move to another %s', (_, leave, comeBack) => {
+    beforeEach(() => {
+      t.activeUserKey.value = ALICE
+      t.press({ old: true })
+      leave()
+      t.composes.length = 0
+    })
+
+    it('drops the old press', async () => {
+      t.settle[0]!.ok()
+      await t.flush()
+      expect(t.composes).toEqual([])
+    })
+
+    it('does not bring it back when the reader returns', async () => {
+      comeBack()
+      t.settle[0]!.ok()
+      await t.flush()
+      expect(t.composes).toEqual([])
+    })
+
+    it('opens a new press there', async () => {
+      const detail = { fresh: true }
+      t.press(detail)
+      t.composes.length = 0
+      t.settle[0]!.ok()
+      await t.flush()
+      expect(t.composes).toEqual([detail])
+    })
   })
 
   it('says so when a press cannot load it, and the next press tries again', async () => {
@@ -89,21 +126,49 @@ describe('the compose dialog loads on first use', () => {
     t.press({})
     expect(t.load).toHaveBeenCalledTimes(2)
   })
+})
 
-  it('hides a failed background load from the stale-build reload, but not one a press waits for', async () => {
-    const reload = vi.fn()
-    t.target.addEventListener('vite:preloadError', reload)
-    const fail = () => t.target.dispatchEvent(new Event('vite:preloadError'))
+describe('a failed background load and the stale-build reload', () => {
+  let t: Awaited<ReturnType<typeof setup>>
+  let seen: unknown[]
+  // As Vite does: the event, then the rejection with the same error.
+  const preloadError = (payload: unknown) =>
+    t.target.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload }))
+  const task = () => new Promise((r) => setTimeout(r, 0))
+
+  beforeEach(async () => {
+    t = await setup()
+    seen = []
+    t.target.addEventListener('vite:preloadError', (e) => seen.push((e as Event & { payload: unknown }).payload))
     t.activeUserKey.value = ALICE
     t.idle[0]!()
-    fail()
-    expect(reload).not.toHaveBeenCalled()
-    t.press({})
-    fail()
-    expect(reload).toHaveBeenCalledTimes(1)
-    t.settle.forEach((s) => s.fail())
-    await t.flush()
-    fail()
-    expect(reload).toHaveBeenCalledTimes(2)
+  })
+  afterEach(() => { t.activeUserKey.value = null })
+
+  it('hides its own failure', async () => {
+    const err = loadError()
+    preloadError(err)
+    t.settle[0]!.fail(err)
+    await task()
+    expect(seen).toEqual([])
+  })
+
+  it('passes on the failure of another chunk, once', async () => {
+    const other = loadError()
+    preloadError(other)
+    await task()
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toBe(other)
+  })
+
+  it.each([
+    ['a press', () => { t.press({}) }],
+    ['a redraft', () => { void t.composer.composerReady(t.load) }],
+  ])('hides nothing while %s waits for the dialog', (_, ask) => {
+    ask()
+    const err = loadError()
+    preloadError(err)
+    expect(seen).toEqual([err])
+    t.settle.forEach((s) => s.fail(err))
   })
 })

@@ -10,21 +10,49 @@ function countChunk(page: Page): () => number {
   return () => n
 }
 
+const defined = (page: Page) => page.evaluate(() => !!customElements.get('caribou-compose-dialog'))
+
+// Keeps each idle callback until `runIdle`. WebKit has none of its own; the
+// app uses this one there too.
+async function holdIdle(page: Page) {
+  await page.addInitScript(() => {
+    const held: (() => void)[] = []
+    Object.assign(window, {
+      requestIdleCallback: (run: () => void) => held.push(run),
+      __idle: held,
+    })
+  })
+}
+const idleCount = (page: Page) => page.evaluate(() => (window as unknown as { __idle: unknown[] }).__idle.length)
+const runIdle = (page: Page) => page.evaluate(() => {
+  for (const run of (window as unknown as { __idle: (() => void)[] }).__idle.splice(0)) run()
+})
+
 test('a signed-out reader never downloads it', async ({ page }) => {
+  await holdIdle(page)
   const loads = countChunk(page)
   await page.goto('/about')
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  await page.waitForLoadState('networkidle')
   await page.keyboard.press('n')
-  // Longer than the idle wait of a signed-in reader's page.
-  await page.waitForTimeout(1500)
+  await runIdle(page)
+  await page.waitForTimeout(500)
   expect(loads()).toBe(0)
+  expect(await defined(page)).toBe(false)
 })
 
-test('a signed-in reader gets it when the page is idle, without a press', async ({ page }) => {
+test('a signed-in reader gets it when the page is idle, and not before', async ({ page }) => {
+  await holdIdle(page)
+  const loads = countChunk(page)
   await signIn(page)
-  const chunk = page.waitForResponse((res) => CHUNK.test(res.url()))
   await homeWith(page, [status('s1', BOB)])
-  expect((await chunk).ok()).toBe(true)
+  await expect.poll(() => idleCount(page)).toBe(1)
+  await page.waitForLoadState('networkidle')
+  expect(loads()).toBe(0)
+  expect(await defined(page)).toBe(false)
+  await runIdle(page)
+  await expect.poll(() => defined(page)).toBe(true)
+  expect(loads()).toBe(1)
 })
 
 test('a press before it has loaded opens the dialog once it has, with focus in the text', async ({ page }) => {
