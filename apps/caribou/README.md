@@ -858,7 +858,9 @@ the timeline and the profile render the "Older posts" anchor while the list
 is empty and has a cursor, and the empty notice only at the real end. With a
 client, the anchor loads the next page in place until a post arrives or the
 list ends. The server and the first client render agree: both read the
-cursor.
+cursor. A page that fails shows its error and a Retry in the anchor's place,
+in both. On a profile's older page (`?max_id=`), empty reads "No older
+posts.", since the account can have newer ones.
 
 **Moderation on the card** (spec 7.4, `packages/bluesky-client` README).
 The card reads the newest copy's `bluesky.moderation` (status cache first,

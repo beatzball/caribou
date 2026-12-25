@@ -107,6 +107,7 @@ export function createProfileStore(
     const anchor = cursor.value
     if (!anchor) return
     loading.value = true
+    error.value = null
     try {
       const [page, source] = await runFetch(anchor)
       for (const s of page) cacheStatus(s, source)

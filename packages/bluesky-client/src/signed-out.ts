@@ -213,6 +213,10 @@ function each<T>(items: readonly T[], map: (item: T) => Status): Status[] {
 
 export type SignedOutTab = 'posts' | 'replies' | 'media'
 
+// As many as a Mastodon profile page has. The AppView's own default is 50,
+// which makes the server's HTML more than twice the size.
+const PROFILE_PAGE_SIZE = 20
+
 const AUTHOR_FILTER = { posts: 'posts_no_replies', replies: 'posts_with_replies', media: 'posts_with_media' } as const
 
 export type SignedOutProfile =
@@ -236,7 +240,7 @@ export async function signedOutProfilePage(
     bluesky: { ...mapped.bluesky!, moderation: moderate({ kind: 'profile', view }, undefined, LOGGED_OUT_PREFS, defs) },
   })
   const feed = await src.xrpc<{ feed: FeedViewPost[]; cursor?: string }>('app.bsky.feed.getAuthorFeed', {
-    actor, filter: AUTHOR_FILTER[opts.tab], includePins: 'false', cursor: opts.cursor,
+    actor, filter: AUTHOR_FILTER[opts.tab], includePins: 'false', limit: String(PROFILE_PAGE_SIZE), cursor: opts.cursor,
   }, 'authorFeed')
   const ctx = context(defs)
   const statuses = each(feed.feed, (e) => src.clean.status(signedOutStatus(mapFeedEntry(guardFeedEntry(e), ctx))))

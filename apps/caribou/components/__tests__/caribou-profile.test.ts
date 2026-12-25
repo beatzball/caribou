@@ -59,6 +59,10 @@ function signIn(): NonNullable<typeof activeClient.value> {
   return activeClient.value!
 }
 
+const retryOf = (el: CaribouProfile) => el.shadowRoot!
+  .querySelector<HTMLElement & { loading: boolean }>('.posts-failed caribou-button[data-action="retry"]')
+const emptyOf = (el: CaribouProfile) => el.shadowRoot!.querySelector('.empty')?.textContent?.trim() ?? null
+
 afterEach(() => {
   document.body.replaceChildren()
   activeUserKey.value = null
@@ -167,6 +171,55 @@ describe('<caribou-profile> — without initial (own profile)', () => {
     await mount({ initial: initialOf([STATUS], '210') })
     expect(lookup).not.toHaveBeenCalled()
     expect(list).not.toHaveBeenCalled()
+  })
+})
+
+describe('<caribou-profile> — no posts, or a failed first page', () => {
+  it.each([
+    ['posts', 'No posts yet.'], ['replies', 'No posts or replies yet.'], ['media', 'No media yet.'],
+  ] as const)('the %s tab of an account with none says so', async (tab, text) => {
+    const el = await mount({ tab, initial: { ...initialOf([]), tab } })
+    expect(emptyOf(el)).toBe(text)
+    expect(retryOf(el)).toBeNull()
+  })
+
+  // Signed out, the last "Older posts" link can lead to an empty page of an
+  // account that does have posts.
+  it('an empty older page does not say the account has no posts', async () => {
+    const el = await mount({ initial: { ...initialOf([]), older: true } })
+    expect(emptyOf(el)).toBe('No older posts.')
+  })
+
+  it('says nothing while there are posts, or a page behind an empty one', async () => {
+    expect(emptyOf(await mount({ initial: initialOf([STATUS]) }))).toBeNull()
+    expect(emptyOf(await mount({ initial: initialOf([], 'tok:a') }))).toBeNull()
+  })
+
+  it('a failed first page shows the header, the error and Retry, never "no posts"', async () => {
+    const client = signIn()
+    vi.spyOn(client, 'lookupAccount').mockResolvedValue(ACCOUNT)
+    const list = vi.spyOn(client, 'fetchAccountStatuses').mockRejectedValue(new Error('no answer'))
+    const el = await mount({})
+    expect(el.shadowRoot!.querySelector('caribou-profile-header')).not.toBeNull()
+    expect(el.shadowRoot!.querySelector('[role="alert"]')!.textContent).toBe('no answer')
+    expect(emptyOf(el)).toBeNull()
+
+    list.mockResolvedValue(pageOf([STATUS]))
+    retryOf(el)!.focus()
+    retryOf(el)!.click()
+    await flush()
+    await el.updateComplete
+    expect(cards(el)).toHaveLength(1)
+    expect(retryOf(el)).toBeNull()
+    expect(el.shadowRoot!.activeElement).toBe(el.shadowRoot!.querySelector('.posts ul'))
+  })
+
+  it('an error with no message still says something', async () => {
+    const client = signIn()
+    vi.spyOn(client, 'lookupAccount').mockResolvedValue(ACCOUNT)
+    vi.spyOn(client, 'fetchAccountStatuses').mockRejectedValue(new Error(''))
+    const el = await mount({})
+    expect(el.shadowRoot!.querySelector('[role="alert"]')!.textContent).toBe("Couldn't load posts.")
   })
 })
 
@@ -368,21 +421,76 @@ describe('<caribou-profile> — pagination', () => {
     expect(observer.targets).toEqual([next])
   })
 
-  // The profile shows no error state, so the link stays in view after a
-  // failed load. A fresh report would retry the failing request without end.
-  it('signed in: does not observe again after a failed load', async () => {
+  // The error and its Retry take the link's place, so no fresh report can
+  // retry the failing request without end.
+  it('signed in: a failed older page shows the error and Retry below the posts, and asks once', async () => {
     const observers = stubIntersectionObserver()
     const client = signIn()
-    const list = vi.spyOn(client, 'fetchAccountStatuses').mockRejectedValue(new Error('429'))
+    const list = vi.spyOn(client, 'fetchAccountStatuses').mockRejectedValue(new Error('no answer'))
     const el = await mount({ initial: initialOf([STATUS], '210') })
     const next = sentinelOf(el)!
-    const observer = watching(observers, next)!
-    observer.callback([{ isIntersecting: true, target: next }])
+    watching(observers, next)!.callback([{ isIntersecting: true, target: next }])
     await flush()
     await el.updateComplete
     expect(list).toHaveBeenCalledTimes(1)
-    expect(observer.observeCalls).toBe(1)
-    expect(sentinelOf(el)).toBe(next)
+    expect(sentinelOf(el)).toBeNull()
+    expect(observers.every((o) => o.targets.length === 0)).toBe(true)
+    expect(cards(el)).toHaveLength(1)
+    const failed = el.shadowRoot!.querySelector('ul + .posts-failed')!
+    expect(failed.querySelector('[role="alert"]')!.textContent).toBe('no answer')
+    expect(retryOf(el)!.textContent!.trim()).toBe('Retry')
+  })
+
+  it('signed in: Retry of an older page keeps its place, then moves focus to the first new post', async () => {
+    const observers = stubIntersectionObserver()
+    const client = signIn()
+    const list = vi.spyOn(client, 'fetchAccountStatuses').mockRejectedValue(new Error('no answer'))
+    const el = await mount({ initial: initialOf([STATUS], '210') })
+    const next = sentinelOf(el)!
+    watching(observers, next)!.callback([{ isIntersecting: true, target: next }])
+    await flush()
+    await el.updateComplete
+
+    // Fails again: the same button, still focused, and the alert text comes
+    // back so that a screen reader says it again.
+    const button = retryOf(el)!
+    button.focus()
+    button.click()
+    await el.updateComplete
+    expect(button.loading).toBe(true)
+    expect(el.shadowRoot!.querySelector('[role="alert"]')!.textContent).toBe('')
+    await flush()
+    await el.updateComplete
+    expect(retryOf(el)).toBe(button)
+    expect(button.loading).toBe(false)
+    expect(el.shadowRoot!.activeElement).toBe(button)
+    expect(el.shadowRoot!.querySelector('[role="alert"]')!.textContent).toBe('no answer')
+
+    list.mockResolvedValue(pageOf([status('209')]))
+    button.click()
+    await flush()
+    await el.updateComplete
+    expect(list.mock.calls.map((c) => c[1].cursor)).toEqual(['210', '210', '210'])
+    expect(cards(el).map((c) => c.dataset.statusId)).toEqual(['210', '209'])
+    expect(retryOf(el)).toBeNull()
+    expect(el.shadowRoot!.activeElement).toBe(el.shadowRoot!.querySelectorAll('ul > li')[1])
+    // Paging goes on: the link is back, and watched.
+    expect(watching(observers, sentinelOf(el))).toBeDefined()
+  })
+
+  it('a failed older page is a plain link again once the reader cannot page in place', async () => {
+    const observers = stubIntersectionObserver()
+    const client = signIn()
+    vi.spyOn(client, 'fetchAccountStatuses').mockRejectedValue(new Error('no answer'))
+    const el = await mount({ initial: initialOf([STATUS], '210') })
+    const next = sentinelOf(el)!
+    watching(observers, next)!.callback([{ isIntersecting: true, target: next }])
+    await flush()
+    activeUserKey.value = null
+    await el.updateComplete
+    expect(retryOf(el)).toBeNull()
+    expect(sentinelOf(el)!.getAttribute('href')).toBe('/@alice@example.social?tab=posts&max_id=210')
+    expect(clickIsPrevented(sentinelOf(el)!)).toBe(false)
   })
 
   it('signed in: does not start a second load while one is running', async () => {
