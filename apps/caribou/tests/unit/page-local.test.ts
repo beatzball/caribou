@@ -137,8 +137,10 @@ describe('<page-local> render', () => {
     const el = await mount({ kind: 'error', message: 'upstream 503', shell: { instance: 'example.social' } })
     const alert = el.shadowRoot!.querySelector('article[role="alert"]')!
     expect(alert.textContent).toContain("Couldn't load /local.")
-    expect(alert.querySelector('litro-link')!.getAttribute('href')).toBe('/local')
-    expect(alert.querySelector('litro-link')!.textContent).toBe('Retry')
+    // A plain link: a <litro-link> to the page it is on does nothing.
+    expect(alert.querySelector('litro-link')).toBeNull()
+    expect(alert.querySelector('a')!.getAttribute('href')).toBe('/local')
+    expect(alert.querySelector('a')!.textContent).toBe('Retry')
     expect(el.shadowRoot!.querySelector('caribou-app-shell')!.getAttribute('instance')).toBe('example.social')
   })
 
