@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const ask = vi.hoisted(() => vi.fn())
 const resolve = vi.hoisted(() => vi.fn())
 vi.mock('../upstream-fetch.js', async (original) => ({ ...await original<object>(), fetchUpstream: ask }))
-vi.mock('../handle-resolver.js', async (original) => ({ ...await original<object>(), getHandleResolver: () => ({ resolve }) }))
+vi.mock('../handle-resolver.js', async (original) => ({ ...await original<object>(), getHandleResolver: () => ({ find: resolve }) }))
 import { checkSigninName } from '../signin-check.js'
 
 const reply = (status: number, body: unknown = {}) => ({ status, ok: status === 200, retryAfter: null, body: JSON.stringify(body) })
@@ -35,11 +35,24 @@ describe('checkSigninName', () => {
     ['another site', () => Promise.resolve(reply(200, { hello: 1 }))],
     ['no object', () => Promise.resolve(reply(200, null))],
     ['a page', () => Promise.resolve({ ...reply(200), body: '<html>' })],
-    ['a failure', () => Promise.reject(new Error('down'))],
-    ['a refusal', () => Promise.resolve(reply(403))],
   ])('%s is not a Mastodon server', async (_name, answer) => {
     ask.mockImplementation(answer)
+    expect(await checkSigninName('home.zz')).toEqual({ mastodon: false, bluesky: false })
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['a failure', () => Promise.reject(new Error('timeout'))],
+    ...[401, 403, 429, 500, 503].map((s) => [`a ${s}`, () => Promise.resolve(reply(s))] as [string, () => Promise<unknown>]),
+  ])('%s cannot tell', async (_name, answer) => {
+    ask.mockImplementation(answer)
+    resolve.mockResolvedValue(undefined)
+    expect(await checkSigninName('home.zz')).toEqual({ mastodon: null, bluesky: null })
     resolve.mockRejectedValue(new Error('busy'))
+    expect(await checkSigninName('home.zz')).toEqual({ mastodon: null, bluesky: null })
+  })
+
+  it('a name with no address is a sure no', async () => {
+    ask.mockRejectedValue(Object.assign(new Error('x'), { code: 'ENOTFOUND' }))
     expect(await checkSigninName('home.zz')).toEqual({ mastodon: false, bluesky: false })
   })
 

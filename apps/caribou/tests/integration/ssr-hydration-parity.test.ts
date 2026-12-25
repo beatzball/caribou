@@ -77,7 +77,7 @@ describe('hydration parity — the server renders no client-only state', () => {
   it('the sign-in form renders idle, and says what to do without JavaScript', async () => {
     const out = await ssrMarkup(html`<caribou-signin-form></caribou-signin-form>`)
     expect(out).toContain('<label for="account">Your handle, or your server</label>')
-    expect(out).toMatch(/<input id="account" name="account" type="text"/)
+    expect(out).toMatch(/<input id="account" type="text"/)
     expect(out).toContain('Continue')
     expect(out).toContain('To sign in, turn on JavaScript.')
     expect(out).not.toContain('Connecting')

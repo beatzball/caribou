@@ -1,32 +1,50 @@
-import { createRequestLimits, getHandleResolver, normalizeHandle } from './handle-resolver.js'
+import { cannotTell, createRequestLimits, getHandleResolver, normalizeHandle } from './handle-resolver.js'
+import { GuardRefusal, isDnsNotFound } from './ssrf-guard.js'
 import { PAGE_TIMEOUT_MS, fetchUpstream, normalizeHost, parseJson } from './upstream-fetch.js'
 
 /** One count for a client's checks and starts: each can ask another server. */
 export const signinLimits = createRequestLimits({ perMinute: 30 })
 
-/** What a name that a reader typed is. Both can be true, and both false. */
-export interface SigninCheck { mastodon: boolean; bluesky: boolean }
+/**
+ * What a name that a reader typed is. Both can be true, and both false. Null:
+ * could not tell (no answer in time, a refusal, a failure). That is not a
+ * "no", so the form asks the reader then.
+ */
+export interface SigninCheck { mastodon: boolean | null; bluesky: boolean | null }
 
 // Every server with Mastodon's API has one of these. v1 is the old one.
-async function hasMastodonApi(host: string): Promise<boolean> {
+async function hasMastodonApi(host: string): Promise<boolean | null> {
   try {
     for (const path of ['/api/v2/instance', '/api/v1/instance']) {
       const res = await fetchUpstream(`https://${host}${path}`, { timeoutMs: PAGE_TIMEOUT_MS })
       if (res.status === 404) continue
-      if (!res.ok) return false
-      const about = parseJson<{ domain?: unknown; uri?: unknown } | null>(res.body)
-      return typeof about?.domain === 'string' || typeof about?.uri === 'string'
+      if (!res.ok) return cannotTell(res.status) ? null : false
+      return isInstance(res.body)
     }
-  } catch { /* no such server, or it does not answer */ }
-  return false
+    return false
+  } catch (err) {
+    // No such host, or an address this server does not ask: a sure no.
+    return isDnsNotFound(err) || err instanceof GuardRefusal ? false : null
+  }
 }
 
-async function isBlueskyHandle(name: string): Promise<boolean> {
-  const handle = normalizeHandle(name)
+function isInstance(body: string): boolean {
   try {
-    return handle !== null && await getHandleResolver().resolve(handle) !== null
+    const about = parseJson<{ domain?: unknown; uri?: unknown } | null>(body)
+    return typeof about?.domain === 'string' || typeof about?.uri === 'string'
   } catch {
-    return false
+    return false // some other site's page
+  }
+}
+
+async function isBlueskyHandle(name: string): Promise<boolean | null> {
+  const handle = normalizeHandle(name)
+  if (!handle) return false
+  try {
+    const did = await getHandleResolver().find(handle)
+    return did === undefined ? null : did !== null
+  } catch {
+    return null // every lookup slot is taken
   }
 }
 

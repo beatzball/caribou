@@ -36,9 +36,23 @@ const mounted = new Set<CaribouSigninForm>()
  */
 let focusRestored = false
 
-// Each sign-in takes a number. One that the reader has left behind (new text,
-// Back from the page cache) may answer late, and then changes nothing.
-let run = 0
+// The sign-in on its way. New text, leaving the page, and Back from the page
+// cache end it: a late answer then moves nobody and changes nothing.
+let current: AbortController | null = null
+// It settles when the last sign-in did. The next one waits for it: two starts
+// at a time would replace each other's sign-in cookie.
+let last: Promise<unknown> = Promise.resolve()
+// The browser loads the other server's page now, and this page still shows.
+let leaving = false
+
+function endSignin(): void {
+  current?.abort()
+  current = null
+  leaving = false
+}
+
+/** The browser is on its way to the other server. A link must be a full page load to take its place. */
+export const signinLeaving = (): boolean => leaving
 
 function update(change: Partial<Shared>): void {
   shared = { ...shared, ...change }
@@ -49,7 +63,8 @@ function update(change: Partial<Shared>): void {
 export function resetSignin(): void {
   shared = { ...IDLE }
   focusRestored = false
-  run++
+  endSignin()
+  last = Promise.resolve()
 }
 
 /** The page element `start` is in: the child of `<litro-outlet>`, across shadow roots. */
@@ -62,57 +77,89 @@ function routedPage(start: Node): Element | null {
   return null
 }
 
-const post = (path: string, body: unknown) => fetch(path, {
+const post = (path: string, body: unknown, signal: AbortSignal) => fetch(path, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
+  signal,
 })
 
 const TOO_MANY = 'Too many tries. Wait a minute and try again.'
 const INCOMPLETE = 'Type the full handle, like @alice@example.social or alice.bsky.social, or the name of your server.'
 
-/** Goes to the reader's server. Answers only when that failed, with the message. */
-async function startMastodon(server: string, add: boolean): Promise<string | null> {
+function leaveFor(url: string): void {
+  leaving = true
+  location.href = url
+}
+
+/** Goes to the reader's server, or answers the message why not. */
+async function startMastodon(server: string, add: boolean, signal: AbortSignal): Promise<string | null> {
   try {
-    const res = await post('/api/signin/start', add ? { server, add: true } : { server })
+    const res = await post('/api/signin/start', add ? { server, add: true } : { server }, signal)
     if (res.status === 429) return TOO_MANY
-    if (!res.ok) return `Could not reach ${server}. Check the spelling and try again.`
+    if (!res.ok) {
+      // The server of a handle can have another name than the handle says.
+      const fromHandle = readSigninTarget(shared.text).kind === 'mastodon'
+      return `Could not reach ${server}. Check the spelling${fromHandle ? ', or type the name of your server.' : ' and try again.'}`
+    }
     const { authorizeUrl } = (await res.json()) as { authorizeUrl: string }
-    location.href = authorizeUrl
+    if (!signal.aborted) leaveFor(authorizeUrl)
     return null
   } catch {
     return 'Network error — try again.'
   }
 }
 
-/** Which network `host` is on, when exactly one says yes. */
-async function checkNetwork(host: string): Promise<SigninNetwork | null> {
+function startBluesky(account: string, signal: AbortSignal): Promise<string | null> {
+  const ended = new Promise<null>((r) => { signal.addEventListener('abort', () => r(null), { once: true }) })
+  return Promise.race([startBlueskySignIn(account, { signal, navigate: leaveFor }), ended])
+}
+
+/** Which network `host` is on: one says yes and the other no. Null when that is not sure. */
+async function checkNetwork(host: string, signal: AbortSignal): Promise<SigninNetwork | null> {
   try {
-    const res = await post('/api/signin/check', { name: host })
+    const res = await post('/api/signin/check', { name: host }, signal)
     if (!res.ok) return null
-    const { mastodon, bluesky } = (await res.json()) as { mastodon?: boolean; bluesky?: boolean }
-    return mastodon === bluesky ? null : mastodon ? 'mastodon' : 'bluesky'
+    const { mastodon, bluesky } = (await res.json()) as { mastodon?: boolean | null; bluesky?: boolean | null }
+    if (mastodon === true && bluesky === false) return 'mastodon'
+    return mastodon === false && bluesky === true ? 'bluesky' : null
   } catch {
     return null
   }
 }
 
-async function go(add: boolean): Promise<void> {
-  if (shared.busy) return
-  let target = settleTarget(readSigninTarget(shared.text), shared.network)
-  if (target.kind === 'empty' || target.kind === 'incomplete') return update({ error: INCOMPLETE })
-  const mine = ++run
-  update({ busy: true, error: null })
-  if (target.kind === 'unclear') {
-    const network = await checkNetwork(target.host)
-    if (mine !== run) return
+async function signin(text: string, chosen: SigninNetwork | null, add: boolean, signal: AbortSignal): Promise<void> {
+  const typed = readSigninTarget(text)
+  let network = chosen
+  if (typed.kind === 'unclear' && !network) {
+    network = await checkNetwork(typed.host, signal)
+    if (signal.aborted) return
     if (!network) return update({ busy: false, asking: true })
     update({ network })
-    target = settleTarget(target, network)
   }
-  const error = target.kind === 'mastodon' ? await startMastodon(target.server, add)
-    : target.kind === 'bluesky' ? await startBlueskySignIn(target.account) : null
-  if (mine === run) update({ busy: false, error })
+  const target = settleTarget(typed, network)
+  const error = target.kind === 'mastodon' ? await startMastodon(target.server, add, signal)
+    : target.kind === 'bluesky' ? await startBluesky(target.account, signal) : null
+  // Without an error the other page is on its way: the form stays busy.
+  if (signal.aborted || error === null) return
+  leaving = false
+  // The answer for a name that can be both may be the wrong one: ask again.
+  update({ busy: false, error, ...(typed.kind === 'unclear' ? { network: null, asking: true } : {}) })
+}
+
+async function go(add: boolean): Promise<void> {
+  if (shared.busy) return
+  const { text, network } = shared
+  if (['empty', 'incomplete'].includes(readSigninTarget(text).kind)) return update({ error: INCOMPLETE })
+  endSignin()
+  const { signal } = current = new AbortController()
+  update({ busy: true, error: null, asking: false })
+  const before = last
+  last = (async () => {
+    await before
+    if (!signal.aborted) await signin(text, network, add, signal)
+  })()
+  await last
 }
 
 /**
@@ -175,7 +222,11 @@ export class CaribouSigninForm extends LitElement {
   override disconnectedCallback() {
     mounted.delete(this)
     // The reader left the page: a message about the last try goes with it.
-    if (mounted.size === 0) shared = { ...shared, error: null, asking: false }
+    // So does a sign-in on its way (a router swap has a second form mounted).
+    if (mounted.size === 0) {
+      endSignin()
+      shared = { ...shared, error: null, asking: false, busy: false }
+    }
     window.removeEventListener('pageshow', this.onPageshow)
     clearTimeout(this._speak)
     this._shown?.disconnect()
@@ -191,7 +242,7 @@ export class CaribouSigninForm extends LitElement {
    */
   private onPageshow = (e: Event) => {
     if (!(e as PageTransitionEvent).persisted) return
-    run++
+    endSignin()
     update({ busy: false })
   }
 
@@ -239,19 +290,31 @@ export class CaribouSigninForm extends LitElement {
   }
 
   private onInput = () => {
-    // New text is a new question: an answer on its way is for the old one.
-    if (shared.busy) run++
+    // New text is a new question: a sign-in on its way is for the old one,
+    // also when the browser loads the other page already.
+    if (leaving) window.stop()
+    endSignin()
     update({ text: this.input.value, network: null, asking: false, error: null, busy: false })
+    this.quiet()
+    this._speak = setTimeout(this.speak, 700)
+  }
+
+  private quiet() {
     clearTimeout(this._speak)
-    this._speak = setTimeout(() => {
-      this.spoken = this.renderRoot.querySelector('.next')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-    }, 700)
+    this.spoken = ''
+  }
+
+  // Only the part that shows: the text for a page without JavaScript is hidden.
+  private speak = () => {
+    this.spoken = this.renderRoot.querySelector('.needs-script')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
   }
 
   private onSubmit = (e: SubmitEvent) => {
     e.preventDefault()
     // A browser can fill the field with no `input` event.
     if (this.input.value !== shared.text) this.onInput()
+    // An error and a question speak for themselves.
+    this.quiet()
     void go(this.add).then(async () => {
       await this.updateComplete
       if (!this.isConnected) return
@@ -261,13 +324,27 @@ export class CaribouSigninForm extends LitElement {
   }
 
   private choose(network: SigninNetwork) {
-    update({ network, asking: false })
-    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('#go')?.focus())
+    update({ network, asking: false, error: null })
+    void this.updateComplete.then(() => {
+      this.speak()
+      this.renderRoot.querySelector<HTMLElement>('#go')?.focus()
+    })
+  }
+
+  private renderQuestion(host: string, url: boolean) {
+    const answers: [string, SigninNetwork, string][] = [
+      ['is-mastodon', 'mastodon', 'My Mastodon server'], ['is-bluesky', 'bluesky', 'My Bluesky handle'],
+      ...(url ? [['is-server', 'bluesky-server', 'My Bluesky server'] as [string, SigninNetwork, string]] : []),
+    ]
+    return html`<p id="ask">What is <b>${host}</b>?</p>
+      <div class="choice" role="group" aria-labelledby="ask">${answers.map(([id, network, words]) =>
+        html`<caribou-button id=${id} @click=${() => this.choose(network)}>${words}</caribou-button>`)}</div>`
   }
 
   private renderNext(target: SigninTarget) {
     const { asking, error } = this.live ? shared : IDLE
-    if (error) return html`<p role="alert">${error}</p>`
+    const alert = error ? html`<p role="alert">${error}</p>` : nothing
+    if (error && !asking) return alert
     switch (target.kind) {
       case 'mastodon':
         return html`<p><b>${target.server}</b> opens, and you sign in there. Caribou does not see your password.</p>`
@@ -275,11 +352,7 @@ export class CaribouSigninForm extends LitElement {
         return html`<p>You sign in as <b>${target.account}</b> on Bluesky. Caribou does not see your password.</p>`
       case 'unclear':
         if (!asking) return html`<p>Caribou checks if <b>${target.host}</b> is a Mastodon server or on Bluesky when you continue.</p>`
-        return html`<p id="ask">What is <b>${target.host}</b>?</p>
-          <div class="choice" role="group" aria-labelledby="ask">
-            <caribou-button id="is-mastodon" @click=${() => this.choose('mastodon')}>My Mastodon server</caribou-button>
-            <caribou-button id="is-bluesky" @click=${() => this.choose('bluesky')}>${target.url ? 'My Bluesky server' : 'My Bluesky handle'}</caribou-button>
-          </div>`
+        return [alert, this.renderQuestion(target.host, target.url)]
       case 'incomplete':
         return html`<p>Go on: type the full handle, or the name of your server.</p>`
       case 'empty':
@@ -293,11 +366,13 @@ export class CaribouSigninForm extends LitElement {
     const to = target.kind === 'mastodon' ? ` to ${target.server}` : target.kind === 'bluesky' ? ' to Bluesky' : ''
     // The form has no action: a sign-in ends with a script that keeps the
     // session in this browser, so without JavaScript it has nowhere to go.
+    // Enter sends it all the same: the field has no name, so that the browser
+    // does not put the text into the address.
     // Enter submits only while this is the form's one text field.
     return html`
       <form novalidate @submit=${this.onSubmit} @focusin=${this.onFocusin}>
         <label for="account">Your handle, or your server</label>
-        <input id="account" name="account" type="text" autocomplete="username" autocapitalize="none" autocorrect="off"
+        <input id="account" type="text" autocomplete="username" autocapitalize="none" autocorrect="off"
           spellcheck="false" placeholder="@alice@example.social" aria-describedby="next" @input=${this.onInput} />
         <div class="next" id="next">
           <p class="no-script">To sign in, turn on JavaScript. You can read without it.</p>

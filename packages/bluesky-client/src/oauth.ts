@@ -27,7 +27,7 @@ export interface BlueskyOAuthConfig {
 }
 
 /** The parts of the SDK client this module calls. Tests pass a fake. */
-export type OAuthLike = Pick<BrowserOAuthClient, 'signIn' | 'initCallback' | 'restore' | 'revoke'>
+export type OAuthLike = Pick<BrowserOAuthClient, 'authorize' | 'abortRequest' | 'initCallback' | 'restore' | 'revoke'>
   & Partial<Pick<BrowserOAuthClient, 'readCallbackParams'>>
 
 /** IndexedDB cannot be opened (some private windows). */
@@ -207,11 +207,15 @@ interface SignInState {
 /**
  * Starts a sign-in: checks storage, finds the expected DID and sends the
  * reader to their authorization server. Resolves never on success (the page
- * navigates away).
+ * navigates away). After `signal` aborts it rejects and never navigates: the
+ * SDK's own `signIn` cannot be stopped between its request and the navigation.
  */
 export async function beginSignIn(
-  oauth: Pick<OAuthLike, 'signIn'>, raw: string,
-  opts: { handleResolver: string; fetch?: typeof fetch; indexedDB?: IDBFactory },
+  oauth: Pick<OAuthLike, 'authorize' | 'abortRequest'>, raw: string,
+  opts: {
+    handleResolver: string; fetch?: typeof fetch; indexedDB?: IDBFactory
+    signal?: AbortSignal; navigate?: (url: string) => void
+  },
 ): Promise<void> {
   const input = parseSignInInput(raw)
   await assertStorage(opts.indexedDB)
@@ -219,16 +223,25 @@ export async function beginSignIn(
   if (input.kind === 'did') expected = input.value
   else if (input.kind === 'handle') expected = await resolveHandle(opts.handleResolver, input.value, opts.fetch)
   const state: SignInState = { input: input.value, ...(expected ? { expected } : {}) }
+  if (opts.signal?.aborted) throw new SignInCancelled()
   // A new sign-in for this DID: its writes are allowed again.
   if (expected) allowSessionWrites(expected)
-  try {
-    await oauth.signIn(expected ?? input.value, { scope: BLUESKY_SCOPE, state: JSON.stringify(state) })
-  } catch (err) {
-    // The SDK's redirect rejects with this when the page is still there 5 s
-    // later: the reader came back without approving.
-    if (err instanceof Error && err.message === 'User navigated back') throw new SignInCancelled()
-    throw err
+  const url = await oauth.authorize(expected ?? input.value, {
+    scope: BLUESKY_SCOPE, state: JSON.stringify(state), ...(opts.signal ? { signal: opts.signal } : {}),
+  })
+  if (!opts.signal?.aborted) {
+    const navigate = opts.navigate ?? ((to: string) => { window.location.href = to })
+    navigate(url.href)
+    // The page is still there 5 s later, or the caller stopped: the reader
+    // came back without approving. The SDK's `signIn` waits as long.
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 5_000)
+      opts.signal?.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+    })
   }
+  // Take the request back. A server that does not answer changes nothing here.
+  void oauth.abortRequest(url).catch(() => {})
+  throw new SignInCancelled()
 }
 
 export interface CompletedSignIn {

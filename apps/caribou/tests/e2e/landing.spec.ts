@@ -33,7 +33,8 @@ test('one field takes both networks, and says where the reader goes', async ({ p
   await field.pressSequentially('@alice@example.social')
   await expect(page.getByText('example.social opens, and you sign in there.')).toBeVisible()
   await expect(button).toHaveText('Continue to example.social')
-  await expect(page.locator('caribou-signin-form').getByRole('status')).toContainText('example.social opens')
+  await expect(page.locator('caribou-signin-form').getByRole('status'))
+    .toHaveText('example.social opens, and you sign in there. Caribou does not see your password.')
   await field.fill('alice.bsky.social')
   await expect(page.getByText('You sign in as alice.bsky.social on Bluesky.')).toBeVisible()
   await expect(button).toHaveText('Continue to Bluesky')
@@ -205,7 +206,7 @@ test('Enter in the field submits the form', async ({ page }) => {
   await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
   await page.getByLabel('Your handle, or your server').press('Enter')
   await expect(page.getByRole('alert')).toHaveText(
-    'Could not reach example.social. Check the spelling and try again.',
+    'Could not reach example.social. Check the spelling, or type the name of your server.',
   )
   expect(posted).toEqual({ server: 'example.social' })
 })
@@ -234,6 +235,36 @@ test('the form shows "Connecting…" and marks the button busy while it waits', 
   await expect(button).toBeEnabled()
 })
 
+test('a slow start never moves the reader after new text; the next one does', async ({ page }) => {
+  let release!: () => void
+  const held = new Promise<void>((r) => { release = r })
+  await page.route('**/api/signin/start', async (route) => {
+    const { server } = route.request().postDataJSON() as { server: string }
+    if (server === 'slow.example') await held
+    // The page may have stopped this request already.
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authorizeUrl: `https://${server}/authorize` }) }).catch(() => {})
+  })
+  const visited: string[] = []
+  await page.route(/^https:\/\/(slow|fast)\.example\//, (route) => {
+    visited.push(route.request().url())
+    return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>authorize page</p>' })
+  })
+  await gotoSettled(page, '/')
+  const field = page.getByLabel('Your handle, or your server')
+  await field.fill('@alice@slow.example')
+  await field.press('Enter')
+  await expect(page.locator('caribou-signin-form #go')).toHaveText(/connecting…/i)
+  await field.fill('@alice@fast.example')
+  await expect(page.getByRole('button', { name: 'Continue to fast.example' })).toBeVisible()
+  release()
+  // Time for the old answer to do harm.
+  await page.waitForTimeout(500)
+  expect(visited).toEqual([])
+  await field.press('Enter')
+  await page.waitForURL('https://fast.example/authorize')
+  expect(visited).toEqual(['https://fast.example/authorize'])
+})
+
 test('the form shows an error and stays on the page when the instance is rejected', async ({ page }) => {
   await page.route('**/api/signin/start', (route) =>
     route.fulfill({ status: 502, contentType: 'application/json', body: '{}' }),
@@ -242,7 +273,7 @@ test('the form shows an error and stays on the page when the instance is rejecte
   await page.getByLabel('Your handle, or your server').fill('@alice@nope.example')
   await page.getByRole('button', { name: /^Continue to/ }).click()
   await expect(page.getByRole('alert')).toHaveText(
-    'Could not reach nope.example. Check the spelling and try again.',
+    'Could not reach nope.example. Check the spelling, or type the name of your server.',
   )
   expect(new URL(page.url()).pathname).toBe('/')
 })
