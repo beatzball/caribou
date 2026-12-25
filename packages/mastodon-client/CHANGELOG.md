@@ -1,5 +1,15 @@
 # @beatzball/caribou-mastodon-client
 
+## 0.6.0
+
+### Minor Changes
+
+- [#431](https://github.com/beatzball/caribou/pull/431) [`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6) Thanks [@beatzball](https://github.com/beatzball)! - `fetchFollows` reads a page of an account's followers or the accounts it follows. `fetchFollowsPublic` and `lookupAccountPublic` do it with no token.
+
+- [#437](https://github.com/beatzball/caribou/pull/437) [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8) Thanks [@beatzball](https://github.com/beatzball)! - The first page of a profile's posts has the pinned posts in `pinned`. `withPinned` puts them on a page.
+
+- [#463](https://github.com/beatzball/caribou/pull/463) [`bca1d1b`](https://github.com/beatzball/caribou/commit/bca1d1bacd8196979b6626744a8de800b3e7ca37) Thanks [@beatzball](https://github.com/beatzball)! - `report` sends a report of an account or a post to the moderators of the reader's server.
+
 ## 0.5.1
 
 ### Patch Changes
