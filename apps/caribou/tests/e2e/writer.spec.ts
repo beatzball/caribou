@@ -46,7 +46,13 @@ test('scrolling never changes it', async ({ page }) => {
   await writerHome(page)
   await edge(page, 0)
   await expect(writer(page)).toContainText('Maren Aas')
+  await page.setViewportSize({ width: 1280, height: 320 })
+  const box = (await card(page, 2).boundingBox())!
+  expect(box.y).toBeGreaterThan(320)
+  await page.mouse.move(600, 200)
   await page.mouse.wheel(0, 2000)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+  await expect(card(page, 2)).toBeInViewport()
   await page.waitForTimeout(400)
   await expect(writer(page)).toContainText('Maren Aas')
 })

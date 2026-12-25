@@ -182,7 +182,8 @@ the follow in both directions, and people the reader follows who follow them.
    A tap on the text still opens the thread ("Post links"). A line at the
    post's end edge marks it. Scrolling never chooses.
 2. A thread shows the writer of its main post until the reader chooses
-   another. The panel shows what the post's card shows now, not a copy from
+   another, also when the replies cannot load. A choice scrolls the side bar
+   to the panel when a long list of people is above it; the feed stays. The panel shows what the post's card shows now, not a copy from
    the moment of the choice (`followCard` in `_conversation.ts`). When the
    card is hidden, covered or gone, or shows another post, there is no writer.
 3. It asks the server 300 ms after the choice, so stepping with `j` asks
@@ -200,8 +201,9 @@ the follow in both directions, and people the reader follows who follow them.
 6. A bio is cleaned like a profile's. On Bluesky the panel and
    the profile page ask the same function (`profileDecision`). Until the
    profile is here and fully checked, or when it is covered, there is no bio,
-   no clear picture and no "Followed by". A person the reader's moderation hides is
-   counted but not named.
+   no clear picture and no "Followed by". A person whom the
+   reader muted or blocked, or whom their moderation hides, is counted but
+   not named; on Mastodon one more read asks about the first 10 of them.
 7. The code loads on the first choice.
 
 ## Your private note

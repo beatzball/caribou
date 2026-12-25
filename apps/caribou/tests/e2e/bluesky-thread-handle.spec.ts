@@ -58,6 +58,8 @@ function fixturePds(): Pds {
           if (actor !== 'bob.example.com' && actor !== BOB) return undefined
           return { body: { ...BOB_AUTHOR, description: '', followersCount: 0, followsCount: 0, postsCount: 1 }, headers: COVERED }
         }
+        case 'app.bsky.actor.getProfiles':
+          return { body: { profiles: url.searchParams.getAll('actors').map((did) => ({ ...BOB_AUTHOR, did, viewer: { muted: false, blockedBy: false } })) }, headers: COVERED }
         case 'app.bsky.labeler.getServices':
           return { body: { views: [{
             $type: 'app.bsky.labeler.defs#labelerViewDetailed',
@@ -132,5 +134,33 @@ test.describe('a Bluesky post opened by its handle address, signed in (#271)', (
     await expect(people.nth(1).getByRole('button', { name: 'You @alice.example.com, 1 post' })).toBeVisible()
     expect(pds.getPosts.length).toBeGreaterThan(0)
     expect(pds.getPosts.flat().every((u) => u.startsWith('at://did:'))).toBe(true)
+  })
+
+  test('the side bar: the writer of a Bluesky post, and a private note that stays in this browser', async ({ page, baseURL }) => {
+    const origin = loopbackOrigin(baseURL)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await installFixtureAuth(page, { sub: ALICE, xrpc: fixturePds().answer })
+    const sent: string[] = []
+    page.on('request', (r) => { if (`${r.url()} ${r.postData() ?? ''}`.includes('umbrella')) sent.push(r.url()) })
+    await signIn(page, origin)
+    const card = page.locator('page-home caribou-status-card').filter({ hasText: 'a post by handle' })
+    const writer = page.locator('page-home caribou-right-rail caribou-writer')
+    const choose = async () => {
+      const box = (await card.locator('.row').boundingBox())!
+      await page.mouse.click(box.x + 20, box.y + box.height - 4)
+    }
+    await choose()
+    await expect(writer.getByRole('link', { name: 'Bob @bob.example.com' })).toBeVisible()
+    await expect(writer).toContainText('You do not follow them.')
+    const note = writer.getByRole('textbox', { name: 'Your note on Bob' })
+    await expect(note).toHaveAccessibleDescription(/Bluesky has no private notes, so it stays in this browser\./)
+    await note.fill('Has my umbrella.')
+    await note.blur()
+    await expect(writer.getByRole('status')).toHaveText('Saved.')
+    await page.reload()
+    await choose()
+    await expect(note).toHaveValue('Has my umbrella.')
+    expect(await page.evaluate((key) => localStorage.getItem(key), `caribou.notes.${ALICE}@bsky`)).toBe(JSON.stringify({ [BOB]: 'Has my umbrella.' }))
+    expect(sent).toEqual([])
   })
 })

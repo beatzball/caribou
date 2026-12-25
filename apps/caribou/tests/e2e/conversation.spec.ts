@@ -205,3 +205,17 @@ test.describe('without JavaScript', () => {
     for (const b of await side(page).getByRole('button').all()) await expect(b).toBeDisabled()
   })
 })
+
+test('under a long list of people, a choice brings the writer into view and moves nothing in the thread', async ({ page, context }) => {
+  await open(page, context, 'talk-many')
+  await expect(person(page, 'Alice Example')).toBeEnabled()
+  const row = page.locator('caribou-thread caribou-status-card').nth(2)
+  const top = () => row.evaluate((el) => el.getBoundingClientRect().top)
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
+  const before = await top()
+  await expect(page.locator('caribou-writer')).toContainText('Person 1')
+  await expect(page.locator('caribou-writer').getByRole('heading', { name: 'The writer' })).toBeInViewport()
+  expect(await top()).toBe(before)
+})

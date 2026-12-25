@@ -273,10 +273,18 @@ export class CaribouThread extends LitElement {
     this.telling = false
     const { link, post, context } = this
     if (!link || !this.dispose) return // moved off the page
-    // Not whole yet, failed, or gone: no list, and no choice without one.
-    if (post.status !== 'ready' || context.status !== 'ready') {
+    if (post.status !== 'ready') {
       link.shown.value = link.chosen.value = null
       choosePost(link, null)
+      return
+    }
+    // The side bar is about the main post until the reader chooses another,
+    // also when its replies cannot load.
+    const main = cards().find((card) => card.status?.id === post.data.id)
+    if (main && !link.post.peek()) choosePost(link, main, { main: true })
+    // Not whole: no list, and no choice without one.
+    if (context.status !== 'ready') {
+      link.shown.value = link.chosen.value = null
       return
     }
     // Read again: a reply may have come meanwhile. One not drawn yet tells us itself.
@@ -285,9 +293,6 @@ export class CaribouThread extends LitElement {
     link.shown.value = shown
     // Fewer than two people is no list, so no choice either.
     if (shown.people.length < 2 || !shown.people.some((p) => p.id === link.chosen.peek())) link.chosen.value = null
-    // The side bar is about the main post until the reader chooses another.
-    const main = cards().find((card) => card.status?.id === post.data.id)
-    if (main && !link.post.peek()) choosePost(link, main, { main: true })
   }
 
   // The Retry button goes when its half of the thread comes. Focus on it must
