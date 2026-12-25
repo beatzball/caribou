@@ -370,6 +370,8 @@ test('signed out, /home shows the placeholder and no screen stays', async ({ pag
     }
   })
   await page.goto('/home')
+  // Until the router's mount swap is over there can be two copies of the page.
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   await expect(page.locator('caribou-auth-required')).toBeVisible()
   await expect(splash(page)).toHaveCount(0)
 })

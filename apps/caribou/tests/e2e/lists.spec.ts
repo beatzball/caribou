@@ -26,8 +26,8 @@ test('the server sends the shell of a list page; the browser fills it and hydrat
   // server can send nothing of the list, with or without JavaScript.
   const html = await (await request.get('/lists/3')).text()
   expect(html).toContain('<page-lists-id')
-  expect(html).toContain('caribou-auth-required')
-  expect(html).not.toContain('caribou-status-card')
+  expect(html).toContain('<caribou-auth-required')
+  expect(html).not.toContain('<caribou-status-card')
 
   const errors = collectErrors(page)
   await signIn(page)

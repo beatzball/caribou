@@ -114,6 +114,8 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist/client',
+    // For `routeChunks` in nitro.config.ts.
+    manifest: true,
     rollupOptions: {
       input: 'app.ts',
       output: {

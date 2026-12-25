@@ -116,6 +116,14 @@ only the support and loads the rest (`app-main.ts`) with a dynamic `import()`.
 Put new client start-up code in `app-main.ts`, never in `app.ts`.
 `tests/e2e/hydration-bootstrap.spec.ts` guards this.
 
+**The HTML names the scripts of its page.** `nitro.config.ts` reads Vite's
+manifest and maps each page file to its chunks; `server/lib/module-preload.ts`
+prints them as `modulepreload` links after the content. Keep them out of the
+head: there they compete with the posts and with the forward from `/` (issue
+#355 has the numbers). A module that every page loads with a dynamic
+`import()`, like the router, must be added to the map by hand.
+`tests/e2e/module-preload.spec.ts` compares the links with what a page loads.
+
 **A deploy must not strand a browser on the old build.** Vite names every
 chunk under `/_litro/assets/` by its hash, and those are cached for a year;
 the entry `/_litro/app.js` keeps its name and is served `no-cache`. The page
