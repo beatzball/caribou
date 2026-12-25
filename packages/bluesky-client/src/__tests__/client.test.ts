@@ -259,6 +259,18 @@ describe('accounts', () => {
     expect(a.bluesky!.moderation).toEqual(moderationFor('did:plc:alice'))
   })
 
+  it('fetchAbout reads one profile: the bio, and the known followers with moderation', async () => {
+    const { agent, client } = setup()
+    agent.getProfile.mockResolvedValue({ data: { ...profile(), viewer: { knownFollowers: { count: 9, followers: [profile()] } } } })
+    const about = await client.fetchAbout('did:plc:alice')
+    expect(agent.getProfile.mock.calls).toEqual([[{ actor: 'did:plc:alice' }]])
+    expect(about.account!.note).not.toBe('')
+    expect(about.known.total).toBe(9)
+    expect(about.known.accounts[0]!.bluesky!.moderation).toEqual(moderationFor('did:plc:alice'))
+    agent.getProfile.mockResolvedValue({ data: profile() })
+    expect((await client.fetchAbout('did:plc:bob')).known).toEqual({ accounts: [], total: 0 })
+  })
+
   it('verifyCredentials reads the reader profile, with an empty source', async () => {
     const { agent, client } = setup()
     agent.getProfile.mockResolvedValue({ data: { ...profile(), did: 'did:plc:reader' } })

@@ -20,6 +20,11 @@ const isNotificationsList = (url: URL) =>
 const isGroupedNotifications = (url: URL) =>
   url.host === 'example.social' && url.pathname === '/api/v2/notifications'
 
+// What the side bar asks about a post's writer (README, "The writer"), on a
+// thread and for a chosen post: nothing known, unless a spec says more.
+const isAboutWriter = (url: URL) =>
+  url.host === 'example.social' && /^\/api\/v1\/accounts\/(familiar_followers|relationships)$/.test(url.pathname)
+
 /** The browser logs the 404 of that probe; it is expected, not an error. */
 export function isGroupedProbe404(text: string, url: string): boolean {
   return url.includes('/api/v2/notifications') && text.includes('404')
@@ -34,6 +39,10 @@ export const test = base.extend({
     await context.route(isGroupedNotifications, (route) =>
       route.request().method() === 'GET'
         ? route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"Not found"}' })
+        : route.fallback())
+    await context.route(isAboutWriter, (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
         : route.fallback())
     await use(context)
   },

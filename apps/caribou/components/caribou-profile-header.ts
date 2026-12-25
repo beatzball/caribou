@@ -18,8 +18,8 @@ import { openListPicker } from './caribou-list-picker.js'
 import './caribou-button.js'
 import './caribou-menu.js'
 import {
-  BLUESKY_RETRY_EVENT, NO_UNAUTHENTICATED_NOTE, UNREADABLE, asksNoUnauthenticated, blueskyDecisionSettled, coverNote,
-  currentBlueskyReader, decisionFits, isFailClosed, uiOf,
+  BLUESKY_RETRY_EVENT, NO_UNAUTHENTICATED_NOTE, asksNoUnauthenticated, blueskyDecisionSettled, coverNote,
+  currentBlueskyReader, isFailClosed, profileDecision,
 } from './_bluesky-moderation.js'
 
 // The same hooks as the server's sanitizer, so the two agree on every string.
@@ -448,11 +448,11 @@ export class CaribouProfileHeader extends LitElement {
       return html`<div class="banner blurred"></div>
         <p class="profile-cover notice">${NO_UNAUTHENTICATED_NOTE}</p>`
     }
-    const mod = bsky && decisionFits(viewerOf, reader) && this.profileSettled ? bsky.moderation : undefined
-    const blurAvatar = !!bsky && (!mod || uiOf(mod, 'avatar')!.blur)
-    const blurBanner = !!bsky && (!mod || uiOf(mod, 'banner')!.blur)
-    const view = bsky ? (mod ? uiOf(mod, 'profileView')! : UNREADABLE) : null
-    if (view && (view.blur || view.filter)) {
+    const decision = bsky ? profileDecision(a, viewerOf, reader, this.profileSettled) : null
+    const blurAvatar = decision?.blurAvatar === true
+    const blurBanner = decision?.blurBanner === true
+    if (decision?.covered) {
+      const { mod, view } = decision
       const note = mod ? coverNote(view) : 'Checking this profile against your moderation settings…'
       const canShow = !!mod && !view.noOverride
       const shown = canShow && this.profileShown

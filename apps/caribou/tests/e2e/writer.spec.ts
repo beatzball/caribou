@@ -1,0 +1,62 @@
+import { expect, test, type Page } from './_fixtures.js'
+import { writerHome } from './_writer.js'
+
+// "The writer" (README): the side bar is about the post the reader chose.
+const card = (page: Page, n: number) => page.locator('litro-outlet > :not([hidden]) caribou-status-card').nth(n)
+const writer = (page: Page) => page.locator('caribou-right-rail caribou-writer')
+const edge = async (page: Page, n: number) => {
+  const box = (await card(page, n).locator('.row').boundingBox())!
+  await page.mouse.click(box.x + 20, box.y + box.height - 4)
+}
+
+test.beforeEach(({ page }) => page.setViewportSize({ width: 1280, height: 800 }))
+
+test('a click on the edge of a post shows its writer, and moves nothing in the feed', async ({ page }) => {
+  const asked = await writerHome(page)
+  await expect(writer(page)).toHaveCount(0)
+  const tops = () => page.locator('litro-outlet > :not([hidden]) caribou-status-card').evaluateAll((all) => all.map((c) => c.getBoundingClientRect().top))
+  const before = await tops()
+  await edge(page, 0)
+  await expect(writer(page).getByRole('link', { name: 'Maren Aas @maren@example.social' })).toHaveAttribute('href', '/@maren@example.social')
+  await expect(writer(page)).toContainText('Deckhand on the night ferry.')
+  await expect(writer(page)).toContainText('You follow each other.')
+  await expect(writer(page)).toContainText('Followed by Odd Lien and Ines Duarte, who you follow.')
+  await expect(card(page, 0)).toHaveAttribute('data-chosen')
+  expect(await tops()).toEqual(before)
+  expect(page.url()).toMatch(/\/home$/)
+  await edge(page, 1)
+  await expect(writer(page)).toContainText('They follow you. You do not follow them.')
+  await expect(card(page, 0)).not.toHaveAttribute('data-chosen')
+  // Back to the first: kept, so not asked again.
+  await edge(page, 0)
+  await expect(writer(page)).toContainText('You follow each other.')
+  await page.waitForTimeout(400)
+  expect(asked.known).toEqual(['maren', 'odd'])
+})
+
+test('j and k choose too; only the post the reader stops on is asked for', async ({ page }) => {
+  const asked = await writerHome(page)
+  for (let i = 0; i < 3; i++) await page.keyboard.press('j')
+  await expect(writer(page)).toContainText('Ines Duarte')
+  await expect(writer(page)).toContainText('You follow each other.')
+  expect(asked.known).toEqual(['ines'])
+})
+
+test('scrolling never changes it', async ({ page }) => {
+  await writerHome(page)
+  await edge(page, 0)
+  await expect(writer(page)).toContainText('Maren Aas')
+  await page.mouse.wheel(0, 2000)
+  await page.waitForTimeout(400)
+  await expect(writer(page)).toContainText('Maren Aas')
+})
+
+test('About the writer in the More menu does the same, says so, and gives focus back', async ({ page }) => {
+  await writerHome(page)
+  const more = card(page, 1).getByRole('button', { name: 'More actions for post by @odd' })
+  await more.click()
+  await card(page, 1).getByRole('button', { name: 'About the writer' }).click()
+  await expect(writer(page)).toContainText('Odd Lien')
+  await expect(page.locator('litro-outlet > :not([hidden]) caribou-right-rail').getByText('About Odd Lien: in the side bar.')).toBeAttached()
+  await expect(more).toBeFocused()
+})

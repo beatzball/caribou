@@ -166,7 +166,7 @@ describe('rule 1: the menu item shows only with an account to pick', () => {
     signIn(bsky('alice'), bsky('bob'))
     reader(ALICE)
     const el = await mount(blueskyPost())
-    expect(menuItems(el)).toEqual(['mute', 'block', 'report', 'act-as'])
+    expect(menuItems(el)).toEqual(['about', 'mute', 'block', 'report', 'act-as'])
     expect(item(el)!.textContent).toBe('Act as another account…')
   })
 
@@ -174,20 +174,20 @@ describe('rule 1: the menu item shows only with an account to pick', () => {
     signIn(bsky('alice'), masto('dave'))
     reader(ALICE)
     const el = await mount(blueskyPost())
-    expect(menuItems(el)).toEqual(['mute', 'block', 'report'])
+    expect(menuItems(el)).toEqual(['about', 'mute', 'block', 'report'])
   })
 
   it('a Mastodon post shows no item, even with two Mastodon accounts (#131 is open)', async () => {
     signIn(masto('dave'), masto('frank'), bsky('bob'))
     const el = await mount(mastodonPost())
-    expect(menuItems(el)).toEqual(['mute', 'block', 'report'])
+    expect(menuItems(el)).toEqual(['about', 'mute', 'block', 'report'])
     expect(users.value.has(FRANK) && activeUserKey.value === DAVE).toBe(true)
   })
 
   it('a Mastodon reader gets a More menu with only the item on a Bluesky post', async () => {
     signIn(masto('dave'), bsky('bob'))
     const el = await mount(blueskyPost(null))
-    expect(menuItems(el)).toEqual(['act-as'])
+    expect(menuItems(el)).toEqual(['about', 'act-as'])
     // The card's own buttons stay off for the Mastodon reader.
     const fav = el.shadowRoot!.querySelector('.actions caribou-icon-button.favourite')!
     expect(fav.hasAttribute('soft-disabled')).toBe(true)
@@ -459,6 +459,6 @@ describe('rule 1: menu names and the own post', () => {
     signIn(bsky('erin'), bsky('bob'))
     reader(blueskyUserKey('did:plc:erin'))
     const el = await mount(blueskyPost(blueskyUserKey('did:plc:erin')))
-    expect(menuItems(el)).toEqual(['act-as'])
+    expect(menuItems(el)).toEqual(['about', 'act-as'])
   })
 })

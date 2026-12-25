@@ -19,8 +19,7 @@ const MAX_MARKS = 20
 @customElement('caribou-conversation')
 export class CaribouConversation extends LitElement {
   static override styles = [boxReset, noScriptText, css`
-    /* In reach at the end of a long thread too, so a choice can be ended. */
-    :host { display: block; position: sticky; top: var(--space-3); max-height: calc(100vh - 2 * var(--space-3)); overflow-y: auto; }
+    :host { display: block; }
     /* The names wait with the posts they are from (server/lib/reader-veil-head.ts). */
     aside { visibility: var(--caribou-reader-veil, visible); }
     :host([live]) aside { visibility: visible; }
@@ -53,7 +52,7 @@ export class CaribouConversation extends LitElement {
       button[aria-pressed="true"] { border-color: Highlight; }
     }
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    @media (scripting: none) { button { pointer-events: none; } }
+    button:disabled { cursor: default; }
   `]
 
   /** The server's copy of the thread, for the first paint. */
@@ -65,6 +64,8 @@ export class CaribouConversation extends LitElement {
   @state() private chosen: string | null = null
   @state() private reader: UserSession | null = null
   @state() private all = false
+  // False until the script runs: a button that does nothing takes no focus.
+  @state() private ready = false
 
   private link: ConversationLink | null = null
   private stop: (() => void) | null = null
@@ -75,6 +76,7 @@ export class CaribouConversation extends LitElement {
   }
 
   protected override firstUpdated() {
+    this.ready = true
     this.bind()
   }
 
@@ -129,12 +131,12 @@ export class CaribouConversation extends LitElement {
     return !from || reader.server?.toLowerCase() === from.toLowerCase()
   }
 
-  private renderPerson(p: Person, posts: number) {
+  private renderPerson(p: Person, posts: number, twice: boolean) {
     const name = this.isReader(p) ? 'You' : p.name
     const count = `${p.started ? 'Started it, ' : ''}${postCount(p.posts.length)}`
-    return html`<li><button type="button" aria-pressed=${this.chosen === p.id ? 'true' : 'false'} @click=${() => this.choose(p.id)}>
+    return html`<li><button type="button" ?disabled=${!this.ready} aria-pressed=${this.chosen === p.id ? 'true' : 'false'} @click=${() => this.choose(p.id)}>
       <span class="face"><img class=${`${p.shape}${p.blurred ? ' blurred' : ''}`.trim() || nothing} src=${p.avatar} alt="" width="28" height="28" loading="lazy" decoding="async" /></span>
-      <span class="text"><span class="name">${name}<span class="vh"> @${p.acct}, </span></span><span class="count">${count}</span>${posts <= MAX_MARKS
+      <span class="text"><span class="name">${name}<span class="vh"> @${p.acct}, </span></span>${twice ? html`<span class="count" aria-hidden="true">@${p.acct}</span>` : nothing}<span class="count">${count}</span>${posts <= MAX_MARKS
         ? html`<span class="marks" aria-hidden="true">${Array.from({ length: posts }, (_, i) => html`<i class=${p.posts.includes(i) ? 'theirs' : nothing}></i>`)}</span>`
         : nothing}</span>
     </button></li>`
@@ -151,7 +153,7 @@ export class CaribouConversation extends LitElement {
     return html`<aside aria-labelledby="title">
       <h2 id="title">In this conversation</h2>
       <p>${people.length} people, ${postCount(posts)}.<span class="needs-script"> Choose a person to find their posts. Choose again, or press Escape, to end.</span></p>
-      <ul>${some.map((p) => this.renderPerson(p, posts))}</ul>
+      <ul>${some.map((p) => this.renderPerson(p, posts, people.some((o) => o !== p && o.name === p.name)))}</ul>
       ${some.length < people.length ? html`<button type="button" class="all needs-script" @click=${() => { this.all = true }}>Show all ${people.length} people</button>` : nothing}
       ${now.missing ? html`<p class="missing">${now.missing}</p>` : nothing}
       <div class="vh" role="status">${chosen

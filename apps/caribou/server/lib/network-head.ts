@@ -35,5 +35,8 @@ if(n)h.setAttribute('${NETWORK_ATTR}',n);else h.removeAttribute('${NETWORK_ATTR}
 // house shows and the two brand icons do not.
 const STYLE = `html[${NETWORK_ATTR}="mastodon"]{--caribou-net-none:none;--caribou-net-mastodon:inline-flex;--caribou-plate:flex}`
   + `html[${NETWORK_ATTR}="bluesky"]{--caribou-net-none:none;--caribou-net-bluesky:inline-flex;--caribou-plate:flex;--caribou-plate-avatar:50%}`
+  // Signed out, for the side bar's session line. Only where the script above
+  // ran: without it the server's own line stays.
+  + `@media (scripting:enabled){html:not([${NETWORK_ATTR}]){--caribou-session-in:none;--caribou-session-out:block}}`
 
 export const NETWORK_HEAD = `<style>${STYLE}</style><script>${SCRIPT.replace(/\n/g, '')}</script>`

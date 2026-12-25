@@ -50,6 +50,19 @@ describe('CaribouClient relationships', () => {
     expect(rels[0]!.followedBy).toBe(true)
   })
 
+  it('fetchAbout asks who the reader knows among the followers', async () => {
+    let ids: string[] = []
+    server.use(http.get('https://fosstodon.org/api/v1/accounts/familiar_followers', ({ request }) => {
+      ids = new URL(request.url).searchParams.getAll('id[]')
+      return HttpResponse.json([{ id: '7', accounts: [{ id: '8', acct: 'bob', display_name: 'Bob' }] }])
+    }))
+    const about = await createCaribouClient(userKey, sessionSource()).fetchAbout('7')
+    expect(ids).toEqual(['7'])
+    expect(about.account).toBeNull()
+    expect(about.known.total).toBe(1)
+    expect(about.known.accounts[0]!.displayName).toBe('Bob')
+  })
+
   it('follow posts to the account and returns the new relationship', async () => {
     const calls: string[] = []
     server.use(http.post('https://fosstodon.org/api/v1/accounts/:id/follow', ({ params }) => {

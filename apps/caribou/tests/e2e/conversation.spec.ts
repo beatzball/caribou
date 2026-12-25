@@ -103,14 +103,30 @@ const leastContrast = (page: Page) => rows(page).nth(1).evaluate((li) => {
 
 test('lists who wrote, with no request from the browser, and moves nothing', async ({ page, context }) => {
   const asked: string[] = []
-  page.on('request', (r) => { if (r.url().includes('example.social/api')) asked.push(r.url()) })
-  await open(page, context, 'talk')
+  page.on('request', (r) => { if (['fetch', 'xhr'].includes(r.resourceType())) asked.push(r.url()) })
+  // The app waits, so the server's own paint can be measured first.
+  let start!: () => void
+  const held = new Promise<void>((r) => { start = r })
+  await page.route(/\/_litro\/.*\.js/, async (route) => { await held; return route.continue() })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await withInstance(context)
+  await page.goto(`${base}/@alice/talk`, { waitUntil: 'commit' })
+  await expect(side(page).getByRole('listitem')).toHaveCount(3)
+  const places = () => side(page).getByRole('listitem').evaluateAll((all) => all.map((li) => JSON.stringify(li.getBoundingClientRect())))
+  const painted = await places()
+  start()
+  await settled(page)
+  await expect(person(page, 'Bob Example')).toBeEnabled()
+  expect(await places()).toEqual(painted)
   await expect(side(page).getByRole('listitem')).toHaveCount(3)
   await expect(person(page, 'Alice Example @alice, Started it, 2 posts')).toBeVisible()
   await expect(person(page, 'Bob Example @bob, 1 post')).toBeVisible()
   await expect(side(page)).toContainText('3 people, 4 posts.')
   await expect(side(page)).not.toContainText('may not have')
-  expect(asked).toEqual([])
+  // The app reads the page data and its own version; nothing about these people.
+  expect(asked.filter((u) => !u.startsWith(base))).toEqual([])
+  // The main post's writer is below the list, from the same thread.
+  await expect(page.locator('caribou-writer')).toContainText('Alice Example')
 })
 
 for (const theme of ['dark', 'light'] as const) {
@@ -186,5 +202,6 @@ test.describe('without JavaScript', () => {
     await page.goto(`${base}/@alice/talk`)
     await expect(side(page).getByRole('listitem')).toHaveCount(3)
     await expect(side(page).getByText('Choose a person')).toBeHidden()
+    for (const b of await side(page).getByRole('button').all()) await expect(b).toBeDisabled()
   })
 })
