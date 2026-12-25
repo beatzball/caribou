@@ -17,22 +17,25 @@ concurrency:
 permissions:
   contents: read
 
+# checks, e2e-browser and smoke-image run side by side, so a pull request
+# waits for the slowest one, not for their sum. On main, publish-image waits
+# for checks and smoke-image, and deploy-gate waits for e2e as well.
 jobs:
-  checks:
+  # e2e runs in the Playwright image for this exact version. Ask the app's
+  # own Playwright, so a Playwright upgrade can never leave the image behind.
+  # Its own small job, so e2e does not wait for the rest of `checks`.
+  playwright-version:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     outputs:
-      playwright: ${{ steps.pw.outputs.version }}
+      version: ${{ steps.pw.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
       - uses: pnpm/action-setup@v4
         with: { version: 10.28.0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      # e2e runs in the Playwright image for this exact version. Ask the app's
-      # own Playwright, so a Playwright upgrade can never leave the image behind.
       - name: Resolve Playwright version
         id: pw
         run: |
@@ -42,6 +45,18 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.28.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
       - name: Generate Litro routes + page manifest
         run: pnpm --filter caribou-app build
       - name: Compute affected filter
@@ -78,11 +93,15 @@ jobs:
     if: ${{ !(github.head_ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository) }}
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-latest
-    # Shard jobs on Nov 26 2026, setup included (under 1 min): firefox 5.6
-    # and 7.2 min, webkit 4.7-6.5, chromium 4.3-5.0, mobile-webkit 3.0.
-    # The slowest is under 50% of the timeout.
+    # Shard jobs on Dec 25 2026, setup included (under 1 min): the first of
+    # two firefox shards 6.3-9.2 min, so firefox got a third; webkit 4.2-7.4,
+    # chromium 4.1-5.9, mobile-webkit 3.1-4.5.
+    #
+    # Two workers per job were tried the same day. They cut a job by about
+    # 15%, and tests that share the machine began to fail. One more shard
+    # saves more, so CI stays at one worker.
     timeout-minutes: 15
-    needs: checks
+    needs: playwright-version
     strategy:
       # Let every shard finish, so one red run shows all the failures.
       fail-fast: false
@@ -90,8 +109,9 @@ jobs:
         include:
           - { project: chromium, shard: 1, shards: 2 }
           - { project: chromium, shard: 2, shards: 2 }
-          - { project: firefox, shard: 1, shards: 2 }
-          - { project: firefox, shard: 2, shards: 2 }
+          - { project: firefox, shard: 1, shards: 3 }
+          - { project: firefox, shard: 2, shards: 3 }
+          - { project: firefox, shard: 3, shards: 3 }
           - { project: webkit, shard: 1, shards: 3 }
           - { project: webkit, shard: 2, shards: 3 }
           - { project: webkit, shard: 3, shards: 3 }
@@ -100,7 +120,7 @@ jobs:
     # `playwright install --with-deps`. Its apt step once stalled for 36 min
     # on a slow Ubuntu mirror.
     container:
-      image: mcr.microsoft.com/playwright:v${{ needs.checks.outputs.playwright }}-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     steps:
       - uses: actions/checkout@v4
@@ -118,7 +138,9 @@ jobs:
       # No `--` before the flags: pnpm would pass them on to Playwright, which
       # then reads `--project` as a file filter.
       - run: HOME=/root pnpm test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
-      - if: failure()
+      # Also when a retry passed: a flaky test leaves its first, failed try in
+      # test-results, and the report is the only record of the page it saw.
+      - if: ${{ !cancelled() && hashFiles('apps/caribou/test-results/**/error-context.md') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ matrix.project }}-${{ matrix.shard }}of${{ matrix.shards }}
@@ -129,8 +151,8 @@ jobs:
   # skipped counts as passed, so this job always runs and decides by itself.
   #
   # The shard jobs are skipped in two cases. On the release PR that is
-  # fine (see above), so `e2e` passes. When `checks` fails they are skipped
-  # too; then `e2e` fails, so a skip can never hide a broken run.
+  # fine (see above), so `e2e` passes. When `playwright-version` fails they
+  # are skipped too; then `e2e` fails, so a skip can never hide a broken run.
   e2e:
     if: always()
     needs: e2e-browser
@@ -187,7 +209,6 @@ jobs:
     if: ${{ !(github.head_ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: checks
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -246,7 +267,7 @@ jobs:
   # There is no moving tag such as :main or :latest. Coolify deploys by SHA.
   publish-image:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: smoke-image
+    needs: [checks, smoke-image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
