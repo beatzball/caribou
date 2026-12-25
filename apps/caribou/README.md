@@ -77,10 +77,12 @@ same ones: nothing about the reader is read or sent.
    boost, or not public; a Mastodon author with `noindex`, `indexable: false`
    or `discoverable: false`; any Bluesky label on the post or its author,
    which includes `!no-unauthenticated`. A quoted post follows the same rule.
-3. **Time.** A page waits at most one second for a list. A slower answer goes
-   to the next visitor. A list is asked for again after 5 minutes, and shows
-   for 15 minutes at most. After a failure, no request for one minute.
-4. **No list:** the page has only the sign-in, and no error.
+   Also a post with a field that is not what it should be, and only that post.
+3. **Time.** A page never waits for a list (`server/lib/front-lists.ts`). The
+   lists load when the server starts. A visit after 5 minutes asks for a new
+   one in the background, and shows the last one until it comes, for an hour
+   at most. After a failure, no request for one minute.
+4. **No list (yet):** the page has only the sign-in, and no error.
 5. A post is plain text with one still picture and a link to its page in
    Caribou (`caribou-front-posts.ts`). It is not a full card, so `/` stays small.
 

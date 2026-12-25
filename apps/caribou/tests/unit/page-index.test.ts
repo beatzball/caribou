@@ -10,7 +10,7 @@ vi.mock('h3', async () => {
 
 const popular = { posts: [], server: 'home.zz' }
 const frontPosts = vi.hoisted(() => vi.fn())
-vi.mock('../../server/lib/front-posts.js', () => ({ frontPosts }))
+vi.mock('../../server/lib/front-lists.js', () => ({ frontPosts }))
 
 describe('/ pageData', () => {
   it('add is true for /?add (empty value) and /?add=1, with no posts and no request for them', async () => {
@@ -24,7 +24,7 @@ describe('/ pageData', () => {
   })
 
   it('add is false without the parameter, and the popular posts are there', async () => {
-    frontPosts.mockResolvedValue(popular)
+    frontPosts.mockReturnValue(popular)
     const { pageData } = await import('../../pages/index.js')
     const event = {} as Parameters<typeof pageData.fetcher>[0]
     query.value = {}

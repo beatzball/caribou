@@ -30,9 +30,14 @@ const entry = (i, text, labels = [], authorLabels = []) => {
 }
 const label = (val, did = 'did:plc:ar7c4by46qjdydhdevvrndac') => [{ src: did, uri: 'at://did:plc:x', val, cts: at }]
 
+// Fields that are not text. Each one alone broke the list or the whole page.
+const ODD = { toString: null }
+const odd = [status(3, {}, { id: 'odd1', display_name: ODD }), status(3, {}, { id: 'odd2', display_name: '', username: ODD }), null]
+const never = new Promise(() => {})
+
 await fakeHosts({
   'popular.zz': (url) => (String(url).includes('/api/v1/trends/statuses')
-    ? json([status(3, { spoiler_text: 'SECRET warning' }), status(2, { content: '<p>SECRET noindex</p>' }, { noindex: true }), status(0), status(1), status(2)])
+    ? json([...odd, status(3, { spoiler_text: 'SECRET warning' }), status(2, { content: '<p>SECRET noindex</p>' }, { noindex: true }), status(0), status(1), status(2)])
     : json({ error: 'not found' }, 404)),
 })
 
@@ -40,6 +45,7 @@ const real = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input.url ?? String(input))
   if (url.host !== 'appview.zz') return real(input, init)
+  if (process.env.E2E_APPVIEW_HANGS) return never
   if (process.env.E2E_APPVIEW_DOWN) return json({ error: 'down' }, 503)
   if (url.pathname.endsWith('getServices')) return json({ views: [] })
   if (!url.pathname.endsWith('getFeed')) return json({ error: 'NotFound' }, 400)
