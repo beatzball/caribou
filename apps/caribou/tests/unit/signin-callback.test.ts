@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { completeSignin, type CompleteSigninDeps, type CompleteSigninResult } from '../../server/lib/signin-callback.js'
+import { MAX_KEPT_APPS, keptAppKey, keptAppsOf } from '../../server/lib/storage.js'
 import { hashNonce } from '../../server/lib/signin-binding.js'
 
 // The nonce in the starting browser's `caribou.signin` cookie.
@@ -19,6 +20,7 @@ function deps(overrides: Partial<CompleteSigninDeps> = {}): CompleteSigninDeps {
       getItem: async <T = unknown>(k: string) => (store.get(k) ?? null) as T | null,
       setItem: async (k, v) => { store.set(k, v) },
       removeItem: async (k) => { store.delete(k) },
+      getKeys: async (prefix = '') => [...store.keys()].filter((k) => k.startsWith(prefix)),
     },
     exchangeCode: vi.fn(async () => 'ACCESS-TOKEN-1') as CompleteSigninDeps['exchangeCode'],
     verifyCredentials: vi.fn(async () => ({
@@ -126,6 +128,47 @@ describe('completeSignin', () => {
       const res = await completeSignin({ code: 'C1', state: 'ADD', nonce: N }, addDeps())
       expect(res.kind === 'ok' && res.session)
         .toEqual({ token: 'ACCESS-TOKEN-1', server: 'fosstodon.org', userKey: 'beatzball@fosstodon.org', vapidKey: 'VAPIDKEY', clientId: 'CID' })
+    })
+  })
+
+  describe('the registration', () => {
+    const HOST = 'fosstodon.org'
+    const app = (id: string, registered_at: number) => ({ client_id: id, client_secret: `S-${id}`, vapid_key: '', registered_at })
+
+    it('is the one the sign-in started with, also when it was replaced since', async () => {
+      const d = deps()
+      await d.storage.setItem('state:S1', {
+        server: HOST, origin: 'https://caribou.quest', createdAt: 1, nonceHash: hashNonce(N), app: app('FIRST', 1),
+      })
+      const res = await completeSignin({ code: 'C1', state: 'S1', nonce: N }, d)
+      expect(d.exchangeCode).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'FIRST', clientSecret: 'S-FIRST' }))
+      expect(res.kind === 'ok' && res.session.clientId).toBe('FIRST')
+      expect(await d.storage.getItem(keptAppKey(HOST, 'FIRST'))).toMatchObject({ client_id: 'FIRST' })
+    })
+
+    it('is kept only when it issued a token', async () => {
+      const d = deps({ exchangeCode: vi.fn(async () => { throw new Error('boom') }) as CompleteSigninDeps['exchangeCode'] })
+      await completeSignin({ code: 'C1', state: 'S1', nonce: N }, d)
+      expect(await d.storage.getKeys(keptAppsOf(HOST))).toEqual([])
+    })
+
+    it('a server has a limit: the oldest go, never the one just used', async () => {
+      const d = deps()
+      for (let i = 2; i < 10; i++) await d.storage.setItem(keptAppKey(HOST, `K${i}`), app(`K${i}`, i))
+      await d.storage.setItem(keptAppKey(HOST, 'bad'), 'damaged')
+      await d.storage.setItem(keptAppKey('other.example.com', 'X'), app('X', 1))
+      // CID was registered at 1: older than all of them.
+      await completeSignin({ code: 'C1', state: 'S1', nonce: N }, d)
+      const left = await d.storage.getKeys(keptAppsOf(HOST))
+      expect(left).toHaveLength(MAX_KEPT_APPS)
+      expect(new Set(left)).toEqual(new Set(['CID', 'K9', 'K8', 'K7', 'K6'].map((id) => keptAppKey(HOST, id))))
+      expect(await d.storage.getKeys(keptAppsOf('other.example.com'))).toHaveLength(1)
+    })
+
+    it('a storage error while keeping it does not stop the sign-in', async () => {
+      const d = deps()
+      d.storage.getKeys = async () => { throw new Error('disk') }
+      expect((await completeSignin({ code: 'C1', state: 'S1', nonce: N }, d)).kind).toBe('ok')
     })
   })
 

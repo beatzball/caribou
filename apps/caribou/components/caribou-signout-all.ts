@@ -86,9 +86,8 @@ export class CaribouSignoutAll extends LitElement {
     try {
       const ok = await confirmDialog({
         title: `End this sign-in of ${fullHandle(user)}?`,
-        message: 'This signs you out here and in the browsers that share this sign-in. '
-          + 'A browser that signed in at another time can have its own sign-in, and that one stays. '
-          + `To end every sign-in, use Authorized apps on ${user.server}. `
+        message: 'This signs you out here and in every browser that shares this sign-in. '
+          + `Another sign-in can stay: see Authorized apps on ${user.server}. `
           + 'Other apps are not touched. The drafts and settings of this account in this browser are deleted.',
         confirmLabel: 'End this sign-in',
       })
@@ -126,16 +125,12 @@ export class CaribouSignoutAll extends LitElement {
       return
     }
     await this.updateComplete
-    if (result !== 'done') {
-      // Only a failure has Retry. When that button had focus and is gone, the
-      // account's own button takes it.
-      if (problem === 'failed' && result !== 'failed' && !this.shadowRoot?.activeElement) {
-        this.renderRoot.querySelector<HTMLElement>(`[data-account="${CSS.escape(userKey)}"] .all`)?.focus()
-      }
-      return
-    }
-    // The button is gone with its account.
-    this.renderRoot.querySelector<HTMLElement>('[role="status"]')?.focus()
+    // The button with focus can be gone: Retry, or all of a signed-out
+    // account. Focus that is somewhere else is the reader's choice.
+    if (document.activeElement && document.activeElement !== document.body) return
+    const next = result === 'done' ? '[role="status"]'
+      : problem === 'failed' && result !== 'failed' ? `[data-account="${CSS.escape(userKey)}"] .all` : null
+    if (next) this.renderRoot.querySelector<HTMLElement>(next)?.focus()
   }
 
   private renderProblem(user: UserSession, row: Row | undefined) {
@@ -154,7 +149,8 @@ export class CaribouSignoutAll extends LitElement {
       <div class="buttons">
         ${row.problem === 'failed' ? html`<caribou-button class="retry" label=${`Retry for ${name}`} ?loading=${row.busy}
           @click=${() => this.retry(user, row.tokens)}>Retry</caribou-button>` : nothing}
-        <caribou-button class="here" label=${`Sign out only here: ${name}`} @click=${() => signOutHere(user.userKey)}>Sign out only here</caribou-button>
+        <caribou-button class="here" label=${`Sign out only here: ${name}`} ?disabled=${row.busy}
+          @click=${() => signOutHere(user.userKey)}>Sign out only here</caribou-button>
       </div>
     </div>`
   }
@@ -174,8 +170,7 @@ export class CaribouSignoutAll extends LitElement {
     const mastodon = this.accounts.filter((u) => !isBlueskySession(u))
     return html`<div>
       <h3>Sign out on all devices</h3>
-      ${mastodon.length ? html`<p>This ends a sign-in here and in the browsers that share it. A browser that signed in at another
-        time can have its own. To end every sign-in, revoke each “Caribou” in
+      ${mastodon.length ? html`<p>This ends a sign-in in every browser that shares it. Another sign-in can stay: revoke each “Caribou” in
         ${[...new Set(mastodon.map((u) => u.server ?? ''))].map((s, i) => html`<span>${i ? ' and ' : ''}${authorizedApps(s)}</span>`)}.</p>` : nothing}
       ${repeat(mastodon, (u) => u.userKey, (u) => {
         const row = this.rows.get(u.userKey)

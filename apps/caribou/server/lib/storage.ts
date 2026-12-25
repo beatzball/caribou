@@ -40,12 +40,15 @@ export interface OAuthApp {
   client_secret: string
   vapid_key: string
   registered_at: number
+  // What it was made with. Absent on one from before these fields.
+  scopes?: string
+  redirect_uri?: string
 }
 
 /** Whether a stored or new registration can be used. A server can answer nonsense. */
 export function isUsableApp(app: unknown): app is OAuthApp {
-  const id = (app as OAuthApp | null)?.client_id
-  return typeof id === 'string' && id !== ''
+  const { client_id, client_secret } = (app ?? {}) as Partial<OAuthApp>
+  return [client_id, client_secret].every((s) => typeof s === 'string' && s !== '')
 }
 
 export interface StateEntry {
@@ -58,24 +61,50 @@ export interface StateEntry {
   // Set when a signed-in reader adds another account (`/?add`). An error
   // then goes back to the add form, not the plain landing.
   add?: true
+  // The registration this sign-in uses: the stored one can be replaced before
+  // the reader comes back. Absent on a state from before this field.
+  app?: OAuthApp
 }
 
-export const APP_TTL_MS   = 7 * 24 * 60 * 60 * 1000
 export const STATE_TTL_MS = 10 * 60 * 1000
 
 export function appKey(server: string, origin: string)   { return `apps:${server}:${origin}` }
-export function keptAppsOf(server: string)            { return `kept-apps:${server}:` }
+export function keptAppsOf(server: string)              { return `kept-apps:${server}:` }
 /**
- * Where a registration stays for good, also after a newer one took its place
- * under `appKey`: a Mastodon token has no end date, and only the registration
- * that issued it can revoke it. Not under `apps:`, which says which servers
- * the instance cookie may name. The id comes from another server, so the key
- * holds its hash.
+ * Where a registration that issued a token stays, also after a newer one took
+ * its place under `appKey`: a Mastodon token has no end date, and only the
+ * registration that issued it can revoke it. Not under `apps:`, which says
+ * which servers the instance cookie may name. The id comes from another
+ * server, so the key holds its hash.
  */
 export function keptAppKey(server: string, clientId: string) {
   return `${keptAppsOf(server)}${createHash('sha256').update(clientId).digest('hex')}`
 }
 export function stateKey(value: string)                  { return `state:${value}` }
+
+/** How many registrations to keep for one server. */
+export const MAX_KEPT_APPS = 5
+
+export type AppStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'getKeys'>
+
+/** The kept registrations of a server, newest first. */
+export async function readKeptApps(storage: Pick<AppStorage, 'getItem' | 'getKeys'>, server: string): Promise<OAuthApp[]> {
+  const keys = await storage.getKeys(keptAppsOf(server))
+  return (await Promise.all(keys.map((key) => storage.getItem<OAuthApp>(key))))
+    .filter(isUsableApp).sort((a, b) => (Number(b.registered_at) || 0) - (Number(a.registered_at) || 0))
+}
+
+/** Keeps a registration that issued a token. Past the limit the oldest others go. */
+export async function keepApp(storage: AppStorage, server: string, app: OAuthApp): Promise<void> {
+  const own = keptAppKey(server, app.client_id)
+  if (isUsableApp(await storage.getItem(own))) return
+  await storage.setItem(own, app)
+  const others = (await readKeptApps(storage, server)).filter((a) => a.client_id !== app.client_id)
+  const stay = new Set([own, ...others.slice(0, MAX_KEPT_APPS - 1).map((a) => keptAppKey(server, a.client_id))])
+  for (const key of await storage.getKeys(keptAppsOf(server))) {
+    if (!stay.has(key)) await storage.removeItem(key)
+  }
+}
 
 /**
  * Removes the state of every sign-in that is too old to finish. The age is

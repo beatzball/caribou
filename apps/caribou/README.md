@@ -1934,6 +1934,22 @@ from the page cache follows the same rules (`installRestoreHandler`). A page ask
 another active account. The rules are "Other tabs" in
 `packages/state/README.md`.
 
+**The app registration.** Caribou registers itself once at each Mastodon
+server (`apps:<server>:<origin>`). Every sign-in through one registration
+gets the same token, so a registration stays as long as its server knows it.
+A sign-in with one that is a day old or older first asks the server
+(`checkMastodonApp`, 5 s). A 401 with the error `invalid_client` means
+unknown, and Caribou registers again. A 200 counts only when a made-up
+registration, asked about at the same time, is refused: some servers say yes
+to everything. No answer changes nothing. A server that cannot tell gets a
+new registration after 7 days, and the old one is kept (below), because its
+tokens can still live. The same happens at once when the scopes or the
+callback address in the code are not those the registration was made with.
+The state of a sign-in holds the registration it
+started with, so a replacement in between does not break it. One that issued
+a token is also kept under `kept-apps:<server>:`, at most 5 for each server;
+the oldest go first. A sign-in that nobody finished keeps nothing.
+
 **Sign out on all devices** (#365). Mastodon gives the same token to each
 browser that signs in through the same app registration, so a normal sign-out
 never revokes it: that would sign out the other browsers. /settings has a
@@ -1954,14 +1970,13 @@ separate button for that, one for each Mastodon account
    A yes counts for the sign-ins the account had at the question. When it has
    another one since, Retry asks again and nothing is sent for the new one.
 3. **The right registration.** A sign-in stores the `clientId` of its
-   registration. Every registration stays under `kept-apps:` after a newer
-   one takes its place (`keptAppKey`), because a Mastodon token has no end
-   date. An older sign-in has no `clientId`; for it the current registration
-   and then the kept ones of the same server are tried, newest first, at
-   most 5, within 10 s.
-4. **The words never promise all devices.** Sign-ins from before and after a
-   new registration have different tokens, and one revoke ends one of them.
-   The text says so, and links to the list where the reader can end them all.
+   registration, and the server keeps that one ("The app registration"
+   above). An older sign-in has no `clientId`; for it the current
+   registration and then the kept ones of the same server are tried, newest
+   first, within 10 s.
+4. **The words never promise all devices.** Two sign-ins through different
+   registrations have different tokens, and one revoke ends one of them. The
+   text says so, and links to the list where the reader can end them all.
 5. **Limits.** Same-origin only, 10 calls a minute for each address, 10 s for
    each request. The token and the client secret go to the account's own
    server only, and into no log, error, URL or answer.
@@ -2510,7 +2525,9 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
 4. **Limits.** 5 s for each page data request and 10 s for each sign-in
    request, from the DNS lookup to the last byte. 2 MB of body after
    decompression; more is a failure, not a cut. The body of an answer that is
-   not a 2xx is not read, so it cannot hide a 401 or a redirect.
+   not a 2xx is not read, so it cannot hide a 401 or a redirect. Only the
+   check of an app registration asks for it (`errorBody`); one that cannot be
+   read is empty there.
 5. **Errors stay here.** `pageError` logs the reason (no query string, no
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile"), and

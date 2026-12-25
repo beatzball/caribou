@@ -22,7 +22,7 @@ export function guardOverFetch(real: typeof Guard): typeof Guard {
         status: res.status,
         location: res.headers.get('location') ?? undefined,
         retryAfter: res.headers.get('retry-after') ?? undefined,
-        body: await res.text(),
+        body: res.ok || (req.errorBody && res.status >= 400) ? await res.text() : '',
       }
     },
   }
