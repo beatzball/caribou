@@ -193,17 +193,17 @@ describe('Home ends', () => {
     readTo(3)
     const h = 60
     const tl = await mount(page([mk(6, 0), mk(5, 5 * h), mk(3, 10 * h), mk(2, 11 * h), mk(1, 15 * h)]))
-    expect(rows(tl)).toEqual(['6', 'Nobody posted for 5 hours', '5', 'end'])
+    expect(rows(tl)).toEqual(['6', 'No posts here for 5 hours', '5', 'end'])
     button(tl, 'caribou-feed-end', 'show-older')!.click()
     await settle(tl)
-    expect(rows(tl)).toEqual(['6', 'Nobody posted for 5 hours', '5', 'end', '3', '2', 'Nobody posted for 4 hours', '1'])
+    expect(rows(tl)).toEqual(['6', 'No posts here for 5 hours', '5', 'end', '3', '2', 'No posts here for 4 hours', '1'])
     expect(tl.shadowRoot!.activeElement?.querySelector('caribou-status-card')?.getAttribute('data-status-id')).toBe('3')
   })
 
   it.each([['local', true], ['public', true], ['list', true], ['hashtag', false], ['bookmarks', false], ['feed', false]] as const)(
     'quiet hours on %s: %s', async (kind, quiet) => {
       const tl = await mount(page([mk(6, 0), mk(5, 300)]), kind)
-      expect(rows(tl)).toEqual(quiet ? ['6', 'Nobody posted for 5 hours', '5'] : ['6', '5'])
+      expect(rows(tl)).toEqual(quiet ? ['6', 'No posts here for 5 hours', '5'] : ['6', '5'])
     })
 
   it('other timelines have no end', async () => {

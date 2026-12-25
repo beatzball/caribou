@@ -33,12 +33,12 @@ export function quietGaps(list: readonly Status[], shows: (s: Status) => boolean
 
 const many = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
 
-/** "Nobody posted for 4 hours 7 minutes": the two largest units, never more than it was. */
+/** "No posts here for 4 hours 7 minutes": the two largest units, never more than it was. */
 export function quietText(ms: number): string {
   const minutes = Math.floor(ms / 60_000)
   const hours = Math.floor(minutes / 60)
   const [a, b] = hours >= 24
     ? [many(Math.floor(hours / 24), 'day'), hours % 24 && many(hours % 24, 'hour')]
     : [many(hours, 'hour'), minutes % 60 && many(minutes % 60, 'minute')]
-  return `Nobody posted for ${a}${b ? ` ${b}` : ''}`
+  return `No posts here for ${a}${b ? ` ${b}` : ''}`
 }

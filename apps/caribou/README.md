@@ -792,7 +792,9 @@ where the reader last caught up. The other timelines have no end.
    `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
 
 **Quiet hours** (#494; `components/_quiet-gaps.ts`). On Home, lists, Local and
-Public, a line between two posts says when nobody posted for 3 hours or more.
+Public, a line between two posts says "No posts here for 4 hours 7 minutes"
+when that is 3 hours or more. It does not say that nobody posted: the server
+can leave out replies or reposts that the reader turned off.
 
 1. It is about the list on the page. The time is between the oldest post above
    and the newest post under the line, so a post that is out of its time never

@@ -35,5 +35,5 @@ describe('quietText', () => {
   it.each([
     [3 * H, '3 hours'], [4 * H + 7 * 60_000 + 59_000, '4 hours 7 minutes'], [5 * H + 60_000, '5 hours 1 minute'],
     [24 * H, '1 day'], [49 * H, '2 days 1 hour'], [24 * H + 59 * 60_000, '1 day'],
-  ])('%d is %s', (ms, text) => { expect(quietText(ms)).toBe(`Nobody posted for ${text}`) })
+  ])('%d is %s', (ms, text) => { expect(quietText(ms)).toBe(`No posts here for ${text}`) })
 })

@@ -63,7 +63,7 @@ const isFirstPage = () => !new URLSearchParams(location.search).has('max_id')
 // bookmark cursor, and a `since_id` check by status id does not fit them.
 const KEPT: ReadonlySet<TimelineKind> = new Set(['home', 'local', 'public', 'hashtag', 'list', 'feed'])
 
-// The timelines that say when nobody posted: people's posts, in time order. A
+// The timelines that say how long there were no posts: people's posts, in time order. A
 // hashtag is quiet most of the time, and a Bluesky feed has an order of its own.
 const QUIET: ReadonlySet<TimelineKind> = new Set(['home', 'local', 'public', 'list'])
 

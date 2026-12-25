@@ -35,10 +35,10 @@ describe('caribou-timeline SSR', () => {
     expect(out).not.toMatch(/\s(initial|status)="/)
   })
 
-  it('says in the server page when nobody posted', async () => {
+  it('says in the server page how long there were no posts', async () => {
     const initial = { statuses: [mkStatus('3'), { ...mkStatus('2'), createdAt: '2026-05-08T07:53:00Z' }], nextCursor: null }
     const out = await ssr(html`<caribou-timeline kind="local" .initial=${initial}></caribou-timeline>`)
-    const line = out.indexOf('Nobody posted for 4 hours 7 minutes')
+    const line = out.indexOf('No posts here for 4 hours 7 minutes')
     expect(line).toBeGreaterThan(out.indexOf('post 3'))
     expect(line).toBeLessThan(out.indexOf('post 2'))
   })
