@@ -155,7 +155,7 @@ test('goes for the empty notice', async ({ page, context }) => {
   await signIn(page, context)
   const timeline = await forwardToHome(page)
   await timeline.release([])
-  await expect(page.getByText('No posts yet.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Home is empty' })).toBeVisible()
   await expect(splash(page)).toHaveCount(0)
 })
 

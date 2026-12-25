@@ -16,6 +16,7 @@ import {
   SEARCH_TABS, cleanSearch, isUrlQuery, parseSearch, resolvedPath, searchPath,
 } from './_search-query.js'
 import './caribou-auth-required.js'
+import { picture, pictureBox } from './_picture.js'
 import './caribou-button.js'
 import './caribou-icon.js'
 import './caribou-status-card.js'
@@ -72,8 +73,9 @@ function weeklyUses(tag: Tag): number | null {
  */
 @customElement('caribou-search')
 export class CaribouSearch extends LitElement {
-  static override styles = [boxReset, accountRowStyles, css`
+  static override styles = [boxReset, accountRowStyles, pictureBox, css`
     :host { display: block; }
+    caribou-picture { margin-inline: var(--space-3); inline-size: min(100% - 2 * var(--space-3), 370px); }
     form { display: flex; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3); }
     /* Never under 16px: iOS zooms the page into a smaller focused field (README, Text size). */
     input {
@@ -433,7 +435,7 @@ export class CaribouSearch extends LitElement {
       : r.resolved ? 'Nothing found at that address.' : 'Press Enter to look up this address.'
     const empty = (what: string): View => ({
       note: urlNote, role: 'status',
-      body: html`<p class="notice" role="status">No ${what} found for “${r.q}”.</p>`,
+      body: html`<p class="notice" role="status">No ${what} found for “${r.q}”.</p>${picture('search')}`,
     })
     // Signed out, the note stays over the results: none of them is the
     // address itself.
@@ -464,7 +466,7 @@ export class CaribouSearch extends LitElement {
 
   private viewBluesky(r: Extract<Results, { kind: 'ok' }>, tab: SearchType): View {
     const empty = (what: string): View => ({
-      note: null, body: html`<p class="notice empty" role="status">No ${what} found for “${r.q}”.</p>`,
+      note: null, body: html`<p class="notice empty" role="status">No ${what} found for “${r.q}”.</p>${picture('search')}`,
     })
     if (tab === 'hashtags') {
       const name = parseTagParam(encodeURIComponent(r.q))

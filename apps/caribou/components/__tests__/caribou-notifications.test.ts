@@ -186,6 +186,7 @@ describe('caribou-notifications', () => {
     await flush()
     await el.updateComplete
     expect(el.shadowRoot!.querySelector('.notice')?.textContent).toBe('No mentions yet.')
+    expect(el.shadowRoot!.querySelectorAll('caribou-picture[name="quiet"][aria-hidden="true"]')).toHaveLength(1)
   })
 
   it('shows an error with Retry, which loads again and marks seen', async () => {
@@ -637,6 +638,7 @@ describe('notification filter announcements (README rule 2)', () => {
     expect(region.getAttribute('aria-atomic')).toBe('true')
     expect(frames.every((frame) => frame.region === region)).toBe(true)
     expect(el.shadowRoot!.querySelector('.notice')!.textContent).toBe('Loading notifications…')
+    expect(el.shadowRoot!.querySelector('caribou-picture')).toBeNull()
     release()
     await vi.waitFor(() => expect(region.textContent).toBe('No notifications yet.'))
     expect(el.shadowRoot!.querySelector('[role="status"]')).toBe(region)

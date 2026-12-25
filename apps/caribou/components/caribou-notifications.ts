@@ -12,6 +12,7 @@ import {
 import { accountPath } from './_profile-path.js'
 import { blueskyDecisionSettled, coverNote, uiOf, UNREADABLE } from './_bluesky-moderation.js'
 import { spaClick } from './_spa-link.js'
+import { picture, pictureBox } from './_picture.js'
 import type { IconName } from './caribou-icon.js'
 import './caribou-button.js'
 import './caribou-icon.js'
@@ -52,8 +53,9 @@ export class CaribouNotifications extends LitElement {
   /** How often the open list asks for new ones. A test can make it short. */
   static pollMs = NOTIFICATIONS_POLL_MS
 
-  static override styles = css`
+  static override styles = [pictureBox, css`
     :host { display: block; }
+    caribou-picture { margin: var(--space-4) var(--space-4) 0; inline-size: min(100% - 2 * var(--space-4), 370px); }
     h1 { font-size: 1.25rem; font-weight: 600; margin: 0; padding: 0 var(--space-4) var(--space-3); }
     .filters { display: flex; border-bottom: 1px solid var(--border); }
     /* Shared toggles drawn like the profile tabs: a toggle group, not
@@ -107,7 +109,7 @@ export class CaribouNotifications extends LitElement {
     [role="alert"] { padding: var(--space-4); color: var(--danger); }
     .inline-error { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); }
     .more { display: flex; justify-content: center; padding: var(--space-4); }
-  `
+  `]
 
   @state() private filter: NotificationFilter = 'all'
   @state() private items: NotificationGroup[] = []
@@ -599,12 +601,15 @@ export class CaribouNotifications extends LitElement {
     // rows, including a list whose authors have all been filtered out.
     const shown = this.shownItems()
     const announcement = this.announcement(shown)
+    // Nothing at all to show, and no more to load: the picture goes with the text.
+    const quiet = shown.length === 0 && !this.hasMore && !this.errorMsg && !(this.loading && this.items.length === 0)
     return html`<section aria-labelledby="notifications-h">
       <h1 id="notifications-h">Notifications</h1>
       <div class="filters" role="group" aria-label="Show">
         ${FILTERS.map((f) => html`<caribou-button pressed=${f.value === this.filter ? 'true' : 'false'}
           data-filter=${f.value} @click=${() => this.onFilter(f.value)}>${f.label}</caribou-button>`)}
       </div>
+      ${quiet ? picture('quiet') : nothing}
       <div class=${announcement ? 'announcement notice' : 'announcement'} role="status" aria-live="polite" aria-atomic="true">${announcement}</div>
       ${this.renderList(shown)}
     </section>`

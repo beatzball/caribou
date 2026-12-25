@@ -1,12 +1,16 @@
 #!/usr/bin/env node
-// Regenerate the favicon, app icons and the social preview image from the
-// logo source. Run it after the logo changes:
+// Regenerate the favicon and the app icons from the logo source. Run it after
+// the logo changes:
 //
 //   pnpm --filter caribou-app icons
 //
 // It needs ImageMagick 7 (`magick`) on the PATH. It is not part of the build:
 // the outputs are committed, so a build machine and the Docker image need no
 // image tools.
+//
+// The link preview, `og-image.png`, is not made here. It is a 1200x630
+// screenshot of `assets-src/og-image.svg` in Chromium (the text needs a
+// browser's fonts), kept with a 256-colour palette.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -62,12 +66,11 @@ try {
   // A maskable icon can be cut to a circle of 80% of its width. A square that
   // fits in that circle is about 57% wide.
   icon(join(publicDir, 'icon-maskable-512.png'), 512, { inset: 0.56, background: BACKGROUND })
-  icon(join(publicDir, 'og-image.png'), 512, { inset: 0.72, background: BACKGROUND })
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
 
 for (const name of ['favicon.ico', 'logo.png', 'icon-192.png', 'icon-512.png',
-  'apple-touch-icon.png', 'icon-maskable-512.png', 'og-image.png']) {
+  'apple-touch-icon.png', 'icon-maskable-512.png']) {
   console.log(`[icons] ${name} ${statSync(join(publicDir, name)).size} bytes`)
 }

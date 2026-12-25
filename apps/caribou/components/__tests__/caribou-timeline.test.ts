@@ -342,12 +342,15 @@ describe('<caribou-timeline> — states', () => {
     // No client → the load resolves empty.
     await new Promise((r) => setTimeout(r, 0))
     await settle(tl)
-    expect(tl.shadowRoot!.textContent).toContain('No posts yet.')
+    expect(tl.shadowRoot!.textContent).toContain('Home is empty')
+    expect(tl.shadowRoot!.querySelector('caribou-picture')!.getAttribute('name')).toBe('home')
+    expect(tl.shadowRoot!.querySelector('a.find')!.getAttribute('href')).toBe('/search')
   })
 
   it('shows the empty notice for an empty initial page', async () => {
     const tl = await mount('local', asInitial([]))
     expect(tl.shadowRoot!.textContent).toContain('No posts yet.')
+    expect(tl.shadowRoot!.querySelector('caribou-picture')).toBeNull()
     expect(tl.shadowRoot!.querySelector('ul')).toBeNull()
     expect(sentinel(tl)).toBeNull()
   })
@@ -418,7 +421,7 @@ describe('<caribou-timeline> — loading screen', () => {
     // No client → the load resolves empty: the empty notice shows.
     await new Promise((r) => setTimeout(r, 0))
     await settle(tl)
-    expect(tl.shadowRoot!.textContent).toContain('No posts yet.')
+    expect(tl.shadowRoot!.textContent).toContain('Home is empty')
     expect(splashDone()).toBe(true)
   })
 

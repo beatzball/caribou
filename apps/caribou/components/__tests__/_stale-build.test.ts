@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  documentBuildVersion, installPreloadErrorReload, isModuleLoadError, reloadOnce,
+  documentBuildVersion, installPreloadErrorReload, isModuleLoadError, loadQuietly, reloadOnce,
   resetStaleBuildReload, withStaleBuildReload, type StaleBuildEnv,
 } from '../_stale-build.js'
 
@@ -312,6 +312,36 @@ describe('stale build reload', () => {
   it('leaves a route without an action alone', () => {
     const route: { path: string; action?: () => Promise<void> } = { path: '/x' }
     expect(withStaleBuildReload([route], env)[0]).toBe(route)
+  })
+
+  describe('loadQuietly', () => {
+    const fired = (payload: unknown) => Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload })
+    const tick = () => new Promise((r) => setTimeout(r, 0))
+    let target: EventTarget
+    beforeEach(() => {
+      target = new EventTarget()
+      installPreloadErrorReload(target, env)
+    })
+
+    it('a failure does not load the page, also when its event comes again later', async () => {
+      const err = loadError()
+      await loadQuietly(async () => { await tick(); target.dispatchEvent(fired(err)); throw err })
+      await tick()
+      // The composer holds an event for a task and sends it on.
+      target.dispatchEvent(fired(err))
+      await tick()
+      expect(assign).not.toHaveBeenCalled()
+    })
+
+    it('another import that fails in the same time still loads the page, once', async () => {
+      let finish!: () => void
+      const quiet = loadQuietly(() => new Promise<void>((r) => { finish = r }))
+      target.dispatchEvent(fired(loadError()))
+      finish()
+      await quiet
+      await tick()
+      expect(assign).toHaveBeenCalledOnce()
+    })
   })
 })
 
