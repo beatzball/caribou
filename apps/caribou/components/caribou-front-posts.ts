@@ -31,6 +31,7 @@ export class CaribouFrontPosts extends LitElement {
       padding-block: var(--space-4); border-bottom: 1px solid var(--border);
     }
     .avatar { inline-size: 44px; block-size: 44px; border-radius: var(--radius-md); background: var(--bg-2); object-fit: cover; }
+    .avatar.round { border-radius: 50%; }
     header { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: baseline; }
     strong, .acct, .text { min-width: 0; overflow-wrap: anywhere; }
     .acct, .meta { color: var(--fg-muted); }
@@ -51,10 +52,12 @@ export class CaribouFrontPosts extends LitElement {
   @property({ attribute: false }) data: FrontPosts = NO_FRONT_POSTS
 
   private renderPost(post: FrontPost) {
+    // As everywhere: round for Bluesky, square for Mastodon (`avatarShape`).
+    const avatar = post.network === 'bluesky' ? 'avatar round' : 'avatar'
     return html`<li><article>
       ${post.avatar
-        ? html`<img class="avatar" src=${post.avatar} alt="" width="44" height="44" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
-        : html`<span class="avatar"></span>`}
+        ? html`<img class=${avatar} src=${post.avatar} alt="" width="44" height="44" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
+        : html`<span class=${avatar}></span>`}
       <div>
         <header><strong dir="auto">${post.name}</strong> <span class="acct">@${post.acct}</span></header>
         <p class="meta">${NETWORK[post.network]} · <time datetime=${post.createdAt}>${day(post.createdAt)}</time></p>

@@ -63,3 +63,20 @@ test('largest text at 320 px: nothing is cut off sideways', async ({ page }) => 
   const heading = page.getByRole('heading', { level: 1 })
   expect(await heading.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 })
+
+for (const width of [870, 1024, 1280, 1600]) {
+  test(`the moon is whole in the open sky at ${width} px, also with the largest text`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await gotoSettled(page, '/')
+    for (const size of ['', 'xl']) {
+      await page.evaluate((s) => document.documentElement.setAttribute('data-text-size', s), size)
+      const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!
+      const moon = await box(page.locator('caribou-ridge .moon'))
+      const heading = await box(page.getByRole('heading', { level: 1 }))
+      const card = await box(page.locator('caribou-signin-form'))
+      expect(moon.y).toBeGreaterThanOrEqual(0)
+      expect(moon.y + moon.height).toBeLessThanOrEqual(heading.y)
+      expect(moon.x + moon.width).toBeLessThan(card.x)
+    }
+  })
+}

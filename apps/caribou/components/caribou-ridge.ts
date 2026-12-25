@@ -29,6 +29,11 @@ export class CaribouRidge extends LitElement {
     .scene > svg { position: absolute; inset-inline: 0; inset-block-end: 0; width: 100%; height: 100%; max-height: 820px; }
     .content { position: relative; padding-block-end: 250px; }
     .stop { position: absolute; inset-block-end: var(--space-2); inset-inline-end: var(--space-4); --caribou-button-size: 44px; }
+    /* Beside the sign-in, the card would cut the moon off: it stands in the
+       open sky there, smaller, and above the heading at every text size. On a narrow page it sets behind the ridge. */
+    @media (min-width: 861px) { .moon { transform-box: fill-box; transform-origin: center; transform: translate(-240px, -390px) scale(0.62); } }
+    /* A very wide page cuts off the top of the drawing. */
+    @media (min-width: 1700px) { .moon { display: none; } }
     @media (max-width: 860px) {
       .scene > svg { height: 560px; }
       .content { padding-block-end: 220px; }
