@@ -34,6 +34,11 @@ export default defineNitroConfig({
     { dir: '../public',      baseURL: '/',        maxAge: 0 },
   ],
 
+  // Write a .br and a .gz next to each text asset at build. Nitro's static
+  // handler picks one by Accept-Encoding, brotli first, and sets
+  // Content-Encoding and Vary; a proxy leaves an encoded response as it is.
+  compressPublicAssets: { brotli: true, gzip: true },
+
   // Must be bundled for edge runtimes (Cloudflare Workers, Vercel Edge).
   externals: { inline: ['@lit-labs/ssr', '@lit-labs/ssr-client'] },
 

@@ -211,7 +211,10 @@ test('keeps focus off the page while the app itself is still loading', async ({ 
   let releaseApp!: () => void
   const appHeld = new Promise<void>((r) => { releaseApp = r })
   await page.route((u) => u.pathname === '/_litro/app.js', async (route) => {
-    if (new URL(page.url()).pathname === '/home') await appHeld
+    // By the page that asks, not by `page.url()`: Firefox can ask for the
+    // app of /home before Playwright has reported the navigation to it.
+    const referer = route.request().headers().referer
+    if (referer && new URL(referer).pathname === '/home') await appHeld
     await route.continue()
   })
   await page.addInitScript(() => {

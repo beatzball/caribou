@@ -129,6 +129,11 @@ The patch also makes `src/runtime/shell.ts` escape every `<` in the page
 data. Keep that hunk until a Litro release does the same;
 `tests/unit/page-data-shell.test.ts` fails without it.
 
+It also makes `src/adapter/stream.ts` join the rendered strings into pieces
+of 16 KB or more, and `src/runtime/create-page-handler.ts` end the render
+when the client goes away. Keep both until a Litro release does the same;
+`tests/unit/html-pieces.test.ts` fails without them.
+
 The prefix-route hunk (`pages/@[handle].ts` → `/@:handle`) shipped
 upstream in Litro 0.17.4 and is gone from the patch.
 
