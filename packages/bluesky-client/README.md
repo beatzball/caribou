@@ -585,7 +585,9 @@ definitions). It imports the SDK for types only; `./browser` exports it.
   `getAuthorFeed` (`posts` = `posts_no_replies`, `replies` =
   `posts_with_replies`, `media` = `posts_with_media`);
   `fetchRelationships` → `getProfiles` (25 per request, in the order
-  asked); `fetchMutes`, `fetchBlocks` → `getMutes`, `getBlocks`;
+  asked); `fetchAbout` → one `getProfile`: the account, and the people
+  the reader follows who follow it (`viewer.knownFollowers`: a count and
+  the first few); `fetchMutes`, `fetchBlocks` → `getMutes`, `getBlocks`;
   `fetchFollows` → `getFollowers` or `getFollows`;
   `fetchFilters` → `[]` (Bluesky has no server filters).
 - **Writes:** like, repost, bookmark, follow, mute and block are in

@@ -1,5 +1,5 @@
 import { CARD_AVATAR, CARD_PAD, THREAD_LINE_REACH, THREAD_LINE_X } from './_card-geometry.js'
-import { LitElement, html, css, nothing, type TemplateResult } from 'lit'
+import { LitElement, html, css, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { unsafeHTML } from 'lit/directives/unsafe-html.js'
 import { ifDefined } from 'lit/directives/if-defined.js'
@@ -36,7 +36,7 @@ import { spaClick } from './_spa-link.js'
 import { tagPath } from './_tag-path.js'
 import { blueskyTagPathOf, hashtagOf, sameUrl } from './_post-links.js'
 import { threadTitleName } from './_route-title.js'
-import type { ShownAuthor } from './_conversation.js'
+import { choosePost, conversationLink, SIDE_BAR, type ShownAuthor } from './_conversation.js'
 import { mastodonLinkText } from './_shared-styles.js'
 import './caribou-icon.js'
 import './caribou-icon-button.js'
@@ -246,6 +246,8 @@ export class CaribouStatusCard extends LitElement {
     /* Hidden from a signed-in reader until their filters for the post are
        known; see server/lib/reader-veil-head.ts. */
     article { visibility: var(--caribou-reader-veil, visible); }
+    /* The post the side bar is about. */
+    @media ${unsafeCSS(SIDE_BAR)} { :host([data-chosen]) article { box-shadow: inset -3px 0 var(--accent); } }
     article:focus { outline: none; }
     article:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     article { padding: ${CARD_PAD}; border-bottom: 1px solid var(--border); }
@@ -723,6 +725,7 @@ export class CaribouStatusCard extends LitElement {
     const before = this.shownAuthor
     if (author?.account === before?.account && author?.blurred === before?.blurred) return
     this.shownAuthor = author
+    if (!author && this.hasAttribute('data-chosen')) choosePost(conversationLink(this)!, null)
     this.dispatchEvent(new Event('caribou:shown-author', { bubbles: true }))
   }
 
@@ -1245,6 +1248,7 @@ export class CaribouStatusCard extends LitElement {
     // Native: items in a <caribou-menu> (README, "Shared controls").
     return html`<caribou-menu class="more" anchored icon="ellipsis" label=${`More actions for post by @${acct}`}>
       ${links}
+      ${this.mounted ? html`<button type="button" class="menu-item" data-action="about" @click=${this.onAbout}>About the writer</button>` : nothing}
       ${moderates ? html`<button type="button" class="menu-item" data-action="mute"
           @click=${this.onMute}>${muting ? 'Unmute' : 'Mute'} @${acct}</button>
         <button type="button" class=${blocking ? 'menu-item' : 'menu-item danger'} data-action="block"
@@ -1252,6 +1256,37 @@ export class CaribouStatusCard extends LitElement {
         <button type="button" class="menu-item danger" data-action="report" @click=${this.onReport}>Report post…</button>` : nothing}
       ${this.renderActAsItem()}
     </caribou-menu>`
+  }
+
+  /** Puts this post's writer in the side bar. False when no post is on screen here. */
+  choosePost(say = false): boolean {
+    const status = this.shownPost()
+    const link = this.shownAuthor && conversationLink(this)
+    if (!status || !link) return false
+    choosePost(link, { status, card: this, say })
+    return true
+  }
+
+  // A click on the edge of the post, beside its text and its controls: a tap
+  // on the text opens the thread (`_open-on-tap.ts`).
+  private onEdge = (e: MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0 || window.getSelection()?.toString()) return
+    for (const node of e.composedPath()) {
+      if (node === e.currentTarget) break
+      if (node instanceof Element && node.matches('.body, a, button, .actions')) return
+    }
+    this.choosePost()
+  }
+
+  // Beside the feed when the side bar is there, else in a sheet.
+  private onAbout = async () => {
+    const post = this.shownPost()
+    if (!post) return
+    if (!window.matchMedia(SIDE_BAR).matches || !this.choosePost(true)) {
+      const { openWriter } = await import('./caribou-writer-sheet.js')
+      await openWriter(post, this.instance || this.shellInstance)
+    }
+    if (this.isConnected) void this.focusIn('caribou-menu.more')
   }
 
   // The post's address on its own server (or bsky.app), not Caribou's.
@@ -1641,7 +1676,7 @@ export class CaribouStatusCard extends LitElement {
     // top level of a template (README, Tests).
     // Show more / Show less stays a native button: its aria-controls names
     // the body in this root (README, "Shared controls").
-    return html`<div class="post">
+    return html`<div class="post" @click=${this.onEdge}>
         ${boostName
           ? html`<div class="boost-attribution">
                    <caribou-icon class="boost-icon" name="repeat2"></caribou-icon>

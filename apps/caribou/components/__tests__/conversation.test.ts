@@ -9,6 +9,7 @@ import '../caribou-thread.js'
 import '../caribou-conversation.js'
 import type { CaribouThread, ThreadInitial } from '../caribou-thread.js'
 import type { CaribouConversation } from '../caribou-conversation.js'
+import type { CaribouStatusCard } from '../caribou-status-card.js'
 
 const who = (id: string, host = 'example.social') => ({
   id, username: id, acct: id, displayName: id.toUpperCase(), avatar: `https://${host}/${id}.png`, avatarStatic: '', url: `https://${host}/@${id}`,
@@ -42,6 +43,13 @@ describe('conversationOf', () => {
     expect(far.missing).toBe('This conversation started on far.example. example.social may not have every reply.')
     const fewer = conversationOf(thread({ focused: post('2', B, '1', { repliesCount: 9 }) }), 'example.social')
     expect(fewer.missing).toBe('Some replies are not here.')
+  })
+
+  it('does not name the server of a first post that is covered or is itself a reply', () => {
+    const far = who('a', 'far.example')
+    const covered = conversationOf(thread({ ancestors: [post('1', far, null)] }), 'example.social', (s) => s.id === '1' ? null : { account: s.account, blurred: false })
+    expect(covered.missing).toBe('Some replies may be missing.')
+    expect(conversationOf(thread({ ancestors: [post('1', far, '0')] }), 'example.social').missing).toBe('Some replies may be missing.')
   })
 
   it('names nobody whose post the first render covers', () => {
@@ -165,6 +173,23 @@ describe('<caribou-conversation> beside a thread', () => {
     expect(you()).toEqual([false, false, false])
     become({ userKey: 'a@example.social', server: 'EXAMPLE.social' }); await flush()
     expect(you()).toEqual([true, false, false])
+  })
+
+  it('ends the choice when only the chosen person is left', async () => {
+    const t = await mount()
+    t.buttons()[0]!.click(); await flush()
+    const cards = [...t.main.shadowRoot!.querySelectorAll<CaribouStatusCard>('caribou-status-card')]
+    for (const c of [cards[1]!, cards[3]!]) { c.shownAuthor = null; c.dispatchEvent(new Event('caribou:shown-author', { bubbles: true })) }
+    await flush()
+    expect(t.buttons()).toHaveLength(0)
+    expect(t.parts()).toEqual([null, null, null, null])
+  })
+
+  it('shows the handles of two people with one name', async () => {
+    const twin = { ...who('t'), displayName: 'A' }
+    const t = await mount(thread({ descendants: [post('3', twin, '2')] }))
+    const handles = t.buttons().map((b) => b.querySelector('.count[aria-hidden]')?.textContent ?? null)
+    expect(handles).toEqual(['@a', null, '@t'])
   })
 
   it('shows nothing for one person', async () => {

@@ -459,6 +459,7 @@ export function startShortcuts(win: Window, doc: Document, over: Partial<Shortcu
         if (!next) return
         e.preventDefault()
         focusPost(next)
+        ;(next as HTMLElement & { choosePost?: () => void }).choosePost?.()
         return
       }
       case 'o':

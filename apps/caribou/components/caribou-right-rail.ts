@@ -1,7 +1,8 @@
 import { LitElement, html, css, nothing } from 'lit'
-import { customElement, property } from 'lit/decorators.js'
+import { customElement, property, state } from 'lit/decorators.js'
 import { effect } from '@preact/signals-core'
 import { activeUserKey } from '@beatzball/caribou-state'
+import { conversationLink, SIDE_BAR, type ChosenPost } from './_conversation.js'
 import { searchPath } from './_search-query.js'
 import './caribou-icon.js'
 import './caribou-signout-form.js'
@@ -14,11 +15,13 @@ export class CaribouRightRail extends LitElement {
     .session { color: var(--fg-1); }
     .session strong { color: var(--fg-0); }
     .signout-btn { background: transparent; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }
-    /* SSR default: signed-in chrome visible. Hydration sets [signed-out]
-       when localStorage has no active session, flipping to the passive
-       "Browsing X" variant. */
+    /* The server shows the signed-in line. The head script knows before the
+       first paint (server/lib/network-head.ts), so nothing below moves; the
+       app keeps [signed-out] in step after that. */
+    .signed-in { display: var(--caribou-session-in, block); }
+    .browsing { display: var(--caribou-session-out, none); }
     :host([signed-out]) .signed-in { display: none; }
-    :host(:not([signed-out])) .browsing { display: none; }
+    :host([signed-out]) .browsing { display: block; }
     form.search { position: relative; display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
     /* Never under 16px: iOS zooms the page into a smaller focused field (README, Text size). */
     form.search input {
@@ -30,11 +33,15 @@ export class CaribouRightRail extends LitElement {
     form.search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     form.search caribou-icon { position: absolute; left: var(--space-3); color: var(--fg-muted); pointer-events: none; }
     form.search input { padding-left: calc(var(--space-3) * 2 + 1em); }
+    /* In reach at the end of a long page too, so a choice can be ended. */
+    .about { position: sticky; top: var(--space-3); max-height: calc(100vh - 2 * var(--space-3)); overflow-y: auto; }
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   `
 
   @property({ reflect: true }) instance = ''
 
+  // The post whose writer shows; null while this bar is hidden (a small screen).
+  @state() private post: ChosenPost | null = null
   private _unsubscribe?: () => void
 
   override connectedCallback() {
@@ -42,11 +49,32 @@ export class CaribouRightRail extends LitElement {
     this._unsubscribe = effect(() => {
       this.toggleAttribute('signed-out', activeUserKey.value === null)
     })
+    if (this.hasUpdated) this.follow()
+  }
+
+  protected override firstUpdated() {
+    this.follow()
+  }
+
+  private stopFollow?: () => void
+  private follow() {
+    const link = conversationLink(this)
+    if (!link) return
+    const wide = window.matchMedia(SIDE_BAR)
+    const read = () => {
+      const post = wide.matches ? link.post.value : null
+      if (post) void import('./caribou-writer.js')
+      this.post = post
+    }
+    const stop = effect(() => { void link.post.value; read() })
+    wide.addEventListener('change', read)
+    this.stopFollow = () => { stop(); wide.removeEventListener('change', read) }
   }
 
   override disconnectedCallback() {
     this._unsubscribe?.()
     this._unsubscribe = undefined
+    this.stopFollow?.()
     super.disconnectedCallback()
   }
 
@@ -81,7 +109,12 @@ export class CaribouRightRail extends LitElement {
             <div class="session browsing">Browsing <strong>${inst}</strong></div>
           </div></aside>`
         : nothing}</div>
-      <slot></slot>
+      <div class="about">
+        <slot></slot>
+        ${this.post ? html`<caribou-writer .status=${this.post.status} instance=${this.instance}></caribou-writer>` : nothing}
+      </div>
+      <div class="vh" role="status">${this.post?.say
+        ? `About ${this.post.status.account.displayName || this.post.status.account.username}: in the side bar.` : ''}</div>
     `
   }
 }

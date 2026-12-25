@@ -850,6 +850,17 @@ export function createBlueskyClient(opts: BlueskyClientOptions): CaribouClient {
       })
     },
 
+    async fetchAbout(accountId) {
+      return run(`about:${accountId}`, async () => {
+        const { data, coverage } = await answer(() => agent.getProfile({ actor: accountId }))
+        const known = data.viewer?.knownFollowers
+        return {
+          account: account(data, coverage),
+          known: { accounts: (known?.followers ?? []).map((v) => account(v, coverage)), total: known?.count ?? 0 },
+        }
+      })
+    },
+
     fetchMutes: (params) => accountPage('mutes', params),
     fetchBlocks: (params) => accountPage('blocks', params),
     async fetchFollows(accountId, kind, params = {}) {

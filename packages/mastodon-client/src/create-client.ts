@@ -12,6 +12,13 @@ import { normalizeError } from './normalize-error.js'
 import { createDedup } from './dedup.js'
 import type { SessionSource } from './session-source.js'
 
+export interface AccountAbout {
+  /** The whole account, where a post carries only a part of it (Bluesky). */
+  account: Account | null
+  /** People the reader follows who follow the account. `accounts` can hold only the first few. */
+  known: { accounts: Account[]; total: number }
+}
+
 export type TimelineKind = 'home' | 'local' | 'public' | 'bookmarks'
   | { type: 'hashtag'; tag: string }
   | { type: 'list'; id: string }
@@ -76,6 +83,8 @@ export interface CaribouClient {
   // (`accountRef`), so an undo can name the record the earlier write made.
   // Bluesky answers a `RelationshipWriteAck`: the flags and refs it changed.
   fetchRelationships(accountIds: readonly string[]): Promise<Relationship[]>
+  /** What the side bar says about a post's writer, beside the relationship. */
+  fetchAbout(accountId: string): Promise<AccountAbout>
   follow(ref: AccountRef): Promise<Relationship | RelationshipWriteAck>
   unfollow(ref: AccountRef): Promise<Relationship | RelationshipWriteAck>
   // Mute and block. Each resolves to the relationship as the server now has
@@ -650,6 +659,15 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
       return run(`relationships:${accountIds.join(',')}`, (c) =>
         c.v1.accounts.relationships.fetch({ id: [...accountIds] }),
       )
+    },
+    async fetchAbout(accountId) {
+      return run(`about:${accountId}`, async (c) => {
+        // masto's type asks for a bare list, which it sends as `?0=…`; the API reads `id[]`.
+        const ids = { id: [accountId] } as unknown as string[]
+        const [found] = await c.v1.accounts.familiarFollowers.fetch(ids)
+        const accounts = found?.accounts ?? []
+        return { account: null, known: { accounts, total: accounts.length } }
+      })
     },
     async follow({ id }) {
       return write((c) => c.v1.accounts.$select(id).follow())

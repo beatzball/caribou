@@ -40,7 +40,27 @@ export interface ConversationLink {
   shown: Signal<Conversation | null | undefined>
   /** The account id of the chosen person. */
   chosen: Signal<string | null>
+  /** The post whose writer the side bar is about: the reader chose it, or it is the thread's main post. */
+  post: Signal<ChosenPost | null>
 }
+
+export interface ChosenPost {
+  status: Status
+  /** The card the reader chose; null for a thread's main post. */
+  card: Element | null
+  /** Chosen from a menu: the side bar says so to a screen reader. */
+  say: boolean
+}
+
+/** Puts a post in the side bar and marks its card. */
+export function choosePost(link: ConversationLink, next: ChosenPost | null): void {
+  link.post.peek()?.card?.removeAttribute('data-chosen')
+  next?.card?.setAttribute('data-chosen', '')
+  link.post.value = next
+}
+
+/** The width from which the shell shows the side bar (`caribou-app-shell`). */
+export const SIDE_BAR = '(min-width: 1024px)'
 
 const links = new WeakMap<Element, ConversationLink>()
 
@@ -49,7 +69,7 @@ export function conversationLink(el: Element): ConversationLink | null {
   const shell = findShell(el)
   if (!shell) return null
   let link = links.get(shell)
-  if (!link) links.set(shell, link = { shown: signal(undefined), chosen: signal(null) })
+  if (!link) links.set(shell, link = { shown: signal(undefined), chosen: signal(null), post: signal(null) })
   return link
 }
 
@@ -74,11 +94,12 @@ function hostOf(url: string | null | undefined): string {
 
 // A Mastodon server keeps every reply only to its own posts; of the others it
 // has what reached it. A count above the direct replies says so for any post.
-function missingText(thread: Thread, instance: string): string | null {
+// The server is named only when the first post is on screen and starts it.
+function missingText(thread: Thread, instance: string, started: boolean): string | null {
   const { focused, ancestors, descendants } = thread
   const home = focused.bluesky ? '' : hostOf((ancestors[0] ?? focused).account.url)
   if (home && instance && home !== instance.toLowerCase()) {
-    return `This conversation started on ${home}. ${instance} may not have every reply.`
+    return started ? `This conversation started on ${home}. ${instance} may not have every reply.` : 'Some replies may be missing.'
   }
   const direct = descendants.filter((s) => s.inReplyToId === focused.id).length
   return (focused.repliesCount ?? 0) > direct ? 'Some replies are not here.' : null
@@ -109,7 +130,8 @@ export function conversationOf(
     person.blurred ||= blurred
     person.posts.push(at++)
   })
-  return { people: [...people.values()], posts: at, missing: missingText(thread, instance) }
+  const list = [...people.values()]
+  return { people: list, posts: at, missing: missingText(thread, instance, list.some((p) => p.started)) }
 }
 
 export function postCount(n: number): string {

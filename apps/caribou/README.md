@@ -131,8 +131,9 @@ lists the people in it. The page puts it in the shell's `aside` slot.
    server's list shows, behind the same veil as the posts.
 3. The list changes only when the reader chooses, or when the thread itself
    changes. It never follows the scroll. It stays in reach, so a choice can
-   be ended from anywhere. One person alone makes no list. A long thread
-   shows eight people first.
+   be ended from anywhere. One person alone makes no list, and ends a
+   choice. A long thread shows eight people first. Two people with one name
+   show their handles.
 4. Choosing a person dims the posts of the others. Dimmed text takes `--fg-muted`,
    so it stays at 4.5:1; links in a post's text keep their color. Only
    pictures fade (`--caribou-picture`). Never dim with `opacity` on text. The chosen
@@ -142,9 +143,37 @@ lists the people in it. The page puts it in the shell's `aside` slot.
    while the reader types, or while a menu or a dialog is open. The start and
    the end of a choice are announced.
 6. It says when replies can be missing: the thread started on another server,
-   or the post counts more replies than there are.
+   or the post counts more replies than there are. It names that server only
+   when the post that started the thread is on screen.
 7. The choice lives in `_conversation.ts`, one for each app shell. It ends
    when the reader leaves the thread, and is never stored.
+8. Without JavaScript the people are disabled buttons, so the Tab key does
+   not stop on something that does nothing.
+
+## The writer
+
+`<caribou-writer>` in the side bar says who wrote the chosen post: the bio,
+the follow in both directions, and people the reader follows who follow them.
+
+1. The reader chooses a post by a click on its edge (beside the text and the
+   controls), with `j` and `k`, or with About the writer in the More menu.
+   A tap on the text still opens the thread ("Post links"). A line at the
+   post's end edge marks it. Scrolling never chooses.
+2. A thread shows the writer of its main post until the reader chooses
+   another. A post that is hidden or covered has no writer here.
+3. It asks the server 300 ms after the choice, so stepping with `j` asks
+   only for the post the reader stops on. It keeps 50 answers in memory and
+   forgets them when the account changes. An answer for an earlier choice or
+   an earlier account is dropped.
+4. It asks nothing when the reader is signed out, on another network, or on
+   another Mastodon server than the post (account ids belong to one server),
+   and nothing about the reader. It then shows what the post itself says.
+5. Below 1024 px there is no side bar, and it asks nothing. About the writer
+   opens the same panel in a sheet (`caribou-writer-sheet.ts`).
+6. A bio is cleaned like a profile's. On Bluesky, a label that covers the
+   profile leaves the bio out, and a person the reader's moderation hides is
+   counted but not named.
+7. The code loads on the first choice.
 
 ## Conventions
 
