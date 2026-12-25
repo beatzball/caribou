@@ -1,15 +1,32 @@
 import { expect, test, type Page } from './_fixtures.js'
 
-
 // The scene on `/` (app README, "The front page", rule 6).
 
+// Higher than the scene with any font. For an element that does not fit,
+// Playwright makes the window bigger for the screenshot. The browser then
+// draws some edges anew, one or two color steps off, with nothing moving.
+test.use({ viewport: { width: 1280, height: 1000 } })
+
+const settled = (page: Page) => page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
 async function gotoSettled(page: Page, path: string) {
   await page.goto(path)
-  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  await settled(page)
 }
+async function reloadSettled(page: Page) {
+  await page.reload()
+  await settled(page)
+}
+
+/** The clocks of the walk and the lights, in ms. */
+const clocks = (page: Page) => page.locator('caribou-ridge').evaluate((el) =>
+  ['.herd', '.lights'].map((q) => el.shadowRoot!.querySelector(q)!.getAnimations()[0]?.currentTime ?? null))
 
 /** True when the picture of the scene changes in the time of a step. */
 async function changes(page: Page): Promise<boolean> {
+  // Off the button: Firefox can show its hover color late, after a reload.
+  await page.mouse.move(0, 0)
+  const { height } = (await page.locator('caribou-ridge .scene').boundingBox())!
+  expect(height).toBeLessThan(page.viewportSize()!.height)
   const shot = () => page.locator('caribou-ridge .scene').screenshot({ animations: 'allow' })
   const before = await shot()
   await page.waitForTimeout(700)
@@ -39,13 +56,16 @@ test('the legs move, and Stop motion stops them, by keyboard too', async ({ page
 test('Stop motion holds after a reload, until Start motion', async ({ page }) => {
   await gotoSettled(page, '/')
   await page.getByRole('button', { name: 'Stop motion' }).click()
-  await page.reload()
+  await reloadSettled(page)
   await expect(page.getByRole('button', { name: 'Start motion' })).toBeVisible()
   expect(await changes(page)).toBe(false)
+  // Not for a moment since the page opened.
+  expect(await clocks(page)).toEqual([0, 0])
   await page.getByRole('button', { name: 'Start motion' }).click()
-  await page.reload()
+  await reloadSettled(page)
   await expect(page.getByRole('button', { name: 'Stop motion' })).toBeVisible()
   expect(await changes(page)).toBe(true)
+  for (const ms of await clocks(page)) expect(ms).toBeGreaterThan(0)
 })
 
 test.describe('with reduced motion', () => {
