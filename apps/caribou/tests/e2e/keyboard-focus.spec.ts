@@ -39,7 +39,7 @@ for (const theme of ['dark', 'light']) {
     let fresh = '2'
     await page.route('**/api/v1/timelines/home*', (route) => {
       const u = new URL(route.request().url())
-      return route.fulfill({ json: u.searchParams.has('max_id') ? [] : [status(u.searchParams.has('since_id') ? fresh : '1')] })
+      return route.fulfill({ json: u.searchParams.has('max_id') ? [] : [status(u.searchParams.has('min_id') ? fresh : '1')] })
     })
     await settled(page)
     await expect(page.locator('caribou-status-card')).toHaveCount(1)

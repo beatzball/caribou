@@ -237,6 +237,27 @@ direct post is a 404 there, and private replies are missing.
    client reads it; anyone else gets "Could not load the rest of this thread."
    with a Retry that reloads the page. The page cache does not keep such a page.
 
+**A feed that needs a sign-in.** Some servers give `/local`, `/public` and tag
+feeds only to a request with a token. Mastodon then answers 422 with "This
+method requires an authenticated user".
+
+1. A 422 to one of these feed reads, a 401 and a 403 make the page data `{ kind: 'refused' }`
+   (`isFeedRefusal` in `server/lib/upstream-cache.ts`), and the server keeps
+   the refusal for `REFUSAL_TTL_MS`. The server never reads the text of an
+   error answer, so the feed reads are marked (`cachedFetch`, `feed`). A 422
+   to any other read, as for a profile or a thread, is an error page.
+2. The server render and the first client render are the heading and
+   "Loading…" (`components/_refused-feed.ts`). Without JavaScript a
+   line that CSS shows (`scripting: none`) says that the feed needs a sign-in.
+3. **A Mastodon account active:** the page renders `<caribou-timeline>` with
+   no `initial`, so the browser reads the feed from the account's own server
+   with its token. The shell gets that server as its `instance`. A failure
+   there has the timeline's own Retry.
+4. **Else** the message names the server and links to the sign-in page.
+
+Retry on the error page of these feeds is a plain `<a>`: the router does
+nothing for a link to the address it is already on.
+
 **Links inside a post body** are the author's server HTML; never rewrite them.
 `<caribou-status-card>` has one delegated click on `.status-content`: a plain
 click on a mention that matches `status.mentions` opens `/@acct@host` in
@@ -535,7 +556,8 @@ seen before renders its last page data at once and fetches fresh data in the
 background. `<caribou-timeline>` keeps its store in a keep-alive
 (`createKeepAlive` in `@beatzball/caribou-state`), so the list is there in the
 first frame; newer posts go to the new-posts banner, and the list does not
-move. Snapshot statuses are read back through `statusCache`. A page older than
+move. When more came in than one check reads, the banner says "Many new posts"
+and applying it replaces the list. Snapshot statuses are read back through `statusCache`. A page older than
 five minutes (`STALE_MS`) still paints at once, and `<caribou-update-notice>`
 (one live region on `body`, outside every page, so its text change is
 announced) shows "Updating…" until the refresh ends. Both caches drop everything when the
@@ -2148,7 +2170,8 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
    not a 2xx is not read, so it cannot hide a 401 or a redirect.
 5. **Errors stay here.** `pageError` logs the reason (no query string, no
    answer text) and gives the page a fixed message. Sign-in answers a plain
-   502. A 401 or a 403 keeps its own path ("A refused remote profile").
+   502. A 401 or a 403 keeps its own path ("A refused remote profile"), and
+   so does a feed's 422 ("A feed that needs a sign-in").
 6. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
    `fetchFixedHost` has no address check. It has the same limits and takes a
    redirect as an error. Use it for nothing else.

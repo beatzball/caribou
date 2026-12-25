@@ -76,15 +76,15 @@ describe('sorted timelines', () => {
     // Oldest first by letter: neither Mastodon's order nor the order the
     // pages came in, so the test fails if the comparator is not used.
     const oldestFirst = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
-    const { c } = client(oldestFirst, [page(['top']), page(['m', 'z']), page(['b', 'y'])])
+    const { c } = client(oldestFirst, [page(['zz']), page(['z', 'm']), page(['c', 'b'])])
     const store = createTimelineStore('home', { clientSource: () => c, pollIntervalMs: 0 })
     await store.load()
     await store.poll()
     await store.poll()
-    expect(ids(store.newPosts.value)).toEqual(['b', 'm', 'y', 'z'])
+    expect(ids(store.newPosts.value)).toEqual(['b', 'c', 'm', 'z'])
   })
 
-  it('a sorted timeline never has a gap and still takes page data', async () => {
+  it('a sorted timeline takes page data, and a page with nothing after it is no gap', async () => {
     const { c } = client(mastodonTimelineOrder('home'), [page(['1'])])
     const store = createTimelineStore('home', { clientSource: () => c, pollIntervalMs: 0 })
     await store.load()

@@ -9,8 +9,8 @@ export interface PublicFetchOpts { instance: string }
 // Convert at the boundary so the cache and every caller see the camelCase
 // shape — otherwise `display.createdAt` reads `undefined` and the timestamp
 // link renders as "undefined NaN, NaN".
-async function fetchCamel<T>(url: string, ttl: number): Promise<T> {
-  const raw = await cachedFetch<unknown>(url, ttl)
+async function fetchCamel<T>(url: string, ttl: number, opts?: { feed: true }): Promise<T> {
+  const raw = await cachedFetch<unknown>(url, ttl, opts)
   return camelizeKeysDeep<T>(raw)
 }
 
@@ -21,7 +21,7 @@ export async function fetchPublicTimeline(
   if (opts.kind === 'local') params.set('local', 'true')
   if (opts.maxId) params.set('max_id', opts.maxId)
   const url = `https://${opts.instance}/api/v1/timelines/public?${params}`
-  return fetchCamel<Status[]>(url, TTL.PUBLIC_TIMELINE)
+  return fetchCamel<Status[]>(url, TTL.PUBLIC_TIMELINE, { feed: true })
 }
 
 // A hashtag's public timeline. The server answers an empty page for a tag
@@ -32,7 +32,7 @@ export async function fetchTagTimeline(
   const params = new URLSearchParams()
   if (opts.maxId) params.set('max_id', opts.maxId)
   const url = `https://${opts.instance}/api/v1/timelines/tag/${encodeURIComponent(opts.tag)}?${params}`
-  return fetchCamel<Status[]>(url, TTL.PUBLIC_TIMELINE)
+  return fetchCamel<Status[]>(url, TTL.PUBLIC_TIMELINE, { feed: true })
 }
 
 export async function fetchAccountByHandle(

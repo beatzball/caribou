@@ -13,9 +13,12 @@ export interface ShellInfo {
 export type AuthRequired = { kind: 'auth-required' }
 export type Failed       = { kind: 'error'; message: string }
 
+// `refused`: the instance (`shell.instance`) does not give this server the
+// feed without a token (`isFeedRefusal`). The browser asks with the reader's.
 export type TimelinePageData =
   | AuthRequired
   | Failed
+  | { kind: 'refused' }
   | {
       kind: 'ok'
       statuses: Status[]
