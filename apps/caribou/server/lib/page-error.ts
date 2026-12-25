@@ -9,14 +9,9 @@ export function describeError(err: unknown): string {
   return [err.name, code ?? cause?.code, JSON.stringify(err.message.slice(0, 200))].filter(Boolean).join(' ')
 }
 
-/** The thing that a page asked another server for is not there. */
-export class NotThere extends Error {
-  override name = 'NotThere'
-}
-
-/** Whether `err` says that something does not exist, or not any more. */
+/** Whether a server said that what it was asked for does not exist, or not any more. */
 export function isMissing(err: unknown): boolean {
-  return err instanceof NotThere || (err instanceof UpstreamError && (err.status === 404 || err.status === 410))
+  return err instanceof UpstreamError && (err.status === 404 || err.status === 410)
 }
 
 /**
@@ -35,8 +30,10 @@ export function feedRefusal(route: string, host: string, err: unknown): { kind: 
 /**
  * The page data of a page that could not load. The reason goes to the log:
  * the page data is public, and an error can say things about this server.
+ * `missing` only when every server that was asked said that the thing in the
+ * address is not there: a crawler may drop a page after a 404.
  */
-export function pageError(route: string, host: string, err: unknown, missing = isMissing(err)): Failed {
+export function pageError(route: string, host: string, err: unknown, missing = false): Failed {
   console.warn(`[caribou] ${route}: could not read ${host}: ${describeError(err)}`)
   return { kind: 'error', message: 'Could not load this page.', ...(missing ? { missing: true } : {}) }
 }

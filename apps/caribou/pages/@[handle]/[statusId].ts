@@ -7,7 +7,7 @@ import { getQuery, getRouterParams, setResponseStatus } from 'h3'
 import { getInstance } from '../../server/lib/instance-cookie.js'
 import { readPost } from '../../server/lib/read-post.js'
 import { getStorage } from '../../server/lib/storage.js'
-import { pageError } from '../../server/lib/page-error.js'
+import { isMissing, pageError } from '../../server/lib/page-error.js'
 import { normalizeHost } from '../../server/lib/upstream-fetch.js'
 import { blueskySsrEnabled } from '../../server/lib/bluesky-flag.js'
 import type { ThreadPageData, ShellInfo } from '../../server/lib/page-data-types.js'
@@ -134,7 +134,8 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
   const first = servers[0]!
   const last = reads.at(-1)!
   return {
-    ...pageError('/@:handle/:statusId', last.server, (last.answer as { err: unknown }).err),
+    ...pageError('/@:handle/:statusId', last.server, (last.answer as { err: unknown }).err,
+      reads.every(({ answer }) => answer && 'err' in answer && isMissing(answer.err))),
     shell: first, statusId: postIdOn(first.instance!, address), handle, origin: address.origin,
     ...(retry ? { retry } : {}), ...(cookieHost ? {} : { own: { instance: null, statusId } }),
   } as StatusPageData

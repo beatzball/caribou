@@ -1,7 +1,6 @@
 import type { Status } from '@beatzball/caribou-mastodon-client'
 import { isPostBy, isWholePost, postIdOn } from '../../components/_post-route.js'
 import { fetchStatus, fetchThreadContext } from './mastodon-public.js'
-import { NotThere } from './page-error.js'
 
 /** How long the first server has before the second one is asked too. */
 export const FIRST_SERVER_MS = 1_000
@@ -31,7 +30,7 @@ function ask(server: string, address: Address): PostRead & { done: Promise<Answe
   const done = fetchStatus(id, { instance: server }).then(
     // Any server can be asked here, so its answers can have any shape.
     (post: unknown): Answer => isWholePost(post) && isPostBy(address.handle, post, server) ? { post }
-      : { err: new NotThere('the answer is not the post in the address'), answered: true },
+      : { err: new Error('the answer is not the post in the address'), answered: true },
     (err: unknown): Answer => ({ err, answered: false }),
   ).then((answer) => (read.answer = answer))
   return Object.assign(read, { done })

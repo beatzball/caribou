@@ -375,6 +375,40 @@ describe('/@[handle]/[statusId] pageData — whose id', () => {
     expect(await load('carol', '99')).toMatchObject({ kind: 'error' })
   })
 
+  // A crawler may drop a page after a wrong 404 (`missing`).
+  describe('missing: only when every server that was asked said so', () => {
+    const missing = async (home: unknown, author: unknown) => {
+      vi.mocked(fetchStatus).mockClear()
+      vi.mocked(getInstance).mockResolvedValue(HOME)
+      vi.mocked(fetchStatus).mockImplementation(async (_id, { instance }) => {
+        const answer = instance === HOME ? home : author
+        if (answer instanceof Error) throw answer
+        return answer as Awaited<ReturnType<typeof fetchStatus>>
+      })
+      const result = await load(HANDLE, '7')
+      expect(result.kind).toBe('error')
+      expect(asked()).toHaveLength(2)
+      return (result as { missing?: boolean }).missing === true
+    }
+    const gone = new UpstreamError(404, null, 'x')
+
+    it('both say 404 or 410', async () => {
+      expect(await missing(gone, new UpstreamError(410, null, 'x'))).toBe(true)
+    })
+
+    it.each([
+      ['a timeout', new Error('timeout')],
+      ['a refusal', new UpstreamError(401, null, 'x')],
+      ['a limit', new UpstreamError(429, null, 'x')],
+      ['a server error', new UpstreamError(500, null, 'x')],
+      ['a malformed answer', {}],
+      ['a post by another author', post('7', 'mallory@other.example.com')],
+    ])('%s from one of them is not a missing post', async (_name, other) => {
+      expect(await missing(other, gone)).toBe(false)
+      expect(await missing(gone, other)).toBe(false)
+    })
+  })
+
   it('a host that cannot be a public server is never asked', async () => {
     for (const host of ['localhost', '127.0.0.1', 'intranet']) {
       expect(await load(`carol@${host}`, '99', '7')).toMatchObject({ kind: 'error', message: 'Not a server name.' })

@@ -308,11 +308,15 @@ export async function signedOutThread(src: SignedOutSource, actor: string, rkey:
     signedOutLabelDefs(src),
   ])
   const thread = guardThreadNode(raw.thread)
-  if (!isThreadViewPost(thread)) throw new Error('bluesky: post not found')
+  if (!isThreadViewPost(thread)) {
+    // Only this node says that the post is not there; it can also be blocked.
+    const gone = (thread as { $type?: unknown } | undefined)?.$type === 'app.bsky.feed.defs#notFoundPost'
+    throw new Error(gone ? 'bluesky: post not found' : 'bluesky: post not shown')
+  }
   const ctx = context(defs)
   const posts = (views: PostView[]) => each(views, (v) => src.clean.status(signedOutStatus(mapPost(v, ctx))))
   const focused = posts([thread.post])[0]
-  if (!focused) throw new Error('bluesky: post not found')
+  if (!focused) throw new Error('bluesky: post not readable')
   // Ancestors oldest first; replies depth first (as in the client).
   const ancestors: Status[] = []
   for (let p = thread.parent; isThreadViewPost(p); p = p.parent) ancestors.unshift(...posts([p.post]))

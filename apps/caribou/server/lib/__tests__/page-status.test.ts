@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp, eventHandler, getQuery, setResponseStatus, toNodeListener, type H3Event } from 'h3'
 import { pageStatus, withPageStatus } from '../page-status.js'
-import { NotThere, pageError } from '../page-error.js'
+import { isMissing, pageError } from '../page-error.js'
 import { UpstreamError } from '../upstream-cache.js'
 
 describe('pageStatus', () => {
@@ -16,14 +16,20 @@ describe('pageStatus', () => {
 })
 
 describe('pageError', () => {
-  it.each([
-    [new UpstreamError(404, null, 'https://e.com'), true], [new UpstreamError(410, null, 'https://e.com'), true],
-    [new NotThere('x'), true], [new UpstreamError(500, null, 'https://e.com'), undefined], [new Error('timeout'), undefined],
-  ])('%s: missing is %s', (err, missing) => {
+  it('is not about a missing thing unless the page says so', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(pageError('/x', 'e.com', err).missing).toBe(missing)
+    const err = new UpstreamError(404, null, 'https://e.com')
+    expect(pageError('/x', 'e.com', err)).not.toHaveProperty('missing')
+    expect(pageError('/x', 'e.com', err, true).missing).toBe(true)
     warn.mockRestore()
   })
+})
+
+describe('isMissing', () => {
+  it.each([[404, true], [410, true], [401, false], [429, false], [500, false]])('a %i: %s', (status, missing) => {
+    expect(isMissing(new UpstreamError(status, null, 'https://e.com'))).toBe(missing)
+  })
+  it('no answer: false', () => { expect(isMissing(new Error('timeout'))).toBe(false) })
 })
 
 describe('withPageStatus', () => {

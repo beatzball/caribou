@@ -93,13 +93,14 @@ export class BlueskyRateLimited extends Error {
   }
 }
 
-/**
- * Whether the account or post is not there. The AppView answers a 400 for
- * one it does not have; the address was checked before (`validActor`).
- */
+/** The AppView does not have the account or the post of the address. */
+class NotThere extends Error {
+  override name = 'NotThere'
+}
+
+/** Whether the AppView said that the account or post of the address is not there. */
 export function isGone(err: unknown): boolean {
-  return (err instanceof UpstreamError && (err.status === 400 || err.status === 404))
-    || (err instanceof Error && err.message === 'bluesky: post not found')
+  return err instanceof NotThere || (err instanceof Error && err.message === 'bluesky: post not found')
 }
 
 export function isRateLimited(err: unknown): err is BlueskyRateLimited {
@@ -125,6 +126,12 @@ async function xrpc<T>(method: string, params: Record<string, string | undefined
     if (err instanceof UpstreamError && err.status === 429) {
       backoffUntil = Math.max(backoffUntil, Date.now() + retryAfterSeconds(err.retryAfter) * 1000)
       throw new BlueskyRateLimited(backoffUntil)
+    }
+    // It answers a 400 for one it does not have. The address was checked
+    // before (`validActor`). A 400 of another call is about something else,
+    // such as a bad cursor for the posts.
+    if ((call === 'profile' || call === 'thread') && err instanceof UpstreamError && (err.status === 400 || err.status === 404)) {
+      throw new NotThere(`status ${err.status}`)
     }
     throw err
   }

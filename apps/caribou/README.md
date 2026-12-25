@@ -2390,8 +2390,10 @@ named hosts.
 one place.
 
 - **404**: no page has the address (`pages/[...notfound].ts`, in the app
-  shell with a link to Home), the address is not well formed, or the other
-  server says that the account or post is not there.
+  shell with a link to Home), the address is not well formed, or every
+  server that was asked for the account or post says that it is not there. A
+  crawler may drop a page after a 404, so a timeout, a refusal, a malformed
+  answer or a failed later request (the posts of a profile) is not one.
 - **502**: the other server did not answer, or answered with an error.
 - **200**: all else. That includes a page that the browser can still fill
   (`refused`, `deferred`, `auth-required`).
