@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 // Keyboard shortcuts (#53): `components/_shortcuts.ts`.
 
@@ -58,7 +59,7 @@ async function gotoSettled(page: Page, path: string) {
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+  onConsoleError(page, (m) => { errors.push(`console: ${m.text()}`) })
   return errors
 }
 
@@ -132,6 +133,9 @@ test('o and Enter open the focused post', async ({ page }) => {
 
   await page.goBack()
   await expect(items(page)).toHaveCount(3)
+  // The router mounts the next page hidden beside the old one, then swaps
+  // them. A key pressed before the swap goes to the page that is leaving.
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
   await page.keyboard.press('j')
   await expect(items(page).nth(0)).toBeFocused()
   await page.keyboard.press('Enter')

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 // A remote profile whose own server refuses Caribou's server (app README,
 // "A refused remote profile"). Own test server: `_refusing-host.mjs` is
@@ -111,8 +112,8 @@ async function homeServer(page: Page, answers: Record<string, (url: URL) => unkn
 function trackErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text())
+  onConsoleError(page, (m) => {
+    if (!/Failed to load resource/.test(m.text())) errors.push(m.text())
   })
   return errors
 }
@@ -175,6 +176,7 @@ test('signed in: the profile and its posts, through the reader\'s own server', a
       return HOME_ACCOUNT
     },
     '/api/v1/accounts/home-99/statuses': (u) => {
+      if (u.searchParams.get('pinned')) return []
       pages.push(u.searchParams.get('max_id'))
       return u.searchParams.get('max_id') ? [] : [homePost('h2', '<p>carol newest</p>'), homePost('h1', '<p>carol older</p>')]
     },

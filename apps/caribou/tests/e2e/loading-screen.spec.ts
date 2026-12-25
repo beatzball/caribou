@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page, type Route } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 // The loading screen of the forward from `/` to the reader's timeline
 // (issue 142). `/` shows it before it leaves, the timeline goes on with it,
@@ -27,7 +28,7 @@ const STATUS = {
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+  onConsoleError(page, (m) => { errors.push(`console: ${m.text()}`) })
   return errors
 }
 
@@ -210,12 +211,12 @@ test('keeps focus off the page while the app itself is still loading', async ({ 
   await signIn(page, context)
   let releaseApp!: () => void
   const appHeld = new Promise<void>((r) => { releaseApp = r })
+  // Hold it for `/` too. `/` can ask for the app ahead of its parser, and
+  // /home then takes that same answer without a request of its own to hold.
   await page.route((u) => u.pathname === '/_litro/app.js', async (route) => {
-    // By the page that asks, not by `page.url()`: Firefox can ask for the
-    // app of /home before Playwright has reported the navigation to it.
-    const referer = route.request().headers().referer
-    if (referer && new URL(referer).pathname === '/home') await appHeld
-    await route.continue()
+    await appHeld
+    // The request of `/` died with that page.
+    await route.continue().catch(() => {})
   })
   await page.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => { (window as { __dcl?: boolean }).__dcl = true })
@@ -318,6 +319,9 @@ test('Back from a client-side forward removes the screen at once', async ({ page
   await page.goBack()
   await expect.poll(() => new URL(page.url()).pathname).toBe('/privacy')
   await expect(splash(page)).toHaveCount(0, { timeout: 1000 })
+  // The router mounts the new page hidden beside the old one, then swaps
+  // them. /home never took over, so for a moment both are `page-privacy`.
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
   await expect(page.locator('page-privacy')).toBeVisible()
 })
 

@@ -317,6 +317,14 @@ export function appviewAnswer(method: string, q: URLSearchParams): { status: num
       if (didOf(actor) !== alice.did) return { status: 200, body: { feed: [] } }
       return { status: 200, body: q.get('cursor') === aliceFeed.cursor ? aliceFeedPage2 : aliceFeed }
     }
+    // Alice's lists: bob, and two accounts that must not show signed out.
+    case 'app.bsky.graph.getFollowers':
+    case 'app.bsky.graph.getFollows': {
+      const subject = profiles[didOf(actor)]
+      if (!subject) return { status: 400, body: { error: 'InvalidRequest', message: 'Actor not found' } }
+      const list = didOf(actor) === alice.did ? [bob, hana, pia] : []
+      return { status: 200, body: { subject, [method.endsWith('Followers') ? 'followers' : 'follows']: list } }
+    }
     case 'app.bsky.feed.getPostThread': {
       const m = /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/(.+)$/.exec(q.get('uri') ?? '')
       if (!m) return { status: 400, body: { error: 'InvalidRequest' } }

@@ -11,6 +11,11 @@ describe('compose SSR', () => {
     expect(out).not.toContain('<textarea')
   })
 
+  it('the shell sends only the tag of the dialog, not its styles', async () => {
+    const out = await ssr(html`<caribou-app-shell></caribou-app-shell>`)
+    expect(out).not.toMatch(/<caribou-compose-dialog[^>]*>\s*<template/)
+  })
+
   it('the shell mounts one dialog, and the New post button ships hidden', async () => {
     const out = await ssr(html`<caribou-app-shell></caribou-app-shell>`)
     expect(out.match(/<caribou-compose-dialog/g)).toHaveLength(1)

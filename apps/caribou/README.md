@@ -124,6 +124,14 @@ head: there they compete with the posts and with the forward from `/` (issue
 `import()`, like the router, must be added to the map by hand.
 `tests/e2e/module-preload.spec.ts` compares the links with what a page loads.
 
+**The compose dialog loads on first use** (`components/_composer.ts`). The
+shell prints only its tag. The code loads when a signed-in reader's page is
+idle, or on the first `caribou:compose`, which is kept and sent again when the
+dialog can hear it. Do not import `caribou-compose-dialog.ts` from a page or a
+component: every reader would download it. Code that must not lose anything
+when compose cannot open (Delete & redraft) awaits `composerReady()` first.
+`tests/e2e/compose-load.spec.ts` covers this.
+
 **A deploy must not strand a browser on the old build.** Vite names every
 chunk under `/_litro/assets/` by its hash, and those are cached for a year;
 the entry `/_litro/app.js` keeps its name and is served `no-cache`. The page
@@ -178,7 +186,8 @@ release on the router's copy make no click. A head script
    generic List title. Server and client share the guard for naming a
    Bluesky thread: both its content and profile decisions must permit it.
    Cards mark permitted author names with `data-title-name`, derived from the
-   same status on server and first client render. Title startup reads only
+   same status on server and first client render, and after that from the live
+   moderation the card's covers use. Title startup reads only
    that rendered marker, even before lazy page/card elements upgrade.
    Only the connected, visible page for the current address may refine its title; a late answer from a
    departed or hidden page cannot overwrite it. The title is ready before the
@@ -200,6 +209,15 @@ state — `aria-current`, a class — write a plain `<a href>` and bind
 link is one: avatar, name and acct are children of one `<a class="author">`.
 Build every profile path with `profilePath` from `components/_profile-path.ts`;
 it adds the instance host to a local acct.
+
+**Pinned posts** are the first cards of a profile's Posts tab, marked
+"Pinned", and on its first page only. They come with that page (Mastodon: a
+second request with `pinned=true`; Bluesky: `includePins`), so nothing is
+added above the posts later. The Mastodon request can cost only the pins: a
+failure, a bad answer, or one more than a second after the posts is a page
+with no pins (`pinsInTime`). A pinned post is
+not shown again further down: the client, the server's page data and the
+profile store each leave it out of the list.
 
 **A refused remote profile.** On `/@name@host` the server asks `host` with
 no token. Some servers refuse this server (often by its address) while they
@@ -258,6 +276,9 @@ direct post is a 404 there, and private replies are missing.
    (`ThreadStore.readAsReader`), and private replies join in their place. That
    is one request per page load; a revisit asks when the last read is older
    than `READER_READ_MS` or failed. If the read fails, the public thread stays.
+   A kept thread with no page data (a private post, on Back or Forward) asks
+   for the post again too (`ThreadStore.readAgain`): a post that is gone says
+   so, and any other failure keeps the copy.
 4. **Only the context failed.** The page data has `contextFailed`. The reader's
    client reads it; anyone else gets "Could not load the rest of this thread."
    with a Retry that reloads the page. The page cache does not keep such a page.
@@ -272,8 +293,10 @@ matter: `/@<name>@<host>/<id>?origin=<id on host>`.
    local author gets its server in the address and needs no `origin`.
 2. **Reading one** (`pageData`). The server asks the cookie's server for
    `<id>`, then the handle's server for `origin` (`<id>` when there is none).
-   The first post by the right author wins. `origin` counts only when it is
-   all digits.
+   The first post by the right author wins. The second server is asked when
+   the first has failed, or has not given the post in 1 s (`readPost` in
+   `server/lib/read-post.ts`), so a home server that is down does not hold
+   back the public copy. `origin` counts only when it is all digits.
 3. **One rule for a handle** (`handleParts` in `components/_post-route.ts`),
    for a post and for a profile: a name, then at most one `@` and a host name.
    Anything else is a 404 page, and no server is asked.
@@ -371,6 +394,27 @@ answers people and hashtags, finds no posts, and refuses `resolve`
 server that refuses all tokenless search, the page shows the sign-in
 placeholder. The right rail has a search box (a plain GET form, so it works
 without JavaScript), and Search is in the nav rail, in More on a phone.
+
+**Follower lists** are `/@<handle>/followers` and `/@<handle>/following`
+(`<caribou-follow-list>`; the two counts on a profile open them). As for
+search, the server sends only whose list it is and which server to ask, so
+its render and the first client one say "Loading…", and the browser reads
+the list:
+1. A reader signed in on the account's network: through their own client,
+   with a Follow button in each row. `/@me/…` is always this case.
+2. Anyone else, a Mastodon account: from the server in the address, else the
+   cookie's, with no token (`fetchFollowsPublic`). A server that refuses
+   (401, 403) gives the sign-in placeholder.
+3. Anyone else, a Bluesky account: from the public AppView
+   (`signedOutFollows`). An account that asked not to be seen signed out is
+   left out, and a note at the end says that some are.
+
+"More people" loads the next page; nothing is added on its own. A Mastodon
+account can hide its lists: its server then answers an empty page and still
+sends the count, so an empty list with a count says "not available here",
+never "No followers yet". A server knows only some followers of an account
+from elsewhere; the end of that list says so and links to the account's own
+server. The rows are the ones of the People tab (`_account-row.ts`).
 
 **A content warning hides the post body.** When the shown post (the boosted
 one, for a boost) has a `spoilerText`, the card renders the warning and a
@@ -1002,11 +1046,10 @@ direct load, including Safari/WebKit. Its "a server-painted video" tests
 also check that the server's poster hydrates in place, equals the client's
 render, and plays by keyboard.
 
-**CSP.** The pages send no Content-Security-Policy, so nothing changed.
-A CSP added later must allow `media-src https://video.bsky.app blob:` (the
-`hls.js` player gives the `<video>` a `blob:` source) and `worker-src blob:`
-(`hls.js` starts its worker from a `blob:` URL), and
-`connect-src https://video.bsky.app` for the playlist and its segments.
+**CSP.** The page policy ("Security headers") allows `media-src https: blob:`
+(the `hls.js` player gives the `<video>` a `blob:` source), `worker-src blob:`
+(`hls.js` starts its worker from a `blob:` URL), and `connect-src https:` for
+the playlist and its segments.
 The sign-in complete page's CSP is not touched: it shows no video.
 
 ### Bluesky lists (#195)
@@ -1486,7 +1529,7 @@ definitions are `TTL.BLUESKY_LABEL_DEFS`, 1 h. An error or a 429 is never
 cached.
 Never a handle's own domain, never a PDS, and no redirect is followed
 (`redirect: 'error'`). Calls: `app.bsky.actor.getProfile`,
-`app.bsky.feed.getAuthorFeed` (`includePins=false`, the tab's filter, the
+`app.bsky.feed.getAuthorFeed` (`includePins` for the first page of Posts, the tab's filter, the
 `max_id` query as the cursor), `app.bsky.feed.getPostThread`, and
 `app.bsky.labeler.getServices` for Bluesky's labeler.
 
@@ -1847,8 +1890,8 @@ stashed error by then). A client-side navigation to `/` is checked in
 `pages/index.ts`, with the same rules (`components/_root-forward.ts`). `/` stays for `/?add`,
 for a sign-in error (`?error=`, or the stashed `caribou.error`), and with no
 active account. With storage blocked, or without JavaScript, `/` stays the
-sign-in page. The pages send no Content-Security-Policy, so the inline script
-runs; a CSP added later must allow it (a hash or a nonce).
+sign-in page. The page policy allows the inline script by its hash
+("Security headers").
 
 **Adding an account** is `/?add`: the sign-in form, which keeps the stored
 accounts. The new account becomes active; signing in to one already stored
@@ -2212,6 +2255,34 @@ The rules, in order. Each one has a test in
     `cancel()`, the request's abort signal). The signal is checked before
     each phase (TXT, then the address lookup, then each connection), so no
     phase starts after the deadline.
+
+## Security headers
+
+`server/lib/security-headers.ts` has the values.
+
+- **Every response** gets `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin` and
+  `Content-Security-Policy: frame-ancestors 'self'`
+  (`server/plugins/security-headers.ts`). A route that sets one itself wins:
+  the sign-in callback and `/signin/bluesky` are stricter. `'self'` and not
+  `'none'`: Caribou may show its own pages inside a page later. No other site
+  can frame it.
+- **`Strict-Transport-Security`** is sent only when `PUBLIC_BASE_URL` is
+  https: 30 days, for this host name only. It has no `includeSubDomains` and
+  no `preload`, since the other names of the domain belong to the operator.
+- **Pages** (HTML and page data) are `Cache-Control: private, no-cache`,
+  because they vary by the instance cookie.
+- **The page policy is report-only** (`PAGE_CSP`). The browser reports a
+  violation in its console and as a `securitypolicyviolation` event; it stops
+  nothing, and nothing is sent anywhere. Inline scripts are allowed by hash, so
+  a new head script must be added to the list in that file. Images, media and
+  requests may go to any https host: a reader's server can be any host.
+  `tests/e2e/security-headers.spec.ts` fails on a report.
+  Every route that answers with HTML calls `setPagePolicy`.
+- **No address for reports**, on purpose: a report has the address of the page
+  that a reader is on. WebKit prints an error about that on every page. Specs
+  listen with `onConsoleError` (`tests/e2e/_console.ts`), which drops that one
+  message and no other.
 
 ## Requests to other servers
 

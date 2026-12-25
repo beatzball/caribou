@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 const INSTANCE = 'example.social'
 const AVATAR = `https://${INSTANCE}/a.png`
@@ -34,9 +35,9 @@ const json = (body: unknown, status = 200) =>
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => {
+  onConsoleError(page, (m) => {
     // The 500 test makes the browser log the failed request itself.
-    if (m.type() === 'error' && !/status of 500/.test(m.text())) errors.push(`console: ${m.text()}`)
+    if (!/status of 500/.test(m.text())) errors.push(`console: ${m.text()}`)
   })
   return errors
 }

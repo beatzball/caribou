@@ -275,13 +275,36 @@ describe('accounts', () => {
   })
 
   it.each([['posts', 'posts_no_replies'], ['replies', 'posts_with_replies'], ['media', 'posts_with_media']] as const)(
-    'fetchAccountStatuses %s asks for %s with no pins', async (tab, filter) => {
+    'fetchAccountStatuses %s: an older page asks for %s with no pins', async (tab, filter) => {
       const { agent, client } = setup()
       agent.getAuthorFeed.mockResolvedValue({ data: { feed: [entry(1)], cursor: 'c2' } })
       const res = await client.fetchAccountStatuses('did:plc:bob', { tab, cursor: 'c1', limit: 10 })
       expect(agent.getAuthorFeed).toHaveBeenCalledWith({ actor: 'did:plc:bob', filter, includePins: false, cursor: 'c1', limit: 10 })
       expect(res.nextCursor).toBe('c2')
     })
+
+  it('the first page of posts has the pinned post apart, and once', async () => {
+    const { agent, client } = setup()
+    const pin = { ...entry(1), reason: { $type: 'app.bsky.feed.defs#reasonPin' } }
+    agent.getAuthorFeed.mockResolvedValue({ data: { feed: [pin, entry(2), entry(1)], cursor: 'c2' } })
+    const res = await client.fetchAccountStatuses('did:plc:bob', { tab: 'posts' })
+    expect(agent.getAuthorFeed).toHaveBeenCalledWith({ actor: 'did:plc:bob', filter: 'posts_no_replies', includePins: true })
+    expect(res.pinned!.map((s) => s.id)).toEqual([post(1).uri])
+    expect(res.map((s) => s.id)).toEqual([post(2).uri])
+    expect(res.nextCursor).toBe('c2')
+    await client.fetchAccountStatuses('did:plc:bob', { tab: 'media' })
+    expect(agent.getAuthorFeed).toHaveBeenLastCalledWith({ actor: 'did:plc:bob', filter: 'posts_with_media', includePins: false })
+  })
+
+  it('a bad feed item costs itself only', async () => {
+    const { agent, client } = setup()
+    const badPin = { post: null, reason: { $type: 'app.bsky.feed.defs#reasonPin' } }
+    agent.getAuthorFeed.mockResolvedValue({ data: { feed: [null, badPin, entry(2)], cursor: 'c2' } })
+    const res = await client.fetchAccountStatuses('did:plc:bob', { tab: 'posts' })
+    expect(res.map((s) => s.id)).toEqual([post(2).uri])
+    expect(res.pinned).toBeUndefined()
+    expect(res.nextCursor).toBe('c2')
+  })
 
   it('fetchRelationships asks 25 at a time and answers in the order asked', async () => {
     const { agent, client } = setup()
@@ -305,6 +328,17 @@ describe('accounts', () => {
     expect(res[0]!.bluesky!.moderation).toEqual(moderationFor('did:plc:alice'))
     expect(res.nextCursor).toBe('n')
   })
+
+  it.each([['followers', 'getFollowers', 'followers'], ['following', 'getFollows', 'follows']] as const)(
+    'fetchFollows %s reads %s with moderation and the opaque cursor', async (kind, method, field) => {
+      const { agent, client } = setup()
+      const fn = vi.fn(async () => ({ data: { subject: profile(), [field]: [profile()], cursor: 'n' } }))
+      Object.assign(agent.app.bsky.graph, { [method]: fn })
+      const res = await client.fetchFollows('did:plc:bob', kind, { cursor: 'c', limit: 5 })
+      expect(fn).toHaveBeenCalledWith({ actor: 'did:plc:bob', cursor: 'c', limit: 5 })
+      expect(res[0]!.bluesky!.moderation).toEqual(moderationFor('did:plc:alice'))
+      expect(res.nextCursor).toBe('n')
+    })
 
   it('has no server filters', async () => {
     expect(await setup().client.fetchFilters()).toEqual([])

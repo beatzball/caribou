@@ -1,4 +1,5 @@
 import { defineEventHandler, setResponseHeader } from 'h3'
+import { setPagePolicy } from '../../lib/security-headers.js'
 import { SIGNIN_FALLBACK_PAGE } from '../../lib/signin-complete-page.js'
 
 // Sign-in used to end here, with the session in the URL fragment. That let
@@ -9,5 +10,6 @@ import { SIGNIN_FALLBACK_PAGE } from '../../lib/signin-complete-page.js'
 export default defineEventHandler((event) => {
   setResponseHeader(event, 'content-type', 'text/html; charset=utf-8')
   setResponseHeader(event, 'cache-control', 'no-store')
+  setPagePolicy(event)
   return SIGNIN_FALLBACK_PAGE
 })

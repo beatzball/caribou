@@ -26,6 +26,7 @@ import { startNetwork } from './components/_network.js'
 import { startChangelogSeen } from './components/_changelog-seen.js'
 import { startShortcuts } from './components/_shortcuts.js'
 import { installBlueskyDriver, loadsAccountOn } from './components/_bluesky-session.js'
+import { startComposer } from './components/_composer.js'
 import './components/caribou-update-notice.js'
 import { startRouteTitles } from './components/_route-titles.js'
 import { routes } from './routes.generated.js'
@@ -68,6 +69,10 @@ if (typeof window !== 'undefined') {
   // A stale instance cookie (it names another server than the active
   // account's) is pointed at the active account's server, once.
   void healInstanceCookie(readShellInfo(document))
+  // Compose: its code loads when a signed-in reader's page is idle, or on
+  // the first press. Before installPreloadErrorReload: it hides a failed idle
+  // load from that listener, and window runs listeners in the order added.
+  startComposer(window)
   // A tab open across a deploy asks for chunks the new build no longer has.
   installPreloadErrorReload(window)
   // The nav rail's unread badge. One poll for the app, not one per rail:

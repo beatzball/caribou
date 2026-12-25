@@ -5,9 +5,7 @@ import { LitroPage, pageReset, type LitroLocation } from '@beatzball/litro/runti
 import { definePageData } from '@beatzball/litro'
 import { getQuery, getRouterParams, setResponseStatus } from 'h3'
 import { getInstance } from '../../server/lib/instance-cookie.js'
-import {
-  fetchStatus, fetchThreadContext,
-} from '../../server/lib/mastodon-public.js'
+import { readPost } from '../../server/lib/read-post.js'
 import { getStorage } from '../../server/lib/storage.js'
 import { pageError } from '../../server/lib/page-error.js'
 import { normalizeHost } from '../../server/lib/upstream-fetch.js'
@@ -95,30 +93,18 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
   const address = { handle, statusId, origin: originParam(getQuery(event).origin) }
   const servers: ShellInfo[] = cookieHost ? [shell] : []
   if (handleHost && handleHost !== cookieHost?.toLowerCase()) servers.push({ instance: handleHost, source: 'path' })
-  let failed: { server: string; err: unknown } | null = null
-  let own: StatusPageData['own'] = cookieHost ? undefined : { instance: null, statusId }
-  // A server that answered with another post has answered: its token read
+  const { won, reads } = await readPost(servers.map((s) => s.instance!), address)
+  const firstAnswer = reads[0]!.answer
+  // The first server did not give the post, but may give it to the reader's
+  // token. One that answered with another post has answered: its token read
   // would give the same.
-  let retry = false
-  for (const from of servers) {
-    const server = from.instance!
-    const id = postIdOn(server, address)
-    const [focusedR, contextR] = await Promise.allSettled([
-      fetchStatus(id, { instance: server }),
-      fetchThreadContext(id, { instance: server }),
-    ])
-    if (focusedR.status === 'rejected') {
-      failed = { server, err: focusedR.reason }
-      if (from.source === 'cookie') own = { instance: server, statusId: id }
-      if (from === servers[0]) retry = true
-      continue
-    }
-    // Any server can be asked here, so its answers can have any shape.
-    const post: unknown = focusedR.value
-    if (!isWholePost(post) || !isPostBy(handle, post, server)) {
-      failed = { server, err: new Error('the answer is not the post in the address') }
-      continue
-    }
+  const retry = !firstAnswer || 'answered' in firstAnswer && !firstAnswer.answered
+  if (won) {
+    const from = servers[reads.indexOf(won)]!
+    const { server, id, answer: { post } } = won
+    const own: StatusPageData['own'] = !cookieHost ? { instance: null, statusId }
+      : from !== shell && retry ? { instance: cookieHost, statusId: reads[0]!.id } : undefined
+    const contextR = await won.context
     // The page says so, or the browser reads it with the reader's token.
     const context: unknown = contextR.status === 'fulfilled' ? contextR.value : null
     const lists = context as { ancestors?: unknown; descendants?: unknown } | null
@@ -146,10 +132,11 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
   }
   // The browser asks the first server again, if the reader's token is for it.
   const first = servers[0]!
+  const last = reads.at(-1)!
   return {
-    ...pageError('/@:handle/:statusId', failed!.server, failed!.err),
+    ...pageError('/@:handle/:statusId', last.server, (last.answer as { err: unknown }).err),
     shell: first, statusId: postIdOn(first.instance!, address), handle, origin: address.origin,
-    ...(retry ? { retry } : {}), ...(cookieHost ? {} : { own }),
+    ...(retry ? { retry } : {}), ...(cookieHost ? {} : { own: { instance: null, statusId } }),
   } as StatusPageData
 })
 

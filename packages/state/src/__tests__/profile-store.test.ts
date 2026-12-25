@@ -98,4 +98,27 @@ describe('createProfileStore', () => {
     expect(fetchAccountStatuses).toHaveBeenLastCalledWith('42', { tab: 'posts', cursor: 'tok:a' })
     expect(store.error.value).toBeNull()
   })
+
+  it.each([false, true])('pinned posts are apart, and an older page does not repeat one (elsewhere: %s)', async (elsewhere) => {
+    const at = (id: string) => ({ ...FIXTURE[0]!, id })
+    const fetchAccountStatuses = vi.fn(async () => Object.assign([at('pin'), at('old')], { nextCursor: null }))
+    const store = createProfileStore('42', 'posts', {
+      clientSource: () => ({ fetchAccountStatuses }) as unknown as CaribouClient, elsewhere,
+      initial: { statuses: [at('new'), at('pin')], pinned: [at('pin')], nextCursor: 'tok:a' },
+    })
+    const ids = () => [store.pinned.value, store.statuses.value].map((l) => l.map((s) => s.id))
+    expect(ids()).toEqual([['pin'], ['new']])
+    await store.loadMore()
+    expect(ids()).toEqual([['pin'], elsewhere ? ['new'] : ['new', 'old']])
+  })
+
+  it('a first page the client loads brings its pinned posts', async () => {
+    const page = Object.assign([{ ...FIXTURE[0]!, id: 'b1' }], { nextCursor: null, pinned: [{ ...FIXTURE[0]!, id: 'b2' }] })
+    const store = createProfileStore('42', 'posts', {
+      clientSource: () => ({ fetchAccountStatuses: async () => page }) as unknown as CaribouClient,
+    })
+    await store.load()
+    expect(store.pinned.value.map((s) => s.id)).toEqual(['b2'])
+    expect(store.statuses.value.map((s) => s.id)).toEqual(['b1'])
+  })
 })

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { toUserKey } from '@beatzball/caribou-auth'
-import { createCaribouClient } from '../create-client.js'
+import { createCaribouClient, fetchFollowsPublic, lookupAccountPublic } from '../create-client.js'
 import { server } from './fixtures/server.js'
 import { handlers } from './fixtures/handlers.js'
 import { isWriteAck } from '../refs.js'
@@ -97,6 +97,31 @@ describe('CaribouClient moderation lists', () => {
     expect(second.map((a) => a.id)).toEqual(['1'])
     expect(second.nextCursor).toBeNull()
     expect(seen).toEqual([null, '300'])
+  })
+
+  it.each(['followers', 'following'] as const)('%s pages by the Link header, with the token and without it', async (kind) => {
+    const seen: Array<{ cursor: string | null; auth: string | null }> = []
+    server.use(http.get(`${API}/v1/accounts/42/${kind}`, ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get('max_id')
+      seen.push({ cursor, auth: request.headers.get('authorization') })
+      return cursor ? HttpResponse.json([account('1')]) : HttpResponse.json([account('9')], {
+        headers: { Link: `<${API}/v1/accounts/42/${kind}?max_id=300>; rel="next"` },
+      })
+    }))
+    const host = new URL(API).host
+    const c = createCaribouClient(userKey, sessionSource())
+    expect((await c.fetchFollows('42', kind)).nextCursor).toBe('300')
+    const last = await c.fetchFollows('42', kind, { cursor: '300' })
+    expect(last.map((a) => a.id)).toEqual(['1'])
+    expect(last.nextCursor).toBeNull()
+    expect((await fetchFollowsPublic(host, '42', kind)).map((a) => a.id)).toEqual(['9'])
+    expect(seen.map((s) => s.cursor)).toEqual([null, '300', null])
+    expect(seen.map((s) => s.auth !== null)).toEqual([true, true, false])
+  })
+
+  it('a public read of an unknown account rejects with not_found', async () => {
+    server.use(http.get(`${API}/v1/accounts/lookup`, () => HttpResponse.json({ error: 'no' }, { status: 404 })))
+    await expect(lookupAccountPublic(new URL(API).host, 'nobody')).rejects.toMatchObject({ code: 'not_found' })
   })
 
   it('fetchFilters reads filters v2 in camelCase', async () => {
