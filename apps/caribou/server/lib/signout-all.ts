@@ -1,5 +1,5 @@
 import { describeError } from './page-error.js'
-import { appKey, keptAppKey, type OAuthApp } from './storage.js'
+import { appKey, isUsableApp, keptAppKey, keptAppsOf, type OAuthApp } from './storage.js'
 import { SIGNIN_TIMEOUT_MS, fetchUpstream, normalizeHost } from './upstream-fetch.js'
 
 // "Sign out on all devices" (#365): ends a Mastodon token at the server that
@@ -8,7 +8,8 @@ import { SIGNIN_TIMEOUT_MS, fetchUpstream, normalizeHost } from './upstream-fetc
 
 /**
  * - `done`: the server refuses the token now.
- * - `refused`: the server will not end it for us, so a retry does not help.
+ * - `refused`: it cannot end this way (the server said no, or the registration
+ *   is not stored), so a retry does not help.
  * - `failed`: no usable answer; a retry can work.
  */
 export type SignoutAllOutcome = 'done' | 'refused' | 'failed'
@@ -31,30 +32,52 @@ export function readSignoutAll(body: unknown): SignoutAllInput | null {
 }
 
 interface Deps {
-  storage: { getItem<T = unknown>(key: string): Promise<T | null> }
+  storage: {
+    getItem<T = unknown>(key: string): Promise<T | null>
+    getKeys(prefix?: string): Promise<string[]>
+  }
 }
 
-// The registration that issued the token. With no id, the current one is the
-// best guess. An id that is not stored gets no guess: the server would refuse.
-async function findApp({ server, clientId }: SignoutAllInput, origin: string, { storage }: Deps): Promise<OAuthApp | null> {
+// How many registrations to try for a sign-in that does not name its own.
+const MAX_TRIES = 5
+
+// The registrations of this server that can have issued the token: the one the
+// sign-in names, or for an older sign-in the current one and then the kept
+// ones, newest first. A name that is not stored gets no guess.
+async function findApps({ server, clientId }: SignoutAllInput, origin: string, { storage }: Deps): Promise<OAuthApp[]> {
   const current = await storage.getItem<OAuthApp>(appKey(server, origin))
-  if (!clientId || current?.client_id === clientId) return current
-  return storage.getItem<OAuthApp>(keptAppKey(server, clientId))
+  if (clientId) {
+    const app = current?.client_id === clientId ? current : await storage.getItem<OAuthApp>(keptAppKey(server, clientId))
+    return isUsableApp(app) ? [app] : []
+  }
+  const kept = (await Promise.all((await storage.getKeys(keptAppsOf(server))).map((key) => storage.getItem<OAuthApp>(key))))
+    .filter(isUsableApp).sort((a, b) => b.registered_at - a.registered_at)
+  const byId = new Map([current, ...kept].filter(isUsableApp).map((app) => [app.client_id, app]))
+  return [...byId.values()].slice(0, MAX_TRIES)
+}
+
+// Revokes with the first registration that the server accepts for the token.
+// All tries share the time of one request.
+async function revoke({ server, token }: SignoutAllInput, apps: OAuthApp[]): Promise<SignoutAllOutcome> {
+  const end = Date.now() + SIGNIN_TIMEOUT_MS
+  for (const app of apps) {
+    const { ok, status } = await fetchUpstream(`https://${server}/oauth/revoke`, {
+      timeoutMs: Math.max(1, end - Date.now()),
+      form: new URLSearchParams({ client_id: app.client_id, client_secret: app.client_secret, token }),
+    })
+    if (ok) return 'done'
+    console.warn(`[caribou] sign-out on all devices: ${server} answered ${status}`)
+    if (status >= 500 || status === 408 || status === 429) return 'failed'
+  }
+  return 'refused'
 }
 
 export async function signoutAll(input: SignoutAllInput, origin: string, deps: Deps): Promise<SignoutAllOutcome> {
   const { server, token } = input
-  const app = await findApp(input, origin, deps)
-  if (!app) return 'refused'
+  const apps = await findApps(input, origin, deps)
   try {
-    const revoked = await fetchUpstream(`https://${server}/oauth/revoke`, {
-      timeoutMs: SIGNIN_TIMEOUT_MS,
-      form: new URLSearchParams({ client_id: app.client_id, client_secret: app.client_secret, token }),
-    })
-    if (!revoked.ok) {
-      console.warn(`[caribou] sign-out on all devices: ${server} answered ${revoked.status}`)
-      return revoked.status >= 500 || revoked.status === 408 || revoked.status === 429 ? 'failed' : 'refused'
-    }
+    const revoked = await revoke(input, apps)
+    if (revoked !== 'done') return revoked
     // A server also answers 200 for a token it does not know. Only a 401 for
     // the token itself shows that it is dead.
     const check = await fetchUpstream(`https://${server}/api/v1/accounts/verify_credentials`, {

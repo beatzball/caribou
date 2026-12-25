@@ -69,6 +69,21 @@ describe('startSignin', () => {
     expect(await d.storage.getItem(keptAppKey(server, 'CID'))).toMatchObject({ client_id: 'CID' })
   })
 
+  it.each([{}, { client_id: '' }, { client_id: 5 }])('a stored registration without a usable id (%j) is replaced', async (bad) => {
+    for (const registered_at of [1, 1_700_000_000_000]) {
+      const d = deps()
+      await d.storage.setItem(appKey('s.example.com', 'https://c'), { ...bad, registered_at })
+      const { authorizeUrl } = await startSignin({ server: 's.example.com', origin: 'https://c' }, d)
+      expect(authorizeUrl).toContain('client_id=CID')
+    }
+  })
+
+  it('a new registration without a usable id is not stored', async () => {
+    const d = deps({ registerApp: vi.fn(async () => ({}) as never) })
+    await expect(startSignin({ server: 's.example.com', origin: 'https://c' }, d)).rejects.toThrow()
+    expect(await d.storage.getItem(appKey('s.example.com', 'https://c'))).toBeNull()
+  })
+
   it('strips scheme/whitespace from user-provided server', async () => {
     const d = deps()
     const res = await startSignin({ server: '  https://fosstodon.org ', origin: 'https://c' }, d)

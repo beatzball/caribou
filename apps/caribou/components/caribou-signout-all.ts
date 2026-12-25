@@ -1,10 +1,11 @@
 import { LitElement, html, css, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
+import { keyed } from 'lit/directives/keyed.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { effect } from '@preact/signals-core'
 import { activeUserKey, isBlueskySession, users, type UserSession } from '@beatzball/caribou-state'
 import {
-  authorizedApps, signedOutAllNotice, signedOutAllText, signOutEverywhere, signOutHere, type SignedOutAll, type SignoutAllResult,
+  authorizedApps, hasOtherSignIn, signedOutAllNotice, signedOutAllText, signOutEverywhere, signOutHere, tokensOf, type SignedOutAll, type SignoutAllResult,
 } from './_signout-all.js'
 import { confirmDialog } from './caribou-confirm-dialog.js'
 import { fullHandle, orderAccounts } from './caribou-nav-rail.js'
@@ -21,7 +22,14 @@ export function blueskyAccountPage(pds: string): { url: string; sure: boolean } 
     : { url: `https://${host}/account`, sure: false }
 }
 
-type Row = 'busy' | Exclude<SignoutAllResult, 'done'>
+interface Row {
+  busy: boolean
+  /** How the last try ended. It stays while a retry runs, so focus does too. */
+  problem?: Exclude<SignoutAllResult, 'done'>
+  /** What the reader said yes to. */
+  tokens: string[]
+  tries: number
+}
 
 // "Sign out on all devices" on /settings, one button per Mastodon account
 // (#365; README, "Sign out on all devices"). Client only.
@@ -72,8 +80,9 @@ export class CaribouSignoutAll extends LitElement {
   }
 
   private async ask(user: UserSession) {
-    if (this.asking || this.rows.get(user.userKey) === 'busy') return
+    if (this.asking || this.rows.get(user.userKey)?.busy) return
     this.asking = true
+    const tokens = tokensOf(user.userKey)
     try {
       const ok = await confirmDialog({
         title: `End this sign-in of ${fullHandle(user)}?`,
@@ -87,48 +96,65 @@ export class CaribouSignoutAll extends LitElement {
     } finally {
       this.asking = false
     }
-    await this.run(user)
+    await this.run(user, tokens)
   }
 
-  private async run(user: UserSession) {
+  private retry(user: UserSession, tokens: string[]) {
+    // The yes was not for a sign-in that came since.
+    void (hasOtherSignIn(user.userKey, tokens) ? this.ask(user) : this.run(user, tokens))
+  }
+
+  private async run(user: UserSession, tokens: string[]) {
     const { userKey } = user
     const name = fullHandle(user)
     const done = { name, server: user.server ?? '' }
     this.done = null
-    this.setRow(userKey, 'busy')
+    const { problem, tries = 0 } = this.rows.get(userKey) ?? {}
+    this.setRow(userKey, { busy: true, problem, tokens, tries })
     this.said = `Ending the sign-in of ${name}…`
-    const result = await signOutEverywhere(userKey, done)
-    this.setRow(userKey, result === 'done' ? null : result)
+    const result = await signOutEverywhere(userKey, tokens, done)
+    this.setRow(userKey, result === 'done' ? null : { busy: false, problem: result, tokens, tries: tries + 1 })
     this.said = ''
     this.done = result === 'done' ? done : null
     if (!this.isConnected) {
       // The reader went to another page of the app meanwhile.
       if (result !== 'done') {
         window.dispatchEvent(new CustomEvent('caribou:toast', {
-          detail: { kind: 'error', message: `Could not end the sign-in of ${name}. You are still signed in.` },
+          detail: { kind: 'error', message: `The sign-out of ${name} is not confirmed. The account stays in this browser.` },
         }))
       }
       return
     }
-    if (result !== 'done') return
-    // The button is gone with its account.
     await this.updateComplete
+    if (result !== 'done') {
+      // Only a failure has Retry. When that button had focus and is gone, the
+      // account's own button takes it.
+      if (problem === 'failed' && result !== 'failed' && !this.shadowRoot?.activeElement) {
+        this.renderRoot.querySelector<HTMLElement>(`[data-account="${CSS.escape(userKey)}"] .all`)?.focus()
+      }
+      return
+    }
+    // The button is gone with its account.
     this.renderRoot.querySelector<HTMLElement>('[role="status"]')?.focus()
   }
 
   private renderProblem(user: UserSession, row: Row | undefined) {
-    if (row !== 'refused' && row !== 'failed') return nothing
-    const server = user.server ?? ''
+    if (!row?.problem) return nothing
+    const name = fullHandle(user)
+    const byHand = html`<span>revoke each “Caribou” in ${authorizedApps(user.server ?? '')}</span>`
     return html`<div class="problem">
-      <div role="alert">
-        ${row === 'failed'
-          ? html`<p>${server} did not confirm the sign-out. This account is still signed in here.</p>`
-          : html`<p>${server} did not let Caribou end this sign-in, so it still works. You can end it
-              yourself: revoke each “Caribou” in ${authorizedApps(server)}.</p>`}
-      </div>
+      ${keyed(row.tries, html`<div role="alert">
+        ${row.problem === 'failed'
+          ? html`<p>The sign-out of ${name} is not confirmed. The account stays in this browser. You can try again.</p>`
+          : row.problem === 'refused'
+            ? html`<p>The sign-out of ${name} is not confirmed: Caribou could not end this sign-in. The account stays in this
+                browser. You can end it yourself: ${byHand}.</p>`
+            : html`<p>${name} signed in again in this browser meanwhile. The new sign-in stays. To end it too, use the button above.</p>`}
+      </div>`)}
       <div class="buttons">
-        ${row === 'failed' ? html`<caribou-button class="retry" @click=${() => { void this.run(user) }}>Retry</caribou-button>` : nothing}
-        <caribou-button class="here" @click=${() => signOutHere(user.userKey)}>Sign out only here</caribou-button>
+        ${row.problem === 'failed' ? html`<caribou-button class="retry" label=${`Retry for ${name}`} ?loading=${row.busy}
+          @click=${() => this.retry(user, row.tokens)}>Retry</caribou-button>` : nothing}
+        <caribou-button class="here" label=${`Sign out only here: ${name}`} @click=${() => signOutHere(user.userKey)}>Sign out only here</caribou-button>
       </div>
     </div>`
   }
@@ -153,8 +179,8 @@ export class CaribouSignoutAll extends LitElement {
         ${[...new Set(mastodon.map((u) => u.server ?? ''))].map((s, i) => html`<span>${i ? ' and ' : ''}${authorizedApps(s)}</span>`)}.</p>` : nothing}
       ${repeat(mastodon, (u) => u.userKey, (u) => {
         const row = this.rows.get(u.userKey)
-        return html`<div class="account">
-          <caribou-button class="all" ?loading=${row === 'busy'} @click=${() => { void this.ask(u) }}
+        return html`<div class="account" data-account=${u.userKey}>
+          <caribou-button class="all" ?loading=${row?.busy ?? false} @click=${() => { void this.ask(u) }}
             >End this sign-in of ${fullHandle(u)}</caribou-button>
           ${this.renderProblem(u, row)}
         </div>`

@@ -26,6 +26,7 @@ const session = (userKey: UserKey, over: object = {}) => ({
 
 let sent: { server: string; token: string; clientId?: string }[]
 let answers: (() => Response | Promise<Response>)[]
+const tokensOf = (k: UserKey) => signInsOf(k).map((s) => s.token)
 const outcome = (o: string) => () => Response.json({ outcome: o })
 
 beforeEach(() => {
@@ -34,7 +35,8 @@ beforeEach(() => {
   _testOnlyResetNotice()
   users.value = new Map()
   activeUserKey.value = null
-  confirm.mockClear()
+  confirm.mockReset()
+  confirm.mockResolvedValue(true)
   vi.mocked(land).mockClear()
   sent = []
   answers = []
@@ -50,7 +52,7 @@ afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals() })
 
 describe('signOutEverywhere', () => {
   it('done: signs out of that account only, marks it for the other tabs, and lands', async () => {
-    expect(await signOutEverywhere(alice, BYE)).toBe('done')
+    expect(await signOutEverywhere(alice, tokensOf(alice), BYE)).toBe('done')
     expect(sent).toEqual([{ server: 'one.example', token: `T-${alice}`, clientId: 'CID' }])
     expect([...users.value.keys()]).toEqual([bob])
     expect(activeUserKey.value).toBe(bob)
@@ -61,7 +63,7 @@ describe('signOutEverywhere', () => {
 
   it.each(['refused', 'failed'] as const)('%s: the account stays signed in', async (o) => {
     answers = [outcome(o)]
-    expect(await signOutEverywhere(alice, BYE)).toBe(o)
+    expect(await signOutEverywhere(alice, tokensOf(alice), BYE)).toBe(o)
     expect(activeUserKey.value).toBe(alice)
     expect(localStorage.getItem(`caribou.drafts.${alice}`)).toBe('[]')
     expect(land).not.toHaveBeenCalled()
@@ -72,12 +74,12 @@ describe('signOutEverywhere', () => {
       () => new Response('', { status: 429 }), () => new Response('<html>'), outcome('what'),
       () => Promise.reject(new TypeError('offline')),
     ]
-    for (let i = 0; i < 4; i++) expect(await signOutEverywhere(alice, BYE)).toBe('failed')
+    for (let i = 0; i < 4; i++) expect(await signOutEverywhere(alice, tokensOf(alice), BYE)).toBe('failed')
     expect(users.value.has(alice)).toBe(true)
   })
 
   it('an account that is not active leaves without a page load', async () => {
-    expect(await signOutEverywhere(bob, BYE)).toBe('done')
+    expect(await signOutEverywhere(bob, tokensOf(bob), BYE)).toBe('done')
     expect(activeUserKey.value).toBe(alice)
     expect(users.value.has(bob)).toBe(false)
     expect(land).not.toHaveBeenCalled()
@@ -86,8 +88,8 @@ describe('signOutEverywhere', () => {
   it('a second call while the first runs sends nothing', async () => {
     let go!: (r: Response) => void
     answers = [() => new Promise((r) => { go = r })]
-    const first = signOutEverywhere(alice, BYE)
-    expect(await signOutEverywhere(alice, BYE)).toBe('failed')
+    const first = signOutEverywhere(alice, tokensOf(alice), BYE)
+    expect(await signOutEverywhere(alice, tokensOf(alice), BYE)).toBe('failed')
     expect(sent).toHaveLength(1)
     go(Response.json({ outcome: 'done' }))
     expect(await first).toBe('done')
@@ -99,7 +101,7 @@ describe('signOutEverywhere', () => {
     installUnauthorizedHandler(target, landed)
     const refuse = () => target.dispatchEvent(new CustomEvent('caribou:unauthorized', { detail: { userKey: alice, generation: `G-${alice}` } }))
     answers = [() => { refuse(); return Response.json({ outcome: 'failed' }) }]
-    await signOutEverywhere(alice, BYE)
+    await signOutEverywhere(alice, tokensOf(alice), BYE)
     expect(users.value.has(alice)).toBe(true)
     refuse()
     expect(users.value.has(alice)).toBe(false)
@@ -110,7 +112,7 @@ describe('signOutEverywhere', () => {
     const newer = session(alice, { token: 'T2', generation: 'G2' })
     localStorage.setItem('caribou.users', JSON.stringify([[alice, newer]]))
     expect(signInsOf(alice)).toHaveLength(2)
-    expect(await signOutEverywhere(alice, BYE)).toBe('done')
+    expect(await signOutEverywhere(alice, tokensOf(alice), BYE)).toBe('done')
     expect(sent.map((s) => s.token)).toEqual([`T-${alice}`, 'T2'])
     expect(localStorage.getItem('caribou.users')).not.toContain('T2')
   })
@@ -120,8 +122,14 @@ describe('signOutEverywhere', () => {
       localStorage.setItem('caribou.users', JSON.stringify([[alice, session(alice, { token: 'T2', generation: 'G2' })]]))
       return Response.json({ outcome: 'done' })
     }]
-    expect(await signOutEverywhere(alice, BYE)).toBe('failed')
+    expect(await signOutEverywhere(alice, tokensOf(alice), BYE)).toBe('changed')
     expect(localStorage.getItem('caribou.users')).toContain('T2')
+  })
+
+  it('a sign-in that the reader did not confirm is not sent', async () => {
+    expect(await signOutEverywhere(alice, ['ANOTHER'], BYE)).toBe('changed')
+    expect(sent).toEqual([])
+    expect(users.value.has(alice)).toBe(true)
   })
 
   it('"only here" sends nothing', () => {
@@ -133,9 +141,15 @@ describe('signOutEverywhere', () => {
 
   it('the start page says it once', async () => {
     signOutHere(bob)
-    await signOutEverywhere(alice, BYE)
+    await signOutEverywhere(alice, tokensOf(alice), BYE)
+    // The next document reads it.
+    _testOnlyResetNotice()
     expect(signedOutAllNotice()).toEqual(BYE)
     expect(sessionStorage.length).toBe(0)
+    // The page load can mount the element twice; the next page says nothing.
+    expect(signedOutAllNotice()).toEqual(BYE)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    expect(signedOutAllNotice()).toBeNull()
   })
 })
 
@@ -174,7 +188,9 @@ describe('caribou-signout-all', () => {
     const { all, settle } = await mount()
     all('.all')[1]!.click()
     await settle()
-    expect(all('[role="alert"]')[0]!.textContent).toContain('still signed in')
+    expect(all('[role="alert"]')[0]!.textContent).toContain('not confirmed')
+    expect((all('.retry')[0] as unknown as { label: string }).label).toBe('Retry for @bob@one.example')
+    expect((all('.here')[0] as unknown as { label: string }).label).toBe('Sign out only here: @bob@one.example')
     all('.retry')[0]!.click()
     await settle()
     expect(confirm).toHaveBeenCalledOnce()
@@ -182,6 +198,56 @@ describe('caribou-signout-all', () => {
     expect(all('.all')).toHaveLength(1)
     expect(all('[role="status"]')[0]!.textContent).toMatch(/^Signed out of @bob@one.example here and in the browsers that share this sign-in/)
     expect(all('[role="status"]')[0]!.textContent).not.toContain('all devices')
+  })
+
+  it('Retry never touches a new sign-in: it asks again first', async () => {
+    answers = [outcome('failed')]
+    const { all, settle } = await mount()
+    all('.all')[0]!.click()
+    await settle()
+    localStorage.setItem('caribou.users', JSON.stringify([[alice, session(alice, { token: 'T2', generation: 'G2' })]]))
+    confirm.mockClear()
+    confirm.mockResolvedValueOnce(false)
+    all('.retry')[0]!.click()
+    await settle()
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(sent).toHaveLength(1)
+    confirm.mockReset()
+    confirm.mockResolvedValue(true)
+    all('.retry')[0]!.click()
+    await settle()
+    expect(sent.slice(1).map((s) => s.token)).toEqual([`T-${alice}`, 'T2'])
+  })
+
+  it('a new sign-in while the question is open is asked about again', async () => {
+    confirm.mockImplementationOnce(async () => {
+      localStorage.setItem('caribou.users', JSON.stringify([[alice, session(alice, { token: 'T2', generation: 'G2' })]]))
+      return true
+    })
+    const { all, settle } = await mount()
+    all('.all')[0]!.click()
+    await settle()
+    expect(sent).toEqual([])
+    expect(all('[role="alert"]')[0]!.textContent).toContain('signed in again')
+    expect(all('.retry')).toHaveLength(0)
+  })
+
+  it('keeps the box, and Retry in it, while Retry runs and after it fails again', async () => {
+    let go!: (r: Response) => void
+    answers = [outcome('failed'), () => new Promise((r) => { go = r })]
+    const { all, settle } = await mount()
+    all('.all')[0]!.click()
+    await settle()
+    const retry = all('.retry')[0]!
+    retry.click()
+    await settle()
+    expect(all('.retry')[0]).toBe(retry)
+    const alert = all('[role="alert"]')[0]
+    go(Response.json({ outcome: 'failed' }))
+    await settle()
+    expect(all('.retry')[0]).toBe(retry)
+    // A new element, so a screen reader says it again.
+    expect(all('[role="alert"]')[0]).not.toBe(alert)
   })
 
   it('refused: the way by hand, and "only here"', async () => {

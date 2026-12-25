@@ -15,7 +15,10 @@ vi.mock('../../server/lib/ssrf-guard.js', async (original) => {
   return guardOverFetch(await original<typeof Guard>())
 })
 const store = new Map<string, unknown>()
-const storage = { getItem: async <T = unknown>(k: string) => (store.get(k) ?? null) as T | null }
+const storage = {
+  getItem: async <T = unknown>(k: string) => (store.get(k) ?? null) as T | null,
+  getKeys: async (prefix = '') => [...store.keys()].filter((k) => k.startsWith(prefix)),
+}
 vi.mock('../../server/lib/storage.js', async (original) => ({
   ...(await original<object>()), getStorage: () => storage,
 }))
@@ -23,11 +26,12 @@ vi.mock('../../server/lib/storage.js', async (original) => ({
 const HOST = 'one.example.com'
 const ORIGIN = 'https://app.example.com'
 const TOKEN = 'TOKEN-secret'
-const app = (id: string) => ({ client_id: id, client_secret: `${id}-secret`, vapid_key: '', registered_at: 1 })
+const app = (id: string, at = 1) => ({ client_id: id, client_secret: `${id}-secret`, vapid_key: '', registered_at: at })
 
 const realFetch = globalThis.fetch
 let alive: Set<string>
 let asked: string[]
+let ids: (string | null)[]
 let answer: (url: URL) => Response | Promise<Response> | undefined
 let warned: string[]
 
@@ -37,6 +41,7 @@ beforeEach(() => {
   store.set(keptAppKey(HOST, 'OLD'), app('OLD'))
   alive = new Set([TOKEN])
   asked = []
+  ids = []
   warned = []
   answer = () => undefined
   vi.spyOn(console, 'warn').mockImplementation((...a) => { warned.push(a.join(' ')) })
@@ -44,6 +49,7 @@ beforeEach(() => {
     const url = new URL(input)
     if (url.hostname === '127.0.0.1') return realFetch(input, init)
     asked.push(`${init.method ?? 'GET'} ${input}`)
+    if (url.pathname === '/oauth/revoke') ids.push(new URLSearchParams(init.body as string).get('client_id'))
     const special = answer(url)
     if (special) return special
     if (url.pathname === '/oauth/revoke') {
@@ -78,12 +84,26 @@ describe('signoutAll', () => {
     expect(await run()).toBe('done')
   })
 
-  it('an older sign-in tries the current registration, and a refusal is said', async () => {
-    expect(await run({ clientId: undefined })).toBe('refused')
-    expect(asked).toEqual([REVOKE])
-    expect(alive.has(TOKEN)).toBe(true)
-    store.set(appKey(HOST, ORIGIN), app('OLD'))
+  it('an older sign-in tries the current registration, then the kept ones', async () => {
     expect(await run({ clientId: undefined })).toBe('done')
+    expect(asked).toEqual([REVOKE, REVOKE, VERIFY])
+  })
+
+  it('it tries at most 5, the newest first, each once, and only of that server', async () => {
+    store.set(keptAppKey(HOST, 'NEW'), app('NEW'))
+    for (let i = 2; i < 9; i++) store.set(keptAppKey(HOST, `K${i}`), app(`K${i}`, i))
+    store.set(keptAppKey(HOST, 'bad'), 'damaged')
+    store.set(keptAppKey('two.example.com', 'OTHER'), app('OTHER', 99))
+    expect(await run({ clientId: undefined })).toBe('refused')
+    expect(ids).toEqual(['NEW', 'K8', 'K7', 'K6', 'K5'])
+    expect(asked).toEqual(Array(5).fill(REVOKE))
+    expect(alive.has(TOKEN)).toBe(true)
+  })
+
+  it('it stops when the server does not answer', async () => {
+    answer = () => new Response('', { status: 503 })
+    expect(await run({ clientId: undefined })).toBe('failed')
+    expect(asked).toEqual([REVOKE])
   })
 
   it('a registration that is not stored, or is of another server, sends nothing', async () => {

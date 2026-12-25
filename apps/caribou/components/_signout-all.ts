@@ -5,8 +5,9 @@ import { claimSignOut, land } from './_switch-account.js'
 import { revoking } from './_unauthorized.js'
 
 // "Sign out on all devices" (#365), the browser's part. The server's part and
-// what each outcome means are in `server/lib/signout-all.ts`.
-export type SignoutAllResult = 'done' | 'refused' | 'failed'
+// what each outcome means are in `server/lib/signout-all.ts`. `changed`: the
+// account has a sign-in that the reader did not confirm; it stays.
+export type SignoutAllResult = 'done' | 'refused' | 'failed' | 'changed'
 
 // The server allows 10 s for each of its two requests.
 const TIMEOUT_MS = 25_000
@@ -61,15 +62,30 @@ function signOutLocally(userKey: UserKey, tokens: string[], notice?: SignedOutAl
 
 /** Signs out of the account in this browser only; its token stays valid. */
 export function signOutHere(userKey: UserKey): void {
-  signOutLocally(userKey, signInsOf(userKey).map((s) => s.token))
+  signOutLocally(userKey, tokensOf(userKey))
+}
+
+/** The tokens of the account's sign-ins now: what a question asks about. */
+export function tokensOf(userKey: UserKey): string[] {
+  return signInsOf(userKey).map((s) => s.token)
+}
+
+/** Whether the account has a sign-in that is not one of `tokens`. */
+export function hasOtherSignIn(userKey: UserKey, tokens: readonly string[]): boolean {
+  return tokensOf(userKey).some((t) => !tokens.includes(t))
 }
 
 /**
- * Ends the account's token at its server first. Only when the server
+ * Ends the account's sign-ins that the reader confirmed (`tokens`) at its
+ * server first. Only when the server
  * confirmed that, signs out here; in every other case the account stays
- * signed in. `notice` is said on the page that comes next.
+ * signed in. `said` is said on the page that comes next.
  */
-export async function signOutEverywhere(userKey: UserKey, notice: SignedOutAll): Promise<SignoutAllResult> {
+export async function signOutEverywhere(
+  userKey: UserKey, tokens: readonly string[], said: SignedOutAll,
+): Promise<SignoutAllResult> {
+  notice = null
+  if (hasOtherSignIn(userKey, tokens)) return 'changed'
   const signIns = signInsOf(userKey)
   if (signIns.length === 0 || revoking.has(userKey)) return 'failed'
   revoking.add(userKey)
@@ -79,7 +95,7 @@ export async function signOutEverywhere(userKey: UserKey, notice: SignedOutAll):
       if (result !== 'done') return result
     }
     // A new sign-in came meanwhile, with another token: it stays.
-    return signOutLocally(userKey, signIns.map((s) => s.token), notice) ? 'done' : 'failed'
+    return signOutLocally(userKey, signIns.map((s) => s.token), said) ? 'done' : 'changed'
   } finally {
     revoking.delete(userKey)
   }
@@ -90,6 +106,7 @@ let notice: SignedOutAll | null | undefined
 /**
  * What the last page left to say, or null. Read once per document, because a
  * page load can mount the element that shows it twice (`_error-code.ts`).
+ * Gone with the first move to another page, or the next sign-out.
  */
 export function signedOutAllNotice(): SignedOutAll | null {
   if (notice !== undefined) return notice
@@ -99,6 +116,8 @@ export function signedOutAllNotice(): SignedOutAll | null {
     sessionStorage.removeItem(K_NOTICE)
     notice = JSON.parse(stored ?? 'null') as SignedOutAll | null
   } catch { /* storage is blocked */ }
+  // The router sends popstate for a link too.
+  if (notice) window.addEventListener('popstate', () => { notice = null }, { once: true })
   return notice
 }
 

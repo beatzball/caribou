@@ -1894,18 +1894,22 @@ separate button for that, one for each Mastodon account
 
 1. **Revoke first.** `POST /api/signout-all` with `{ server, token, clientId }`
    asks the reader's server to revoke the token, with the registration that
-   issued it. Then it reads `verify_credentials` with the token. Only a 401
+   issued it (rule 3). Then it reads `verify_credentials` with the token. Only a 401
    there is `done`: Mastodon also answers 200 for a token it does not know.
    Then the browser signs out as usual and its other tabs follow.
 2. **Else the account stays signed in.** `failed` (no answer, a 5xx, a 429)
    offers Retry. `refused` (the server says no, or the registration is not
    stored) links to the server's own list, `/oauth/authorized_applications`.
-   Both offer "Sign out only here".
+   Both offer "Sign out only here". The text says "not confirmed": the token
+   can be dead already, for example when only the check got no answer.
+   A yes counts for the sign-ins the account had at the question. When it has
+   another one since, Retry asks again and nothing is sent for the new one.
 3. **The right registration.** A sign-in stores the `clientId` of its
    registration. Every registration stays under `kept-apps:` after a newer
    one takes its place (`keptAppKey`), because a Mastodon token has no end
    date. An older sign-in has no `clientId`; for it the current registration
-   is tried.
+   and then the kept ones of the same server are tried, newest first, at
+   most 5, within 10 s.
 4. **The words never promise all devices.** Sign-ins from before and after a
    new registration have different tokens, and one revoke ends one of them.
    The text says so, and links to the list where the reader can end them all.

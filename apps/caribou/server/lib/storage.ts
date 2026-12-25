@@ -42,6 +42,12 @@ export interface OAuthApp {
   registered_at: number
 }
 
+/** Whether a stored or new registration can be used. A server can answer nonsense. */
+export function isUsableApp(app: unknown): app is OAuthApp {
+  const id = (app as OAuthApp | null)?.client_id
+  return typeof id === 'string' && id !== ''
+}
+
 export interface StateEntry {
   server: string
   origin: string
@@ -58,6 +64,7 @@ export const APP_TTL_MS   = 7 * 24 * 60 * 60 * 1000
 export const STATE_TTL_MS = 10 * 60 * 1000
 
 export function appKey(server: string, origin: string)   { return `apps:${server}:${origin}` }
+export function keptAppsOf(server: string)            { return `kept-apps:${server}:` }
 /**
  * Where a registration stays for good, also after a newer one took its place
  * under `appKey`: a Mastodon token has no end date, and only the registration
@@ -66,7 +73,7 @@ export function appKey(server: string, origin: string)   { return `apps:${server
  * holds its hash.
  */
 export function keptAppKey(server: string, clientId: string) {
-  return `kept-apps:${server}:${createHash('sha256').update(clientId).digest('hex')}`
+  return `${keptAppsOf(server)}${createHash('sha256').update(clientId).digest('hex')}`
 }
 export function stateKey(value: string)                  { return `state:${value}` }
 
