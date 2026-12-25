@@ -90,3 +90,32 @@ export async function homeWith(page: Page, statuses: unknown[]) {
   })
   await gotoSettled(page, '/home')
 }
+
+// A profile's page data comes from its instance on the server, which
+// `page.route` cannot reach. A client-side navigation asks for it from the
+// browser instead, so the test starts on /@me and navigates to Bob's
+// profile, as follow.spec.ts does.
+export async function openBob(page: Page) {
+  const BOB_CAMEL = {
+    id: 'b1', username: 'bob', acct: 'bob', displayName: 'BOB', avatar: `https://${INSTANCE}/a.png`,
+    avatarStatic: `https://${INSTANCE}/a.png`, url: `https://${INSTANCE}/@bob`, header: '', headerStatic: '',
+    note: '', followersCount: 0, followingCount: 0, statusesCount: 0, locked: false, bot: false,
+    discoverable: true, createdAt: '2024-01-01T00:00:00.000Z', fields: [], emojis: [],
+  }
+  await page.route(`${API}/v1/accounts/lookup*`, (route) => route.fulfill(json(ALICE)))
+  await page.route(`${API}/v1/accounts/a1/statuses*`, (route) => route.fulfill(json([])))
+  await page.route((url) => url.pathname === `/@bob@${INSTANCE}`, (route) => {
+    if (!/application\/json/.test(route.request().headers()['accept'] ?? '')) return route.continue()
+    return route.fulfill(json({
+      kind: 'ok', account: BOB_CAMEL, statuses: [], nextCursor: null, tab: 'posts',
+      shell: { instance: INSTANCE }, handle: `bob@${INSTANCE}`,
+    }))
+  })
+  await gotoSettled(page, '/@me')
+  await page.evaluate((path) => {
+    history.pushState(null, '', path)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, `/@bob@${INSTANCE}`)
+  await expect(page.locator('caribou-profile-header .handle', { hasText: '@bob' })).toBeVisible()
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+}

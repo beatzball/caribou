@@ -1,7 +1,7 @@
 import type { Agent } from '@atproto/api'
 import {
   CaribouError,
-  type AccountRef, type CaribouClient, type RelationshipWriteAck, type StatusRef, type StatusWriteAck,
+  type AccountRef, type CaribouClient, type RelationshipWriteAck, type ReportReason, type StatusRef, type StatusWriteAck,
 } from '@beatzball/caribou-mastodon-client'
 import { parseAtUri } from './map/post.js'
 
@@ -14,7 +14,11 @@ const BLOCK = 'app.bsky.graph.block'
 
 /** The parts of a signed-in `Agent` the actions call. */
 export type BlueskyActionsAgent = Pick<Agent, 'did' | 'getPosts' | 'getProfile'> & {
-  com: { atproto: { repo: Pick<Agent['com']['atproto']['repo'], 'createRecord' | 'deleteRecord' | 'getRecord'> } }
+  com: { atproto: {
+    repo: Pick<Agent['com']['atproto']['repo'], 'createRecord' | 'deleteRecord' | 'getRecord'>
+    // Optional so a fake agent without it still types.
+    moderation?: Pick<Agent['com']['atproto']['moderation'], 'createReport'>
+  } }
   app: {
     bsky: {
       bookmark: Pick<Agent['app']['bsky']['bookmark'], 'createBookmark' | 'deleteBookmark'>
@@ -25,9 +29,24 @@ export type BlueskyActionsAgent = Pick<Agent, 'did' | 'getPosts' | 'getProfile'>
 
 type ActionMethods = Pick<CaribouClient,
   | 'favourite' | 'unfavourite' | 'reblog' | 'unreblog' | 'bookmark' | 'unbookmark'
-  | 'follow' | 'unfollow' | 'mute' | 'unmute' | 'block' | 'unblock'>
+  | 'follow' | 'unfollow' | 'mute' | 'unmute' | 'block' | 'unblock' | 'report'>
 
 type Write = <T>(fn: () => Promise<T>) => Promise<T>
+
+/**
+ * Bluesky's own moderation service, the SDK's `BSKY_LABELER_DID` (a test
+ * compares them): this module loads nothing of the SDK.
+ */
+export const REPORT_SERVICE_DID = 'did:plc:ar7c4by46qjdydhdevvrndac'
+
+const REASON_TYPE: Record<ReportReason, string> = {
+  spam: 'com.atproto.moderation.defs#reasonSpam',
+  rules: 'com.atproto.moderation.defs#reasonViolation',
+  misleading: 'com.atproto.moderation.defs#reasonMisleading',
+  sexual: 'com.atproto.moderation.defs#reasonSexual',
+  rude: 'com.atproto.moderation.defs#reasonRude',
+  other: 'com.atproto.moderation.defs#reasonOther',
+}
 
 const LIST_BLOCK = 'This block comes from a list. Remove the account from the list, or unsubscribe from it.'
 const LIST_MUTE = 'This mute comes from a list. Remove the account from the list, or unsubscribe from it.'
@@ -187,5 +206,18 @@ export function createActions(agent: BlueskyActionsAgent, write: Write, nextRkey
     }),
     unblock: (ref) => undoProfile(ref, 'blocking', BLOCK,
       (r) => ({ ack: true, id: r.id, flags: { blocking: false }, bluesky: { blockUri: null } })),
+    // The reader's PDS passes the report to the service the header names.
+    // Without the header it would go to the AppView, which takes none.
+    report: ({ accountId, status, reason, comment }) => write(async () => {
+      const moderation = agent.com.atproto.moderation
+      if (!moderation) throw new CaribouError('not_found', 'Bluesky: this agent cannot report')
+      await moderation.createReport({
+        reasonType: REASON_TYPE[reason],
+        ...(comment ? { reason: comment } : {}),
+        subject: status
+          ? { $type: 'com.atproto.repo.strongRef', ...post(status) }
+          : { $type: 'com.atproto.admin.defs#repoRef', did: accountId },
+      }, { encoding: 'application/json', headers: { 'atproto-proxy': `${REPORT_SERVICE_DID}#atproto_labeler` } })
+    }),
   }
 }

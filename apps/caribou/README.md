@@ -66,6 +66,17 @@ the older pages of a list, which each cost a request to another server.
 
 ## Post links
 
+**Report** (More menu on a post and on a profile) opens
+`components/caribou-report-dialog.ts`, loaded on first use. It names where
+the report goes before anything is sent, and says that the moderators see
+who sent it. Mastodon: the reader's own server (`POST /api/v1/reports`); for
+an account on another server the reader can also send a copy there, without
+their name (`forward`, off by default). Bluesky: Bluesky's moderation
+service, through the reader's PDS (`atproto-proxy`); other labelers the
+reader follows are not offered. With no answer, a timeout or a 5xx the report
+may have arrived: the dialog says so, and the reader decides about a second
+one. On a profile, Report does not wait for the relationship. A test never sends a report to a real server.
+
 Every card with a web address has a More menu with **Copy link** and, where
 `navigator.share` exists, **Share…**, signed in or out, on both networks.
 The address is the post's own (`status.url`: its server, or bsky.app), and

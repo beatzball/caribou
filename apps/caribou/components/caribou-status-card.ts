@@ -847,6 +847,17 @@ export class CaribouStatusCard extends LitElement {
     if (ok && stillOwner(owner)) void this.moderate('blocked', owner, () => setBlock(account, true, opts))
   }
 
+  // The dialog loads on first use: a report is rare.
+  private onReport = async () => {
+    const post = this.shownPost()
+    const owner = currentOwner()
+    if (!this.canAct || !post || !owner) return
+    const { openReport } = await import('./caribou-report-dialog.js')
+    if (!stillOwner(owner)) return
+    await openReport({ account: post.account, status: post })
+    if (this.isConnected) void this.focusIn('caribou-menu.more')
+  }
+
   // Undo runs after the mute or block in the queue, even while that is
   // still on its way, so the account ends as the reader chose.
   private onUndoModerate = () => {
@@ -1225,7 +1236,8 @@ export class CaribouStatusCard extends LitElement {
       ${moderates ? html`<button type="button" class="menu-item" data-action="mute"
           @click=${this.onMute}>${muting ? 'Unmute' : 'Mute'} @${acct}</button>
         <button type="button" class=${blocking ? 'menu-item' : 'menu-item danger'} data-action="block"
-          @click=${this.onBlock}>${blocking ? 'Unblock' : 'Block'} @${acct}</button>` : nothing}
+          @click=${this.onBlock}>${blocking ? 'Unblock' : 'Block'} @${acct}</button>
+        <button type="button" class="menu-item danger" data-action="report" @click=${this.onReport}>Report post…</button>` : nothing}
       ${this.renderActAsItem()}
     </caribou-menu>`
   }

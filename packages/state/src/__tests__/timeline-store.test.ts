@@ -51,6 +51,7 @@ function fakeClient(impl?: PlainImpl): FakeClient {
     unmute: unused as CaribouClient['unmute'],
     block: unused as CaribouClient['block'],
     unblock: unused as CaribouClient['unblock'],
+    report: unused as CaribouClient['report'],
     fetchMutes: unused as CaribouClient['fetchMutes'],
     fetchBlocks: unused as CaribouClient['fetchBlocks'],
     fetchFollows: unused as CaribouClient['fetchFollows'],

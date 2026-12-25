@@ -166,7 +166,7 @@ describe('rule 1: the menu item shows only with an account to pick', () => {
     signIn(bsky('alice'), bsky('bob'))
     reader(ALICE)
     const el = await mount(blueskyPost())
-    expect(menuItems(el)).toEqual(['mute', 'block', 'act-as'])
+    expect(menuItems(el)).toEqual(['mute', 'block', 'report', 'act-as'])
     expect(item(el)!.textContent).toBe('Act as another account…')
   })
 
@@ -174,13 +174,13 @@ describe('rule 1: the menu item shows only with an account to pick', () => {
     signIn(bsky('alice'), masto('dave'))
     reader(ALICE)
     const el = await mount(blueskyPost())
-    expect(menuItems(el)).toEqual(['mute', 'block'])
+    expect(menuItems(el)).toEqual(['mute', 'block', 'report'])
   })
 
   it('a Mastodon post shows no item, even with two Mastodon accounts (#131 is open)', async () => {
     signIn(masto('dave'), masto('frank'), bsky('bob'))
     const el = await mount(mastodonPost())
-    expect(menuItems(el)).toEqual(['mute', 'block'])
+    expect(menuItems(el)).toEqual(['mute', 'block', 'report'])
     expect(users.value.has(FRANK) && activeUserKey.value === DAVE).toBe(true)
   })
 

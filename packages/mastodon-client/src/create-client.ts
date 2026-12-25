@@ -1,7 +1,7 @@
 import { createRestAPIClient, type mastodon } from 'masto'
 import type {
   Account, AccountCredentials, AccountRef, BlueskyBlobRef, BlueskyFacet, BlueskyGates, BlueskyOwnPost, BlueskyPostRecord, BlueskyStrongRef, Capabilities, Filter, Instance, List, ListRepliesPolicy,
-  MediaAttachment, Notification, NotificationType, Poll, Relationship, SavedFeed, Search,
+  MediaAttachment, Notification, NotificationType, Poll, Relationship, ReportInput, SavedFeed, Search,
   Status, StatusEdit, StatusRef, StatusWriteAck, RelationshipWriteAck, StatusSource, StatusVisibility, Tag,
 } from './types.js'
 // Loads masto-mapping's correction to masto's declarations (see there).
@@ -84,6 +84,11 @@ export interface CaribouClient {
   unmute(ref: AccountRef): Promise<Relationship | RelationshipWriteAck>
   block(ref: AccountRef): Promise<Relationship | RelationshipWriteAck>
   unblock(ref: AccountRef): Promise<Relationship | RelationshipWriteAck>
+  /**
+   * Reports an account or a post. Mastodon: to the moderators of the
+   * reader's own server. Bluesky: to Bluesky's moderation service.
+   */
+  report(input: ReportInput): Promise<void>
   /** The muted accounts, newest first. Pages by the cursor in `nextCursor`. */
   fetchMutes(params?: { cursor?: string; limit?: number }): Promise<AccountPage>
   /** The blocked accounts, newest first. Pages by the cursor in `nextCursor`. */
@@ -663,6 +668,15 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
     },
     async unblock({ id }) {
       return write((c) => c.v1.accounts.$select(id).unblock())
+    },
+    async report({ accountId, status, reason, comment, forward }) {
+      await write((c) => c.v1.reports.create({
+        accountId,
+        ...(status ? { statusIds: [status.id] } : {}),
+        comment,
+        forward: forward === true,
+        category: reason === 'spam' ? 'spam' : reason === 'rules' ? 'violation' : 'other',
+      }))
     },
     async fetchMutes(params = {}) {
       return fetchAccountPage('mutes', params)
