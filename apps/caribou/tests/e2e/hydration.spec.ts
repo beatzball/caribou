@@ -150,7 +150,7 @@ test('a shell link navigates without a full page load', async ({ page }) => {
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   await page.evaluate(() => { (window as unknown as { __sameDocument: boolean }).__sameDocument = true })
 
-  await page.locator('caribou-right-rail').getByRole('link', { name: 'Privacy' }).click()
+  await page.locator('caribou-nav-rail').getByRole('link', { name: 'Privacy' }).click()
   await expect(page).toHaveURL(/\/privacy$/)
   await expect(page.locator('page-privacy').getByRole('heading', { level: 1 })).toHaveText('Privacy')
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)

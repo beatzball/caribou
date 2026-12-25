@@ -817,7 +817,7 @@ renders as text. Nothing from the file is used as HTML. The unread dot is
 and one with `text` after the label (", new version" for a screen reader).
 In the nav rail, `dot: true` on an item does both, and on a `more` item the
 phone's More trigger gets them too. It is on Settings; the About section
-of `/settings` (`caribou-settings-about.ts`) and the right rail link to
+of `/settings` (`caribou-settings-about.ts`) and the nav rail's footer link to
 `/changelog`. The marker is
 `lastSeenChangelogVersion` in `caribou.prefs.<userKey>`
 (`components/_changelog-seen.ts`); `app-main.ts` starts it once.
@@ -1888,6 +1888,20 @@ another active account. The rules are "Other tabs" in
 **Kept data** (#215). A 401 keeps the account's drafts and settings.
 /settings lists such accounts, also with no account left, with a delete
 button that asks first (`caribou-settings-kept.ts`).
+
+**The account plate** (#472) is the account menu's button at the top of the
+nav rail: the network in words, then the handle and its server on two lines.
+The server does not know the account, so it renders both network words and
+empty lines. The head script (`server/lib/network-head.ts`) sets
+`--caribou-plate` before the first paint, so the plate's room is there, or
+not, from the first frame. From 768 to 1023 px only the avatar shows and the
+words stay in the button's name. The version and the links are in the rail's
+footer, from 1024 px.
+
+**Avatar shape.** Round for Bluesky, square for Mastodon. A component adds
+the class `avatarShape(account)` (`components/_network.ts`) to each picture
+of a person and has a `.round` rule. It reads the account only, so the
+server render has the shape too. A feed's picture is not a person's.
 
 **Account names.** `fullHandle` is `@name@server` for Mastodon and `@handle`
 for Bluesky. A Bluesky account row, in the rail's account menu and on

@@ -169,10 +169,10 @@ test.describe('Bluesky compose', () => {
     await expect(dialog.locator('.count')).toHaveText('299')
     // 300 of them are 7500 bytes: over the byte limit.
     await text.fill('👨‍👩‍👧‍👦'.repeat(300))
-    await expect(dialog.getByRole('button', { name: 'Post' })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: /^Post on / })).toBeDisabled()
 
     await text.fill('hello from caribou #tag')
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     expect(pds.creates).toHaveLength(1)
     expect(pds.creates[0]!.rkey).toMatch(TID)
@@ -196,12 +196,12 @@ test.describe('Bluesky compose', () => {
     const dialog = await openCompose(page)
     const text = dialog.getByRole('textbox', { name: 'Post text' })
     await text.fill('keep this Bluesky draft')
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expectComposeAlert(page, dialog, 'Fixture rejection: try again')
     await expect(text).toHaveValue('keep this Bluesky draft')
-    await expect(dialog.getByRole('button', { name: 'Post' })).toBeEnabled()
+    await expect(dialog.getByRole('button', { name: /^Post on / })).toBeEnabled()
     reject = false
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     expect(pds.creates).toHaveLength(1)
   })
@@ -216,7 +216,7 @@ test.describe('Bluesky compose', () => {
     pds.loseNextAnswer = true
     // The check right after the lost answer fails too: the outcome is unknown.
     pds.failNextGet = true
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     // Wait for the send to end (its toast), not only for the note: a reload
     // while the check is still running would leave the 502 for after it.
     await expect(dialog.getByRole('alert').filter({ hasText: 'Post again to retry' })).toBeVisible()
@@ -226,7 +226,7 @@ test.describe('Bluesky compose', () => {
     await page.reload()
     const again = await openCompose(page)
     await expect(again.getByRole('textbox', { name: 'Post text' })).toHaveValue('only once')
-    await again.getByRole('button', { name: 'Post' }).click()
+    await again.getByRole('button', { name: /^Post on / }).click()
     await expect(again).toBeHidden()
     expect(pds.creates).toHaveLength(1)
     // The failed check, then the check after the reload.
@@ -241,7 +241,7 @@ test.describe('Bluesky compose', () => {
     const dialog = await openCompose(page)
     await dialog.getByRole('textbox', { name: 'Post text' }).fill('checked at once')
     pds.loseNextAnswer = true
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     expect(pds.creates).toHaveLength(1)
     expect(pds.gets).toEqual([pds.creates[0]!.rkey])
@@ -261,7 +261,7 @@ test.describe('Bluesky compose', () => {
     await expect(dialog.locator('[data-link-card-status]')).toHaveText('Link card attached: Example title')
     // Rule 3: one fetch for the whole typed link, not one per key.
     expect(cards.extracts).toEqual(['https://example.com/a'])
-    await dialog.getByRole('button', { name: 'Post' }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
     expect(cards.uploads()).toBe(1)
     expect(pds.creates).toHaveLength(1)
@@ -284,7 +284,7 @@ test.describe('Bluesky compose', () => {
     await dialog.getByRole('combobox', { name: 'People on' }).selectOption({ label: 'Friends' })
     await dialog.getByRole('checkbox', { name: 'Allow quotes' }).uncheck()
     await expect(dialog.getByRole('button', { name: 'Only your followers and people on Friends can reply. Quotes are off.' })).toBeVisible()
-    await dialog.getByRole('button', { name: 'Post', exact: true }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
 
     expect(pds.creates).toHaveLength(0)
@@ -328,7 +328,7 @@ test.describe('Bluesky compose', () => {
     await dialog.getByRole('button', { name: 'Everyone can reply. Quotes are on.' }).click()
     await dialog.getByRole('radio', { name: 'Nobody' }).check()
     pds.loseNextAnswer = true
-    await dialog.getByRole('button', { name: 'Post', exact: true }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     // The check finds the post and its thread gate as sent: posted, once.
     await expect(dialog).toBeHidden()
     expect(pds.applies).toHaveLength(1)
@@ -348,7 +348,7 @@ test.describe('Bluesky compose', () => {
     await expect(dialog.getByText('Example title', { exact: true })).toBeVisible()
     await dialog.getByRole('button', { name: 'Everyone can reply. Quotes are on.' }).click()
     await dialog.getByRole('checkbox', { name: 'Allow quotes' }).uncheck()
-    await dialog.getByRole('button', { name: 'Post', exact: true }).click()
+    await dialog.getByRole('button', { name: /^Post on / }).click()
     await expect(dialog).toBeHidden()
 
     expect(cards.uploads()).toBe(1)

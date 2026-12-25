@@ -11,6 +11,7 @@ import {
 } from '@beatzball/caribou-state'
 import { accountPath } from './_profile-path.js'
 import { blueskyDecisionSettled, coverNote, uiOf, UNREADABLE } from './_bluesky-moderation.js'
+import { avatarShape } from './_network.js'
 import { spaClick } from './_spa-link.js'
 import type { IconName } from './caribou-icon.js'
 import './caribou-button.js'
@@ -80,9 +81,10 @@ export class CaribouNotifications extends LitElement {
     /* The faces in a group, overlapping, newest first. */
     .avatars { display: flex; padding: var(--space-2) var(--space-4) 0 calc(var(--space-4) + 18px + var(--space-2)); }
     .avatars img {
-      width: 28px; height: 28px; border-radius: 50%; object-fit: cover;
+      width: 28px; height: 28px; border-radius: var(--radius-sm); object-fit: cover;
       background: var(--bg-2); border: 2px solid var(--bg-0);
     }
+    .avatars img.round { border-radius: 50%; }
     .avatars img + img { margin-left: -8px; }
     /* A Bluesky author whose avatar the reader's settings blur (spec 7.4). */
     img.blurred { filter: blur(6px); }
@@ -394,7 +396,7 @@ export class CaribouNotifications extends LitElement {
   // A covered author's face is blurred too: it would name them.
   private face(a: Account) {
     const ui = this.authorUi(a)
-    return html`<img class=${ui.blurAvatar || ui.cover !== null ? 'blurred' : nothing} src=${a.avatarStatic || a.avatar} alt="" loading="lazy">`
+    return html`<img class=${[avatarShape(a), ui.blurAvatar || ui.cover !== null ? 'blurred' : ''].filter(Boolean).join(' ') || nothing} src=${a.avatarStatic || a.avatar} alt="" loading="lazy">`
   }
 
   // "Alice", "Alice and Bob", "Alice, Bob and 12 others": two names at most.

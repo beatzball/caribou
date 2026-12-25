@@ -231,7 +231,7 @@ test('leaving /search while a typed query waits keeps the new address', async ({
   await page.goto('/search')
   await settled(page)
   await search(page).locator('input[name="q"]').fill('new')
-  await page.locator('litro-outlet > :not([hidden]) caribou-right-rail litro-link[href="/about"]').click()
+  await page.locator('litro-outlet > :not([hidden]) caribou-nav-rail .foot a[href="/about"]').click()
   await page.waitForTimeout(600)
   expect(new URL(page.url()).pathname).toBe('/about')
   release()

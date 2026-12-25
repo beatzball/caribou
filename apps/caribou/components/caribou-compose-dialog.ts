@@ -1536,8 +1536,10 @@ export class CaribouComposeDialog extends LitElement {
     const title = editing ? 'Edit post' : this.replyTo || d.inReplyToId ? 'Reply' : this.quoteTo ? 'Quote post' : 'New post'
     const busy = this.posting
     const caps = this.caps
+    // The network in words: a post on the wrong one cannot be taken back.
+    const on = bluesky ? 'on Bluesky' : 'on Mastodon'
     const submitLabel = editing ? (busy ? 'Saving…' : 'Save')
-      : busy ? 'Posting…' : this.replyTo || d.inReplyToId ? 'Reply' : 'Post'
+      : busy ? 'Posting…' : `${this.replyTo || d.inReplyToId ? 'Reply' : 'Post'} ${on}`
     return html`
       <dialog aria-labelledby="compose-title" @close=${this.onClose}>
         <form @submit=${this.onSubmit} @keydown=${this.onFormKeydown}>

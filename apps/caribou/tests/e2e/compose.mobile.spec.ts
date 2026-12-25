@@ -85,7 +85,7 @@ test('rules 1 and 2: Reply and Cancel stay inside a shrinking and panning visual
   const body = dialog.locator('.sheet-body')
   await expect(body).toHaveCSS('overscroll-behavior', 'contain')
   await body.evaluate((el) => { el.scrollTop = el.scrollHeight })
-  const post = (await dialog.getByRole('button', { name: 'Reply', exact: true }).boundingBox())!
+  const post = (await dialog.getByRole('button', { name: /^Reply on / }).boundingBox())!
   expect(post.y + post.height).toBeLessThanOrEqual(390)
 })
 
@@ -103,7 +103,7 @@ for (const close of ['Cancel', 'Escape', 'successful send'] as const) {
     else if (close === 'Escape') await page.keyboard.press('Escape')
     else {
       await dialog.getByRole('textbox', { name: 'Post text' }).fill('a reply')
-      await dialog.getByRole('button', { name: 'Reply', exact: true }).tap()
+      await dialog.getByRole('button', { name: /^Reply on / }).tap()
     }
     await expect(dialog).toBeHidden()
     await expect(invoker).toBeFocused()
@@ -127,7 +127,7 @@ for (const rejection of [
     const dialog = await replyFromTimeline(page)
     const text = dialog.getByRole('textbox', { name: 'Post text' })
     await text.fill('keep this reply')
-    await dialog.getByRole('button', { name: 'Reply', exact: true }).tap()
+    await dialog.getByRole('button', { name: /^Reply on / }).tap()
     await expectComposeAlert(page, dialog, `Could not post: ${rejection.trim()}`)
     await expect(text).toHaveValue('keep this reply')
     const body = dialog.locator('.sheet-body')
@@ -143,14 +143,14 @@ for (const rejection of [
       await expect(alert).toContainText('This post could not be accepted by the server.')
     }
     for (const control of [alert,
-      dialog.getByRole('button', { name: 'Reply', exact: true }),
+      dialog.getByRole('button', { name: /^Reply on / }),
       dialog.getByRole('button', { name: 'Cancel', exact: true })]) {
       const bounds = (await control.boundingBox())!
       expect(bounds.y).toBeGreaterThanOrEqual(90)
       expect(bounds.y + bounds.height).toBeLessThanOrEqual(390)
     }
     reject = false
-    await dialog.getByRole('button', { name: 'Reply', exact: true }).tap()
+    await dialog.getByRole('button', { name: /^Reply on / }).tap()
     await expect(dialog).toBeHidden()
   })
 }

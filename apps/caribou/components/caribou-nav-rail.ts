@@ -5,6 +5,8 @@ import type { Capabilities, Network } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUserKey, UNREAD_CAP, unreadNotificationCount, userName, users, type UserSession,
 } from '@beatzball/caribou-state'
+import { PACKAGE_VERSION } from '../server/build-meta.generated.js'
+import { networkOf } from './_network.js'
 import { spaClick } from './_spa-link.js'
 import { switchToAccount } from './_switch-account.js'
 import type { IconName } from './caribou-icon.js'
@@ -54,6 +56,16 @@ function isCurrent(it: NavItem, active: string): boolean {
   if (it.href === '/@me') return active.startsWith('/@me')
   return it.href === '/lists' && active.startsWith('/lists/')
 }
+
+// The small footer, beside the page only: on a phone and in the narrow rail
+// Settings has the version and the changelog.
+const REPO_URL = 'https://github.com/beatzball/caribou'
+const FOOT = [
+  { label: 'Keyboard shortcuts', href: '/settings#keyboard' },
+  { label: 'Changelog', href: '/changelog' },
+  { label: 'Privacy', href: '/privacy' },
+  { label: 'About', href: '/about' },
+]
 
 const PROFILE: NavItem = { label: 'Profile', icon: 'user', href: '/@me' }
 
@@ -149,22 +161,36 @@ export class CaribouNavRail extends LitElement {
       clip-path: inset(50%); white-space: nowrap;
     }
 
-    /* The account button sits at the foot of the rail (Elk's place for it).
-       Its box is the same before and after hydration: the server does not
-       know the accounts, so it renders an empty avatar and empty lines that
-       the client fills in. */
-    .account { display: flex; margin-top: auto; }
+    /* The account plate, at the top of the rail. The server does not know
+       the accounts, so it renders an empty avatar and empty lines that the
+       client fills in: the box is the same before and after. The head
+       script (server/lib/network-head.ts) says before the first paint
+       whether an account is active and on which network, so the plate, its
+       word and its avatar's shape are there from the first frame, and
+       nothing below it moves. With JavaScript off it always shows: its
+       menu has Sign out. */
+    .account { display: var(--caribou-plate, none); flex: none; }
+    @media (scripting: none) { .account { display: flex; } }
     .account::part(trigger) {
       flex: 1; min-width: 0; justify-content: flex-start; gap: var(--space-2);
-      padding: var(--space-2) var(--space-3); color: var(--fg-1); text-align: left;
+      padding: var(--space-2); color: var(--fg-1); background: var(--bg-1); text-align: left;
     }
+    .account::part(trigger):hover { background: var(--bg-2); }
+    .plate-text { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 0.8125rem; line-height: 1.35; }
+    /* One line each, whatever the name's length: the menu has it in full. */
+    .plate-line { display: block; min-height: 1.35em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .plate-net { display: flex; align-items: center; gap: var(--space-1); color: var(--fg-0); font-size: 1rem; font-weight: 600; }
+    .plate-net caribou-icon { margin-left: auto; font-size: 1rem; color: var(--fg-1); }
+    .account > .who { flex: 1; }
+    .account > .who .avatar { border-radius: var(--caribou-plate-avatar, var(--radius-md)); }
     .who { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
     .avatar {
-      width: 32px; height: 32px; flex: none; border-radius: 50%; object-fit: cover;
+      width: 32px; height: 32px; flex: none; border-radius: var(--radius-md); object-fit: cover;
       background: var(--bg-2); color: var(--fg-1);
       display: inline-flex; align-items: center; justify-content: center;
       font-weight: 600; font-size: 0.875rem; text-transform: uppercase;
     }
+    .avatar.round { border-radius: 50%; }
     .who-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
     .who-name, .who-acct {
       display: block; min-height: 1.25em;
@@ -188,7 +214,7 @@ export class CaribouNavRail extends LitElement {
       }
       /* The account button collapses to its avatar. The text is clipped,
          not display: none, so the button's name still says who is signed in. */
-      .account > [slot="trigger"] .who-text {
+      .account .plate-text {
         position: absolute; width: 1px; height: 1px; overflow: hidden;
         clip-path: inset(50%); white-space: nowrap;
       }
@@ -199,37 +225,24 @@ export class CaribouNavRail extends LitElement {
     @media (min-width: 768px) and (max-width: 1023px) {
       nav { padding: var(--space-2); }
       a, .signout-btn, .compose-btn::part(button) { justify-content: center; padding: var(--space-2); }
-      .account::part(trigger) { justify-content: center; padding: var(--space-2); }
+      .account::part(trigger) { justify-content: center; padding: var(--space-1); min-inline-size: 0; }
+      .account > .who { flex: none; }
+      .foot { display: none; }
       /* The column is 56px, so an item is 40px wide: the icons stop growing
          at 22px (with the 8px padding and New post's 1px border). They are
          21.25px at the default text size. */
       .icon { font-size: min(1.25rem, 22px); }
     }
 
-    /* Beside the page, the rail stays in view, so the account button is at
-       the foot of the window and not at the end of a long timeline. The
-       account menu opens above it, on the left. */
+    /* Beside the page, the rail stays in view. */
     @media (min-width: 768px) {
       /* A short window cannot fit every row; the rail then scrolls on its
-         own, so the account button (and Sign out) stays reachable. */
+         own, so every item stays reachable. */
       nav {
         position: sticky; top: 0; box-sizing: border-box;
         height: 100vh; height: 100dvh;
         overflow-y: auto;
       }
-      /* Above the button: the nav's padding, the button, then a gap. The
-         button is its 8px padding around the taller of the 32px avatar and
-         the two text lines (line-height 1.25 at 1rem and at 0.875rem), so
-         the menu moves up as the text size grows. */
-      .account {
-        --caribou-menu-right: auto;
-        --caribou-menu-left: var(--space-3);
-        --caribou-menu-bottom: calc(var(--space-3) + max(32px, 1.25rem + 1.09375rem) + 2 * var(--space-2) + var(--space-2));
-      }
-    }
-    /* After the block above, so the narrow rail's offsets win there. */
-    @media (min-width: 768px) and (max-width: 1023px) {
-      .account { --caribou-menu-left: var(--space-2); --caribou-menu-bottom: calc(2 * var(--space-2) + 48px); }
     }
 
     /* Mobile: nav becomes a fixed bottom bar; row-flex.
@@ -263,6 +276,12 @@ export class CaribouNavRail extends LitElement {
       .icon, .more::part(icon) { font-size: min(1.25rem, 26px); }
     }
 
+    .foot { margin-top: auto; padding: var(--space-3) var(--space-2) 0; color: var(--fg-muted); font-size: 0.8125rem; }
+    .foot ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; }
+    .foot a { display: inline-block; padding: var(--space-1) 0; color: inherit; border-radius: var(--radius-sm); }
+    .foot a:hover { color: var(--fg-0); background: none; text-decoration: underline; }
+    .foot p { display: flex; align-items: center; gap: var(--space-1); margin: var(--space-1) 0 0; }
+
     /* The phone bar holds five items and More; the rest move into the
        More menu. Each item is in the DOM twice, once in the rail and once
        in the menu, and display: none keeps the hidden copy out of the
@@ -277,7 +296,7 @@ export class CaribouNavRail extends LitElement {
       width: 100%; min-height: 44px; padding: var(--space-2) var(--space-3);
     }
     @media (max-width: 767px) {
-      .in-more, .account { display: none; }
+      .in-more, .account, .foot { display: none; }
       .more {
         display: inline-flex;
         /* Above the bar and clear of the iOS edges. The bar is a 44px item,
@@ -438,17 +457,42 @@ export class CaribouNavRail extends LitElement {
   // An account not loaded yet (only the active one is loaded, on each page
   // load) shows its first letter. The empty one is the server's placeholder.
   private renderAvatar(user: UserSession | null) {
+    const shape = user && networkOf(user) === 'bluesky' ? 'avatar round' : 'avatar'
     const a = user?.account
     const src = a ? a.avatarStatic || a.avatar : ''
-    if (src) return html`<img class="avatar" src=${src} alt="" width="32" height="32" decoding="async" />`
-    return html`<span class="avatar" aria-hidden="true">${user ? userName(user).charAt(0) : ''}</span>`
+    if (src) return html`<img class=${shape} src=${src} alt="" width="32" height="32" decoding="async" />`
+    return html`<span class=${shape} aria-hidden="true">${user ? userName(user).charAt(0) : ''}</span>`
   }
 
-  private renderWho(user: UserSession | null, before = '') {
-    const name = user ? user.account?.displayName || userName(user) : ''
-    return [this.renderAvatar(user), html`<span class="who-text">${before
-      ? html`<span class="sr-only">${before} </span>` : nothing}<span class="who-name">${name}</span>
-      <span class="who-acct">${user ? fullHandle(user) : ''}${networkLabel(user)}</span></span>`]
+  private renderWho(user: UserSession, before: string) {
+    const name = user.account?.displayName || userName(user)
+    return [this.renderAvatar(user), html`<span class="who-text"><span class="sr-only">${before} </span><span class="who-name">${name}</span>
+      <span class="who-acct">${fullHandle(user)}${networkLabel(user)}</span></span>`]
+  }
+
+  // The account plate. Both network words are in the markup, as the Home
+  // item's icons are, and the page's style shows one. A handle is drawn on
+  // two lines (the name, then the server) and read as one.
+  private renderPlate() {
+    const user = this.activeAccount
+    const full = user ? fullHandle(user) : ''
+    // "@alice@example.social" breaks at its second @, "@alice.bsky.social"
+    // at its first dot.
+    const cut = full ? full.slice(1).search(user && networkOf(user) === 'bluesky' ? /\./ : /@/) + 1 : 0
+    const at = cut > 0 ? cut : full.length
+    return html`<span slot="trigger" class="who">${this.renderAvatar(user)}<span
+      class="plate-text"><span class="plate-net"><span class="net-mastodon">Mastodon</span><span
+      class="net-bluesky">Bluesky</span><caribou-icon name="chevronDown"></caribou-icon></span><span
+      class="sr-only">${full}</span><span class="plate-line" aria-hidden="true">${full.slice(0, at)}</span><span
+      class="plate-line" aria-hidden="true">${full.slice(at)}</span></span></span>`
+  }
+
+  private renderFoot() {
+    return html`<div class="foot">
+      <ul>${FOOT.map((l) => html`<li><a href=${l.href} @click=${spaClick}>${l.label}</a></li>`)}
+        <li><a href=${REPO_URL} rel="noopener" target="_blank">GitHub</a></li></ul>
+      <p><img src="/logo.png" alt="" width="16" height="16" />Caribou v${PACKAGE_VERSION}</p>
+    </div>`
   }
 
   // The account list, Add account and Sign out: the account menu's items,
@@ -492,6 +536,10 @@ export class CaribouNavRail extends LitElement {
     const moved = items.filter((it) => it.more)
     return html`
       <nav aria-label="Primary">
+        <caribou-menu class="account signed-in-only" label="Accounts" anchored>
+          ${this.renderPlate()}
+          ${this.renderAccountItems()}
+        </caribou-menu>
         ${items.map((it) => this.renderItem(it, active))}
         <caribou-button variant="primary" class="compose-btn" @click=${openCompose}
           ><caribou-icon class="icon" name="squarePen"></caribou-icon><span class="label">New post</span></caribou-button>
@@ -508,10 +556,7 @@ export class CaribouNavRail extends LitElement {
           <div class="sep signed-in-only" aria-hidden="true"></div>
           ${this.renderAccountItems()}
         </caribou-menu>
-        <caribou-menu class="account signed-in-only" label="Accounts">
-          <span slot="trigger" class="who">${this.renderWho(this.activeAccount)}</span>
-          ${this.renderAccountItems()}
-        </caribou-menu>
+        ${this.renderFoot()}
       </nav>
     `
   }
