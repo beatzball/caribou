@@ -807,6 +807,27 @@ describe('<caribou-timeline> — revisit', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
+  it('a feed from another server stays out of the cache, and its link is plain (#411)', async () => {
+    signIn()
+    const shell = (instance: string) => {
+      const el = document.createElement('caribou-app-shell')
+      el.setAttribute('instance', instance)
+      document.body.append(el)
+      return el
+    }
+    const other = await mount('local', asInitial([mkStatus('b')], 'b'), shell('other.example'))
+    expect(listItems(other)).toHaveLength(1)
+    expect(statusCache.value.size).toBe(0)
+    let hijacked = true
+    document.body.addEventListener('click', (e) => { hijacked = e.defaultPrevented; e.preventDefault() }, { once: true })
+    sentinel(other)!.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }))
+    expect(hijacked).toBe(false)
+    // The reader's own server has its own list.
+    const own = await mount('local', asInitial([mkStatus('b')], 'b'), shell('example.social'))
+    expect(storeOf(own)).not.toBe(storeOf(other))
+    expect(statusCache.value.has('b')).toBe(true)
+  })
+
   it('puts posts from fresh page data in the banner and leaves the list alone', async () => {
     const tl = await mount('local', asInitial([mkStatus('b'), mkStatus('a')], 'a'))
     tl.initial = asInitial([mkStatus('c'), mkStatus('b'), mkStatus('a')], 'a')

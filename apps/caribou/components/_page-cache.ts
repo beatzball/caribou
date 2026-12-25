@@ -116,13 +116,16 @@ function statusesIn(data: unknown): Status[] {
   return out
 }
 
-// A thread or a profile from a server that is not the reader's: the status
-// cache has other posts under its ids.
+// A thread, a profile or a feed from a server that is not the reader's: the
+// status cache has other posts under its ids.
 function fromElsewhere(data: unknown): boolean {
-  const d = data as { shell?: { instance?: string | null }; focused?: Status; account?: { bluesky?: unknown } } | null
-  const subject = d?.focused ?? d?.account
+  const d = data as { shell?: { instance?: string | null }; focused?: Status; account?: { bluesky?: unknown }; statuses?: Status[] } | null
+  const subject = d?.focused ?? d?.account ?? d?.statuses?.[0]
   return !!subject && !subject.bluesky && isElsewhere(d?.shell?.instance ?? '')
 }
+
+const serverOf = (data: unknown) =>
+  (data as { shell?: { instance?: string | null } } | null)?.shell?.instance?.toLowerCase() ?? null
 
 function current(status: Status): Status {
   return statusCache.peek().get(status.id) ?? status
@@ -194,6 +197,10 @@ export async function enterWithCache(
     if (!worthKeeping(fresh, pages.get(key))) return
     if (!fromElsewhere(fresh)) batch(() => { for (const s of statusesIn(fresh)) mergeStatus(s) })
     pages.set(key, { data: fresh, at: Date.now() })
+    // The instance cookie changed since: this is another server's page. The
+    // next visit shows it; it does not replace the one the reader reads.
+    const was = serverOf(hit.data)
+    if (was !== null && was !== serverOf(fresh)) return
     onFresh?.(fresh)
   }).catch(() => { /* the snapshot stays on screen */ })
   if (Date.now() - hit.at > STALE_MS) trackUpdate(work)

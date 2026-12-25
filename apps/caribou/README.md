@@ -332,11 +332,13 @@ matter: `/@<name>@<host>/<id>?origin=<id on host>`.
    server the shell has `source: 'path'`, so the cookie is not changed and the
    cards turn off actions for a reader whose account is elsewhere.
 6. **Posts from another server stay in their page.** The shared status cache
-   is keyed by id and holds the posts of the reader's server. A thread or a
-   profile from another server (`isElsewhere` in `components/_shell.ts`; any
+   is keyed by id and holds the posts of the reader's server. A thread, a
+   profile or a feed page from another server (`isElsewhere` in `components/_shell.ts`; any
    server, for a signed-out reader) keeps its posts in its own store
    (`elsewhere`), the page cache does not merge them, and their cards read no
-   count, edit, filter or delete from the shared cache.
+   count, edit, filter or delete from the shared cache. "Older posts" of such
+   a feed is a plain link. When the cookie's server changed since a kept page
+   was read, the fresh page waits for the next visit.
 7. **The reader's own copy wins.** When the cookie's server gave no post (or
    there is no cookie), a signed-in reader's client asks their server for
    `<id>` with their token. The public copy, or "Loading…", shows until then.

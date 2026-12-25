@@ -134,6 +134,30 @@ describe('enterWithCache', () => {
     expect((next.page.serverData as { focused: Status }).focused.content).toBe('edited')
   })
 
+  it('keeps a feed from another server out of the status cache (#411)', async () => {
+    const feed = (content: string) => ({
+      kind: 'ok', statuses: [status('7', { content })], nextCursor: null, shell: { instance: 'other.example' },
+    })
+    cacheStatus(status('7', { content: 'mine' }))
+    await visit('/local', feed('theirs'))
+    const { page: again, resolve, onFresh } = await heldRevisit('/local')
+    expect((again.serverData as { statuses: Status[] }).statuses[0]!.content).toBe('theirs')
+    resolve(feed('theirs, edited'))
+    await vi.waitFor(() => expect(onFresh).toHaveBeenCalled())
+    expect(statusCache.value.get('7')!.content).toBe('mine')
+  })
+
+  it('a fresh page of another server waits for the next visit', async () => {
+    const feed = (instance: string) => ({ kind: 'ok', statuses: [status('7')], shell: { instance } })
+    await visit('/local', feed('one.example'))
+    const { resolve, onFresh } = await heldRevisit('/local')
+    resolve(feed('two.example'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(onFresh).not.toHaveBeenCalled()
+    const next = await heldRevisit('/local')
+    expect(next.page.serverData).toEqual(feed('two.example'))
+  })
+
   it('does not keep an error page', async () => {
     await visit('/local', { kind: 'error', message: 'x' })
     const again = await visit('/local', { kind: 'ok' })

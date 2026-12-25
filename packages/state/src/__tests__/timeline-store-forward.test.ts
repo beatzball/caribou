@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mastodonTimelineOrder, type CaribouClient, type Status, type TimelinePage } from '@beatzball/caribou-mastodon-client'
 import { statusCache } from '../caches.js'
-import { createTimelineStore, TIMELINE_POLL_MAX_PAGES, TIMELINE_POLL_PAGE } from '../timeline-store.js'
+import { createTimelineStore, TIMELINE_POLL_EMPTY_LIMIT, TIMELINE_POLL_MAX_PAGES, TIMELINE_POLL_PAGE } from '../timeline-store.js'
 
 // #349: more than one page of posts arrives between two checks. The fake
 // answers as Mastodon does: `since_id` gives the newest page above the id,
@@ -99,6 +99,91 @@ describe('a check when more than one page of posts arrived', () => {
     await store.retry()
     expect(store.newPostsCount.value).toBe(60)
     expect(store.error.value).toBeNull()
+  })
+})
+
+// #393: servers that are not standard Mastodon.
+describe.each([
+  ['ignores min_id', (p: Params) => ({ ...p, minId: undefined })],
+  ['answers min_id like since_id', (p: Params) => ({ ...p, minId: undefined, sinceId: p.minId })],
+])('a server that %s', (_name, change) => {
+  async function odd() {
+    const s = server(20)
+    const fetchTimeline = vi.fn((kind: unknown, p: Params = {}) => s.fetchTimeline(kind, change(p)))
+    const client = { ...s.client, fetchTimeline } as unknown as CaribouClient
+    const store = createTimelineStore('home', { clientSource: () => client })
+    await store.load()
+    const toEnd = async () => { while (store.hasMore.value) await store.loadMore() }
+    return { state: s.state, store, toEnd }
+  }
+
+  it('60 new posts are a gap, and no post is lost', async () => {
+    const { state, store, toEnd } = await odd()
+    state.top = 80
+    await store.poll()
+    expect(store.gap.value).toBe(true)
+    expect(store.newPosts.value.map((s) => s.id)).toEqual(range(80, 41))
+    store.applyNewPosts()
+    await toEnd()
+    expect(store.statusIds.value).toEqual(range(80, 1))
+  })
+
+  it('a first page one hidden post short is a gap too, and no other post is lost', async () => {
+    const { state, store, toEnd } = await odd()
+    state.top = 80
+    state.hidden.add(60)
+    await store.poll()
+    expect(store.gap.value).toBe(true)
+    store.applyNewPosts()
+    await toEnd()
+    expect(store.statusIds.value).toEqual(range(80, 1).filter((id) => id !== '60'))
+  })
+
+  it.each([5, TIMELINE_POLL_PAGE])('%i new posts are no gap', async (count) => {
+    const { state, store } = await odd()
+    state.top = 20 + count
+    await store.poll()
+    expect(store.gap.value).toBe(false)
+    expect(store.newPosts.value.map((s) => s.id)).toEqual(range(state.top, 21))
+  })
+})
+
+describe('pages the server emptied after the limit', () => {
+  const polls = async (store: { poll(): Promise<void> }, n: number) => {
+    for (let i = 0; i < n; i++) await store.poll()
+  }
+
+  it('do not stop the checks for good: the newest page is read now and then', async () => {
+    const { state, store } = await opened(20)
+    state.top = 70
+    for (let n = 21; n <= 60; n++) state.hidden.add(n)
+    await polls(store, TIMELINE_POLL_EMPTY_LIMIT - 1)
+    expect(store.newPostsCount.value).toBe(0)
+    await store.poll()
+    expect(store.newPosts.value.map((s) => s.id)).toEqual(range(70, 61))
+    expect(store.gap.value).toBe(true)
+  })
+
+  it('a newest-page read that fails is tried again on Retry', async () => {
+    const { state, store, fetchTimeline } = await opened(20)
+    state.top = 70
+    for (let n = 21; n <= 60; n++) state.hidden.add(n)
+    await polls(store, TIMELINE_POLL_EMPTY_LIMIT - 1)
+    const real = fetchTimeline.getMockImplementation()!
+    fetchTimeline.mockImplementationOnce(real).mockImplementationOnce(async () => { throw new Error('offline') })
+    await store.poll()
+    expect(store.failedOp.value).toBe('poll')
+    await store.retry()
+    expect(store.error.value).toBeNull()
+    expect(store.newPosts.value.map((s) => s.id)).toEqual(range(70, 61))
+  })
+
+  it('a quiet timeline asks once more only now and then, and shows nothing', async () => {
+    const { store, fetchTimeline } = await opened(20)
+    await polls(store, TIMELINE_POLL_EMPTY_LIMIT)
+    expect(fetchTimeline).toHaveBeenCalledTimes(TIMELINE_POLL_EMPTY_LIMIT + 1)
+    expect(store.newPostsCount.value).toBe(0)
+    expect(store.gap.value).toBe(false)
   })
 })
 
