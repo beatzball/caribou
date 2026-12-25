@@ -110,28 +110,6 @@ result), `lost` (page not found) and `end` (the end of a feed).
 `public/og-image.png` is a screenshot of `assets-src/og-image.svg`
 (`scripts/build-icons.mjs` says how).
 
-## Pictures
-
-`picture(name)` in `components/_picture.ts` is a drawing for a state with
-nothing else to show: `home`, `quiet` (no notifications), `search` (no
-result), `lost` (page not found) and `end` (the end of a feed).
-
-1. The text beside it says the state. The drawing is hidden from screen
-   readers and does not move.
-2. Compose `pictureBox` where you use it. It keeps the place, so nothing
-   moves when the drawing comes.
-3. The drawings load when the first one shows, so a page without one pays
-   nothing. When they cannot load, the place stays empty; the page is not
-   loaded again for them. A page that the server renders with a drawing also
-   imports `caribou-picture.js` itself.
-4. Dark theme is night, light theme is day (`light-dark()`; a browser without
-   it shows the night). The ground is `--bg-0`, the page's own background.
-5. "This page could not load" is in the app's first chunk and may be offline,
-   so it has a small drawing of its own.
-
-`public/og-image.png` is a screenshot of `assets-src/og-image.svg`
-(`scripts/build-icons.mjs` says how).
-
 ## Post links
 
 **Report** (More menu on a post and on a profile) opens
