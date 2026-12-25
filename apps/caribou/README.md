@@ -1885,6 +1885,41 @@ from the page cache follows the same rules (`installRestoreHandler`). A page ask
 another active account. The rules are "Other tabs" in
 `packages/state/README.md`.
 
+**Sign out on all devices** (#365). Mastodon gives the same token to each
+browser that signs in through the same app registration, so a normal sign-out
+never revokes it: that would sign out the other browsers. /settings has a
+separate button for that, one for each Mastodon account
+(`components/caribou-signout-all.ts`, `_signout-all.ts`; server part
+`server/lib/signout-all.ts`).
+
+1. **Revoke first.** `POST /api/signout-all` with `{ server, token, clientId }`
+   asks the reader's server to revoke the token, with the registration that
+   issued it. Then it reads `verify_credentials` with the token. Only a 401
+   there is `done`: Mastodon also answers 200 for a token it does not know.
+   Then the browser signs out as usual and its other tabs follow.
+2. **Else the account stays signed in.** `failed` (no answer, a 5xx, a 429)
+   offers Retry. `refused` (the server says no, or the registration is not
+   stored) links to the server's own list, `/oauth/authorized_applications`.
+   Both offer "Sign out only here".
+3. **The right registration.** A sign-in stores the `clientId` of its
+   registration. Every registration stays under `kept-apps:` after a newer
+   one takes its place (`keptAppKey`), because a Mastodon token has no end
+   date. An older sign-in has no `clientId`; for it the current registration
+   is tried.
+4. **The words never promise all devices.** Sign-ins from before and after a
+   new registration have different tokens, and one revoke ends one of them.
+   The text says so, and links to the list where the reader can end them all.
+5. **Limits.** Same-origin only, 10 calls a minute for each address, 10 s for
+   each request. The token and the client secret go to the account's own
+   server only, and into no log, error, URL or answer.
+6. A 401 that this tab gets for the account while the revoke runs is ignored
+   (`revoking` in `_unauthorized.ts`): the sign-out itself finishes the work.
+   In other browsers the 401 ends the sign-in in the normal way.
+
+Bluesky has no such button: each sign-in there is its own session, and an app
+cannot end the others. A line links to the account page of the reader's
+server (https://atproto.com/guides/account-management).
+
 **Kept data** (#215). A 401 keeps the account's drafts and settings.
 /settings lists such accounts, also with no account left, with a delete
 button that asks first (`caribou-settings-kept.ts`).

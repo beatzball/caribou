@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { createStorage, type Storage } from 'unstorage'
 import fsDriver from 'unstorage/drivers/fs'
@@ -57,6 +58,16 @@ export const APP_TTL_MS   = 7 * 24 * 60 * 60 * 1000
 export const STATE_TTL_MS = 10 * 60 * 1000
 
 export function appKey(server: string, origin: string)   { return `apps:${server}:${origin}` }
+/**
+ * Where a registration stays for good, also after a newer one took its place
+ * under `appKey`: a Mastodon token has no end date, and only the registration
+ * that issued it can revoke it. Not under `apps:`, which says which servers
+ * the instance cookie may name. The id comes from another server, so the key
+ * holds its hash.
+ */
+export function keptAppKey(server: string, clientId: string) {
+  return `kept-apps:${server}:${createHash('sha256').update(clientId).digest('hex')}`
+}
 export function stateKey(value: string)                  { return `state:${value}` }
 
 /**

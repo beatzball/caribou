@@ -1,7 +1,7 @@
 import { buildAuthorizeUrl, generateState as defaultGenerateState } from '@beatzball/caribou-auth'
 import { hashNonce, newNonce } from './signin-binding.js'
 import { SIGNIN_TIMEOUT_MS, fetchUpstream, normalizeHost, parseJson } from './upstream-fetch.js'
-import { APP_TTL_MS, STATE_TTL_MS, appKey, stateKey, type OAuthApp, type StateEntry } from './storage.js'
+import { APP_TTL_MS, STATE_TTL_MS, appKey, keptAppKey, stateKey, type OAuthApp, type StateEntry } from './storage.js'
 
 export interface StartSigninDeps {
   storage: {
@@ -54,7 +54,11 @@ export async function startSignin(input: StartSigninInput, deps: StartSigninDeps
   let app = await deps.storage.getItem<OAuthApp>(appKey(server, origin))
   if (!app || (now - app.registered_at) > APP_TTL_MS) {
     const registered = await deps.registerApp({ server, redirectUri })
+    // The old one can still have tokens; one from before `keptAppKey` is
+    // stored only here.
+    if (app) await deps.storage.setItem(keptAppKey(server, app.client_id), app)
     app = { ...registered, registered_at: now }
+    await deps.storage.setItem(keptAppKey(server, app.client_id), app)
     await deps.storage.setItem(appKey(server, origin), app)
   }
 

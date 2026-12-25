@@ -54,7 +54,7 @@ afterAll(() => new Promise<void>((r) => server.close(() => r())))
 beforeEach(() => { complete.mockReset(); start.mockClear() })
 afterEach(() => { delete process.env.PUBLIC_BASE_URL })
 
-const SESSION = { token: 'TOK</script><b>', server: 'two.example', userKey: 'bob@two.example', vapidKey: 'VK' }
+const SESSION = { token: 'TOK</script><b>', server: 'two.example', userKey: 'bob@two.example', vapidKey: 'VK', clientId: 'CID' }
 
 const callback = (cookie = 'caribou.signin=NONCE') =>
   fetch(`${base}/api/signin/callback?code=C&state=S`, { headers: { cookie }, redirect: 'manual' })

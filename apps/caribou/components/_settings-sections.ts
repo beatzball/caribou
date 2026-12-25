@@ -4,6 +4,7 @@ import './caribou-settings-timeline.js'
 import './caribou-settings-keyboard.js'
 import './caribou-settings-moderation.js'
 import './caribou-settings-account.js'
+import './caribou-signout-all.js'
 import './caribou-settings-kept.js'
 import './caribou-settings-about.js'
 
@@ -54,7 +55,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     id: 'account',
     heading: 'Account',
-    render: () => html`<caribou-settings-account></caribou-settings-account><caribou-settings-kept></caribou-settings-kept>`,
+    render: () => html`<caribou-settings-account></caribou-settings-account><caribou-signout-all></caribou-signout-all><caribou-settings-kept></caribou-settings-kept>`,
   },
   {
     id: 'about',
