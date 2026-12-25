@@ -91,6 +91,15 @@ export class BlueskyRateLimited extends Error {
   }
 }
 
+/**
+ * Whether the account or post is not there. The AppView answers a 400 for
+ * one it does not have; the address was checked before (`validActor`).
+ */
+export function isGone(err: unknown): boolean {
+  return (err instanceof UpstreamError && (err.status === 400 || err.status === 404))
+    || (err instanceof Error && err.message === 'bluesky: post not found')
+}
+
 export function isRateLimited(err: unknown): err is BlueskyRateLimited {
   return err instanceof BlueskyRateLimited
 }

@@ -154,11 +154,11 @@ test.describe('the server response', () => {
 
   test('an AppView error: the shell and a message, no crash', async () => {
     const profile = await body('/@broken.example.com')
-    expect(profile.status).toBe(200)
+    expect(profile.status).toBe(502)
     expect(profile.text).toContain('<caribou-app-shell')
     expect(profile.text).toContain('Couldn')
     const thread = await body('/@broken.example.com/3kanything')
-    expect(thread.status).toBe(200)
+    expect(thread.status).toBe(502)
     expect(thread.text).toContain('<caribou-app-shell')
   })
 

@@ -14,6 +14,9 @@ describe('rules 1 and 2: server titles share names and respect moderation', () =
   it.each(['hidden', 'deferred', 'auth-required', 'error', 'not-found'])('%s uses the route name without identity', (kind) => {
     expect(serverRouteTitle(url('/@alice.example.com'), { kind, account: { displayName: 'Alice' } })).toBe('Profile · Caribou')
   })
+  it.each(['/nope', '/blog/a/b', '/lists/1/x', '/@alice/42/x'])('%s, which no page has, is "Not found"', (path) => {
+    expect(serverRouteTitle(url(path), { kind: 'not-found' })).toBe('Not found · Caribou')
+  })
   it('keeps missing and covered Bluesky identity out of the head', () => {
     const account = { displayName: 'Alice', bluesky: {} }
     expect(serverRouteTitle(url('/@alice.example.com'), { kind: 'ok', account })).toBe('Profile · Caribou')

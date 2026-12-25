@@ -1870,7 +1870,7 @@ says it was not saved.
 
 **Theme**: dark (the default), light, or system. Before the first paint an
 inline script at the end of every page's head (`server/lib/theme-head.ts`;
-also the 404 page and both sign-in pages, whose CSP allows it by hash)
+also both sign-in pages, whose CSP allows it by hash)
 sets `data-theme` on `<html>` and the theme-color meta; blocked storage
 leaves dark. After that `startTheme` (`components/_theme.ts`, from
 `app-main.ts`) follows a change on /settings, an account switch, and the
@@ -2201,6 +2201,25 @@ The rules, in order. Each one has a test in
     `cancel()`, the request's abort signal). The signal is checked before
     each phase (TXT, then the address lookup, then each connection), so no
     phase starts after the deadline.
+
+## Status codes
+
+`server/lib/page-status.ts` sets the status of a page from its page data, in
+one place.
+
+- **404**: no page has the address (`pages/[...notfound].ts`, in the app
+  shell with a link to Home), the address is not well formed, or the other
+  server says that the account or post is not there.
+- **502**: the other server did not answer, or answered with an error.
+- **200**: all else. That includes a page that the browser can still fill
+  (`refused`, `deferred`, `auth-required`).
+- **JSON is always 200.** A client-side navigation asks for the page data
+  alone, and the router drops the body of a failed answer.
+
+A private post answers 404 to the server, which has no token. The page still
+loads, and the reader's browser then reads the post with their token.
+A missing address under `/_litro/`, `/api/` and the like gets a short text and
+no page.
 
 ## Requests to other servers
 

@@ -73,7 +73,7 @@ export const pageData = definePageData<HandlePageData>(async (event) => {
       return { ...page, tab, shell, handle } as HandlePageData
     } catch (err) {
       if (bsky.isRateLimited(err)) return { kind: 'deferred', appview: bsky.publicAppView(), shell, handle: '' }
-      return { ...pageError('/@:handle', 'the AppView', err), shell, handle } as HandlePageData
+      return { ...pageError('/@:handle', 'the AppView', err, bsky.isGone(err)), shell, handle } as HandlePageData
     }
   }
   if ('badHost' in resolution) {

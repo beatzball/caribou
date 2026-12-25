@@ -9,7 +9,7 @@ import {
   fetchStatus, fetchThreadContext,
 } from '../../server/lib/mastodon-public.js'
 import { getStorage } from '../../server/lib/storage.js'
-import { pageError } from '../../server/lib/page-error.js'
+import { NotThere, pageError } from '../../server/lib/page-error.js'
 import { normalizeHost } from '../../server/lib/upstream-fetch.js'
 import { blueskySsrEnabled } from '../../server/lib/bluesky-flag.js'
 import type { ThreadPageData, ShellInfo } from '../../server/lib/page-data-types.js'
@@ -79,7 +79,7 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
       return { kind: 'ok', ...thread, shell, statusId, handle: shown }
     } catch (err) {
       if (bsky.isRateLimited(err)) return { kind: 'deferred', appview: bsky.publicAppView(), shell, statusId: '', handle: '' }
-      return { ...pageError('/@:handle/:statusId', 'the AppView', err), shell, statusId, handle } as StatusPageData
+      return { ...pageError('/@:handle/:statusId', 'the AppView', err, bsky.isGone(err)), shell, statusId, handle } as StatusPageData
     }
   }
   const named = handleParts(handle)
@@ -116,7 +116,7 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
     // Any server can be asked here, so its answers can have any shape.
     const post: unknown = focusedR.value
     if (!isWholePost(post) || !isPostBy(handle, post, server)) {
-      failed = { server, err: new Error('the answer is not the post in the address') }
+      failed = { server, err: new NotThere('the answer is not the post in the address') }
       continue
     }
     // The page says so, or the browser reads it with the reader's token.
