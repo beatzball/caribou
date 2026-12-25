@@ -66,3 +66,20 @@ export async function writerHome(page: Page, theme = 'dark') {
   await page.locator('litro-outlet > :not([hidden]) caribou-status-card').nth(2).waitFor()
   return asked
 }
+
+/**
+ * Notes each request with `words` in its address (path, decoded query,
+ * hash) or its headers, and, apart, each with them in its body.
+ */
+export function watchFor(page: Page, words: string) {
+  const sent = { addresses: [] as string[], bodies: [] as string[] }
+  page.on('request', (r) => {
+    const u = new URL(r.url())
+    let path = u.pathname + u.hash
+    try { path = decodeURIComponent(path) } catch { /* as it is */ }
+    const address = [r.url(), path, ...[...u.searchParams].flat(), ...Object.values(r.headers())]
+    if (address.some((part) => part.includes(words))) sent.addresses.push(`${r.method()} ${r.url()}`)
+    if (r.postData()?.includes(words)) sent.bodies.push(`${r.method()} ${r.url()}`)
+  })
+  return sent
+}

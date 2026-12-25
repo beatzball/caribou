@@ -221,12 +221,21 @@ person.
    ("Kept data").
 3. A note goes to no other server, and never into a log, a toast, an address
    or the page data.
-4. It saves when the reader leaves the box, on Ctrl or Cmd and Enter, and when
-   the panel goes away. A save that fails keeps the text, says so and offers
-   Try again; the text is still there when the reader comes back to that
-   person, until the page loads again.
-5. After an account change, text that was not saved is dropped: it is never
-   sent as another account.
+4. It saves one second after the last key, when the reader leaves the box, on
+   Ctrl or Cmd and Enter, when the panel goes away and when the page is
+   hidden. Text that is not saved is in `_note-edits.ts`: one entry for each
+   reader account and person, in memory. Every box reads it, so a box that
+   closes and opens again shows the same save.
+5. A save that fails keeps the text, says so and offers Try again. When no
+   box for that person is on the page, a toast says it once, without the text.
+6. While text is not saved, the browser asks before it leaves the page
+   (`beforeunload`, only then: it can keep a page out of the page cache).
+   Safari on a phone does not ask.
+7. The text goes out with the client of the account that wrote it, never as
+   another one. An account switch waits for the saves that are out, at most 5
+   seconds (`beforeSwitch`). A sign-out deletes the text.
+8. The panel says who can read the note: not that person, but on Mastodon the
+   people who run the reader's server. The privacy page says the same.
 
 ## Conventions
 

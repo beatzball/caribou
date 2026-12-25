@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { watchFor } from './_writer.js'
 import { submitBlueskySignin } from './_signin.js'
 import { ALICE, BOB, installFixtureAuth, loopbackOrigin, type XrpcAnswer, waitForSignedInHome } from './_bluesky-auth.js'
 
@@ -140,8 +141,7 @@ test.describe('a Bluesky post opened by its handle address, signed in (#271)', (
     const origin = loopbackOrigin(baseURL)
     await page.setViewportSize({ width: 1280, height: 800 })
     await installFixtureAuth(page, { sub: ALICE, xrpc: fixturePds().answer })
-    const sent: string[] = []
-    page.on('request', (r) => { if (`${r.url()} ${r.postData() ?? ''}`.includes('umbrella')) sent.push(r.url()) })
+    const sent = watchFor(page, 'umbrella')
     await signIn(page, origin)
     const card = page.locator('page-home caribou-status-card').filter({ hasText: 'a post by handle' })
     const writer = page.locator('page-home caribou-right-rail caribou-writer')
@@ -161,6 +161,6 @@ test.describe('a Bluesky post opened by its handle address, signed in (#271)', (
     await choose()
     await expect(note).toHaveValue('Has my umbrella.')
     expect(await page.evaluate((key) => localStorage.getItem(key), `caribou.notes.${ALICE}@bsky`)).toBe(JSON.stringify({ [BOB]: 'Has my umbrella.' }))
-    expect(sent).toEqual([])
+    expect(sent).toEqual({ addresses: [], bodies: [] })
   })
 })

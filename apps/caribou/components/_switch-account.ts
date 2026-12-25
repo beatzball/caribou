@@ -234,6 +234,12 @@ export async function healInstanceCookie(
   }
 }
 
+// Work of the page that the load after a switch would cut off (a note's save).
+const switchWork = new Set<() => Promise<unknown>>()
+
+/** Runs `work` at each switch; the page loads again once it settled. It must end by itself. */
+export function beforeSwitch(work: () => Promise<unknown>): void { switchWork.add(work) }
+
 /**
  * Switches to the stored account `userKey`: saves it as active, points the
  * instance cookie at its server, and reloads. The owner chose a reload over a
@@ -253,7 +259,7 @@ export async function switchToAccount(userKey: UserKey, deps: LandDeps = {}): Pr
   const from = activeUser.value?.server ?? null
   if (!switchAccount(userKey)) return false
   signingOut = true
-  await land({ from }, deps)
+  await land({ from, ...(switchWork.size ? { after: Promise.allSettled([...switchWork].map((work) => work())) } : {}) }, deps)
   return true
 }
 

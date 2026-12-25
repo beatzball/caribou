@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './_fixtures.js'
-import { writerHome } from './_writer.js'
+import { watchFor, writerHome } from './_writer.js'
 
 // "The writer" (README): the side bar is about the post the reader chose.
 const card = (page: Page, n: number) => page.locator('litro-outlet > :not([hidden]) caribou-status-card').nth(n)
@@ -72,8 +72,7 @@ test('the private note: shows, saves on leaving the box, and a failure keeps the
   const asked = await writerHome(page)
   const logs: string[] = []
   page.on('console', (m) => logs.push(m.text()))
-  const elsewhere: string[] = []
-  page.on('request', (r) => { if (`${r.url()} ${r.postData() ?? ''}`.includes('umbrella')) elsewhere.push(new URL(r.url()).host + new URL(r.url()).pathname) })
+  const sent = watchFor(page, 'umbrella')
   await edge(page, 0)
   const box = writer(page).getByRole('textbox', { name: 'Your note on Maren Aas' })
   await expect(box).toHaveValue('Night ferry. Has the winter log.')
@@ -93,6 +92,39 @@ test('the private note: shows, saves on leaving the box, and a failure keeps the
   await writer(page).getByRole('button', { name: 'Try again' }).click()
   await expect(writer(page).getByRole('status')).toHaveText('Saved.')
   expect(asked.notes.at(-1)).toBe('maren: Has my red umbrella.')
-  expect(new Set(elsewhere)).toEqual(new Set(['example.social/api/v1/accounts/maren/note']))
+  expect(sent.addresses).toEqual([])
+  expect(new Set(sent.bodies)).toEqual(new Set(['POST https://example.social/api/v1/accounts/maren/note']))
   expect(logs.join(' ')).not.toContain('umbrella')
+})
+
+test('a reload asks while a note is not saved, and not after', async ({ page }) => {
+  const asked = await writerHome(page)
+  let questions = 0
+  page.on('dialog', (d) => { questions++; void d.accept() })
+  // The page's own reload: Playwright's Firefox never asks for `page.reload()`.
+  const reload = async () => {
+    const loaded = page.waitForEvent('load')
+    await page.evaluate(() => { setTimeout(() => location.reload()) })
+    await loaded
+  }
+  await edge(page, 0)
+  const box = writer(page).getByRole('textbox', { name: 'Your note on Maren Aas' })
+  asked.failNote = true
+  await box.focus()
+  await box.pressSequentially('Umbrella. ')
+  await expect(writer(page).getByRole('status')).toContainText('Could not save')
+  await reload()
+  expect(questions).toBe(1)
+  asked.failNote = false
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+  await card(page, 2).waitFor()
+  await edge(page, 0)
+  await box.focus()
+  await box.pressSequentially('Umbrella. ')
+  // One second after the last key, with the focus still in the box.
+  await expect(writer(page).getByRole('status')).toHaveText('Saved.')
+  await expect(box).toBeFocused()
+  await reload()
+  expect(questions).toBe(1)
 })
