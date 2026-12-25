@@ -5,6 +5,7 @@ import {
   type CaribouClient, type SessionSource,
   type Account,
 } from '@beatzball/caribou-mastodon-client'
+import { notesKey } from './notes.js'
 import { prefsKey } from './prefs.js'
 import { bindGenerations, isSignedOut, markSignedOut, noteLeft, noteSignIn } from './signed-out.js'
 import { pruneDraftFiles } from './draft-files.js'
@@ -202,6 +203,7 @@ function signOut(key: UserKey): void {
 function dropLocalData(key: UserKey): void {
   localStorage.removeItem(prefsKey(key))
   localStorage.removeItem(`caribou.drafts.${key}`)
+  localStorage.removeItem(notesKey(key))
   // The account's redraft image bytes go with its drafts.
   void pruneDraftFiles()
 }

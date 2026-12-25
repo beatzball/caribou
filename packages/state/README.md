@@ -50,8 +50,8 @@ Sources of truth — see file for full signatures.
   devices": the Mastodon sign-ins of an account in this tab and in storage,
   and a sign-out (rule 6) of any account, active or not. It answers `'stale'`
   and changes nothing when a sign-in with another token came since.
-- `keptData()`, `deleteKeptData(userKey)` (`kept-data.ts`) — the drafts and
-  prefs of accounts that are not signed in (rule 4).
+- `keptData()`, `deleteKeptData(userKey)` (`kept-data.ts`) — the drafts,
+  private notes and prefs of accounts that are not signed in (rule 4).
 - `markExpired(userKey, generation)`, `removeSession(userKey, generation)` —
   what a failure may do to a session. The rules are below.
 - `emitSessionExpired(detail)` — the event a client sends when the network
@@ -261,6 +261,15 @@ both networks. These add to them:
   request. An answer that lands after the active account changed is still
   stored under the account that read it. A Mastodon client (by `capabilities.network`)
   stores nothing and answers `[]`. Read only: nothing here writes prefs.
+
+**Private notes** (`notes.ts`, and `saveServerNote` in `relationships.ts`)
+
+- `saveServerNote(client, accountId, note)` — saves the note on the reader's
+  Mastodon server, in the relationship's write queue. False when it failed;
+  no toast, so the caller says it.
+- `localNote(userKey, id)`, `saveLocalNote(userKey, id, text)` — for a network
+  with no notes (Bluesky): in `caribou.notes.<userKey>`. A sign-out removes
+  the key, and nothing is stored after it.
 
 **The place on Home** (`home-place.ts`)
 

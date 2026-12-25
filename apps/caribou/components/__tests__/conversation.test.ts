@@ -3,7 +3,7 @@ import { CaribouError, type Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUserKey, addUserSession, clearKeptAlive, READER_READ_MS, users, type UserSession,
 } from '@beatzball/caribou-state'
-import { conversationOf } from '../_conversation.js'
+import { conversationLink, conversationOf } from '../_conversation.js'
 import '../caribou-app-shell.js'
 import '../caribou-thread.js'
 import '../caribou-conversation.js'
@@ -160,6 +160,30 @@ describe('<caribou-conversation> beside a thread', () => {
     expect(t.main.shadowRoot!.querySelector('[role="alert"]')).not.toBeNull()
     expect(t.side.shadowRoot!.querySelector('aside')).toBeNull()
     expect((t.side as unknown as { chosen: string | null }).chosen).toBeNull()
+  })
+
+  it('the panel keeps the main post\'s writer when the replies cannot load', async () => {
+    const { fetchStatus, fetchThread } = signIn()
+    fetchStatus.mockResolvedValue(post('2', B, '1'))
+    fetchThread.mockRejectedValue(new CaribouError('unreachable', 'HTTP 503'))
+    const t = await mount(null)
+    expect(t.main.shadowRoot!.querySelector('[role="alert"]')).not.toBeNull()
+    expect(t.side.shadowRoot!.querySelector('aside')).toBeNull()
+    expect(conversationLink(t.main)!.post.value).toMatchObject({ main: true, author: { account: { id: 'b' } } })
+  })
+
+  it('an old copy, then a fresh one: the panel of the main post changes with no click', async () => {
+    const ui = (blur = false) => ({ filter: false, blur, alert: false, inform: false, noOverride: false, reasons: [] })
+    const judged = (blur: boolean) => ({ bluesky: { uri: 'at://did:plc:b/app.bsky.feed.post/2', viewerOf: null, moderation: { contexts: { contentView: ui(), contentList: ui(), contentMedia: ui(), avatar: ui(blur) } } } })
+    const t = await mount(thread({ focused: post('2', B, '1', judged(false)) }))
+    const link = conversationLink(t.main)!
+    expect(link.post.value).toMatchObject({ main: true, author: { account: { id: 'b' }, blurred: false } })
+    const fresh = post('2', { ...B, note: '<p>new bio</p>' } as typeof B, '1', judged(true))
+    const card = [...t.main.shadowRoot!.querySelectorAll<CaribouStatusCard>('caribou-status-card')].find((c) => c.status?.id === '2')!
+    t.main.initial = thread({ focused: fresh })
+    await t.main.updateComplete; await flush()
+    expect(link.post.value!.card).toBe(card)
+    expect(link.post.value!.author).toMatchObject({ account: { note: '<p>new bio</p>' }, blurred: true })
   })
 
   it('says "You" only for the reader: same network, same server, same id', async () => {

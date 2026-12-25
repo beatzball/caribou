@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account, AccountAbout, Relationship, Status } from '@beatzball/caribou-mastodon-client'
 import type * as ClientModule from '@beatzball/caribou-mastodon-client'
-import { activeClient, activeUserKey, addUserSession, clearKeptAlive, relationshipCache, users, type UserSession } from '@beatzball/caribou-state'
+import { activeClient, activeUserKey, addUserSession, clearKeptAlive, relationshipCache, relationshipKey, users, type UserSession } from '@beatzball/caribou-state'
 import '../caribou-writer.js'
 import { WAIT_MS, type CaribouWriter } from '../caribou-writer.js'
 import '../caribou-app-shell.js'
 import '../caribou-status-card.js'
-import { conversationLink } from '../_conversation.js'
+import { choosePost, conversationLink } from '../_conversation.js'
 import { _testOnlyResetBlueskyVeil, _testOnlyVeilLoaded, setBlueskyReader } from '../_bluesky-moderation.js'
 import {
   ALICE, BOB, BSKY_LABELER, DEFS, author, blueskyClient, fakeAgent, label, mappedPost, post as bskyPost, prefs, readerOf, signInBluesky,
@@ -112,9 +112,25 @@ describe('<caribou-writer>', () => {
     await wait()
     fetchAbout.mockResolvedValue(about('Zoe'))
     await t.show(post('2', who('b')))
-    late(about('Wrong'))
+    late(about('Late'))
     await wait()
     expect(t.text('.known')).toBe('Followed by Zoe, who you follow.')
+    // The late answer was about the first writer, and is kept for them.
+    await t.show(post('1', who('a')))
+    expect(t.text('.known')).toBe('Followed by Late, who you follow.')
+    await wait()
+    expect(fetchAbout.mock.calls).toEqual([['a'], ['b']])
+  })
+
+  it('counts a muted or blocked person and does not name them, also when the reader mutes them later', async () => {
+    const { fetchRelationships } = signIn()
+    fetchRelationships.mockImplementation(async (ids) => ids.map((id) => rel(id, { muting: id === 'Bob', blocking: id === 'Dan' })))
+    const t = await mount(post('1', who('a')))
+    await wait()
+    expect(t.text('.known')).toBe('Followed by Carol and 2 others you follow.')
+    relationshipCache.value = new Map(relationshipCache.value).set(relationshipKey('me@example.social', 'Carol'), rel('Carol', { muting: true }))
+    await t.el.updateComplete
+    expect(t.text('.known')).toBe('Followed by 3 people you follow.')
   })
 
   it('an account change drops the answer and asks as the new reader', async () => {
@@ -220,6 +236,27 @@ describe('choosing a post', () => {
     expect(t.text('.name')).toBe('B')
     t.cards[1]!.remove(); await flush()
     expect(t.panel()).toBeNull()
+  })
+
+  it('a choice brings the panel into view in the bar; the main post of a thread does not', async () => {
+    const t = await page([post('1', who('a')), post('2', who('b'))])
+    const about = t.shell.shadowRoot!.querySelector('caribou-right-rail')!.shadowRoot!.querySelector<HTMLElement>('.about')!
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(700)
+    choosePost(conversationLink(t.shell)!, t.cards[0]!, { main: true }); await flush()
+    expect(about.scrollTop).toBe(0)
+    click(t.cards[1]!, '.row'); await flush()
+    expect(about.scrollTop).toBe(700)
+    // Something new about the same choice moves nothing.
+    about.scrollTop = 0
+    t.cards[1]!.status = post('2', who('b', 'New name')); await flush()
+    expect(about.scrollTop).toBe(0)
+  })
+
+  it('the reader\'s own post has About the writer too', async () => {
+    signIn('me', 'example.social')
+    const t = await page([{ ...post('1', who('me')), url: 'https://example.social/@me/1' } as Status])
+    t.cards[0]!.shadowRoot!.querySelector<HTMLElement>('[data-action="about"]')!.click(); await flush()
+    expect(t.text('.line')).toBe('This is you.')
   })
 
   it('an id counts only on the server of the card: the page around it may name another', async () => {

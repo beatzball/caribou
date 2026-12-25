@@ -85,6 +85,8 @@ export interface CaribouClient {
   fetchRelationships(accountIds: readonly string[]): Promise<Relationship[]>
   /** What the side bar says about a post's writer, beside the relationship. */
   fetchAbout(accountId: string): Promise<AccountAbout>
+  /** The reader's private note about an account; '' removes it. Bluesky has none, so its client leaves this out. */
+  setNote?(accountId: string, note: string): Promise<Relationship>
   follow(ref: AccountRef): Promise<Relationship | RelationshipWriteAck>
   unfollow(ref: AccountRef): Promise<Relationship | RelationshipWriteAck>
   // Mute and block. Each resolves to the relationship as the server now has
@@ -668,6 +670,9 @@ export function createCaribouClient(userKey: UserKey, session: SessionSource): C
         const accounts = found?.accounts ?? []
         return { account: null, known: { accounts, total: accounts.length } }
       })
+    },
+    async setNote(accountId, note) {
+      return write((c) => c.v1.accounts.$select(accountId).note.create({ comment: note }))
     },
     async follow({ id }) {
       return write((c) => c.v1.accounts.$select(id).follow())

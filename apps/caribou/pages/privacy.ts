@@ -36,7 +36,11 @@ export class PrivacyPage extends LitroPage {
             threads) on your behalf and stores a hostname-only
             <code>caribou.instance</code> cookie when you sign in so bare-URL
             profile views know which instance to query. Your access token and
-            post content stay on your device. The token passes through
+            post content stay on your device. A private note about a person
+            is saved with your account on your own Mastodon server, and the
+            people who run that server can read it. Bluesky has no private
+            notes, so a note there stays in this browser until you sign out
+            here. The person does not see it. The token passes through
             Caribou's server only when you sign in and when you choose “Sign
             out on all devices”; the server does not keep it.
           </p>

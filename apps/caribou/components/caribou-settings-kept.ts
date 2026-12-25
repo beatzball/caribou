@@ -11,11 +11,13 @@ function nameOf(userKey: UserKey): string {
   return userKey.endsWith('@bsky') ? `Bluesky account ${userKey.slice(0, -'@bsky'.length)}` : `@${userKey}`
 }
 
-function contents(drafts: number): string {
-  return drafts === 0 ? 'settings' : drafts === 1 ? '1 draft and settings' : `${drafts} drafts and settings`
+function contents({ drafts, notes }: KeptData): string {
+  const parts = [[drafts, 'draft'], [notes, 'private note']] as const
+  const counted = parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}${n === 1 ? '' : 's'}`)
+  return counted.length === 0 ? 'settings' : `${counted.join(', ')} and settings`
 }
 
-// The drafts and settings of accounts that are not signed in any more (#215):
+// The drafts, private notes and settings of accounts that are not signed in any more (#215):
 // a sign-in that ended by itself keeps them. Shown on /settings, signed in or
 // not; nothing at all while there are none. Client only.
 @customElement('caribou-settings-kept')
@@ -51,11 +53,12 @@ export class CaribouSettingsKept extends LitElement {
     super.disconnectedCallback()
   }
 
-  private onDelete = async ({ userKey, drafts }: KeptData) => {
+  private onDelete = async (kept: KeptData) => {
+    const { userKey } = kept
     const name = nameOf(userKey)
     const ok = await confirmDialog({
       title: `Delete the data of ${name}?`,
-      message: `This deletes ${contents(drafts)} from this browser. You cannot undo it.`,
+      message: `This deletes ${contents(kept)} from this browser. You cannot undo it.`,
       confirmLabel: 'Delete',
     })
     if (!ok) return
@@ -71,9 +74,9 @@ export class CaribouSettingsKept extends LitElement {
     return html`
       <h2>Data of accounts that are signed out</h2>
       ${this.kept.length ? html`
-        <p>These sign-ins ended by themselves, so Caribou kept the drafts and settings in this browser. Sign in again to use them, or delete them here.</p>
+        <p>These sign-ins ended by themselves, so Caribou kept the drafts, private notes and settings in this browser. Sign in again to use them, or delete them here.</p>
         <ul>${this.kept.map((k) => html`<li>
-          <span class="who"><span class="name">${nameOf(k.userKey)}</span>: ${contents(k.drafts)}</span>
+          <span class="who"><span class="name">${nameOf(k.userKey)}</span>: ${contents(k)}</span>
           <caribou-button variant="danger" label=${`Delete the data of ${nameOf(k.userKey)}`}
             @click=${() => { void this.onDelete(k) }}>Delete</caribou-button>
         </li>`)}</ul>` : nothing}

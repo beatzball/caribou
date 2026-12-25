@@ -4,13 +4,14 @@
 // the first choice.
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { keyed } from 'lit/directives/keyed.js'
 import { unsafeHTML } from 'lit/directives/unsafe-html.js'
 import { effect } from '@preact/signals-core'
 import DOMPurify from 'dompurify'
 import { PURIFY_OPTS, installPurifyHooks } from '@beatzball/caribou-mastodon-client/sanitize-opts'
-import { resourceNetwork, type AccountAbout, type CaribouClient, type Relationship } from '@beatzball/caribou-mastodon-client'
+import { resourceNetwork, type Account, type AccountAbout, type CaribouClient, type Relationship } from '@beatzball/caribou-mastodon-client'
 import {
-  activeClient, activeUser, activeUserKey, createKeepAlive, isOwnAccount, loadRelationship, ownerGeneration,
+  activeClient, activeUser, activeUserKey, createKeepAlive, isOwnAccount, loadRelationship, loadRelationships, ownerGeneration,
   relationshipCache, relationshipFor, relationshipKnown,
 } from '@beatzball/caribou-state'
 import { personUi } from './_account-row.js'
@@ -19,6 +20,7 @@ import type { ShownAuthor } from './_conversation.js'
 import { avatarShape } from './_network.js'
 import { accountPath } from './_profile-path.js'
 import { readerClientFor } from './_shell.js'
+import './caribou-note.js'
 import { boxReset, mastodonLinkText } from './_shared-styles.js'
 import { spaClick } from './_spa-link.js'
 
@@ -38,10 +40,20 @@ function followText(rel: Relationship): string {
   return rel.followedBy ? 'They follow you. You do not follow them.' : 'You do not follow them.'
 }
 
-// A name the reader's moderation hides or covers is only counted.
-function knownText({ accounts, total }: AccountAbout['known']): string | null {
+// Of these the reader's server says if they are muted, before they are named.
+const NAMES_FROM = 10
+
+function mayName(a: Account, userKey: CaribouClient['userKey']): boolean {
+  if (a.bluesky) { const ui = personUi(a); return !ui.hide && ui.cover === null }
+  const rel = relationshipFor(a.id, userKey)
+  return relationshipKnown(rel) && !rel!.muting && !rel!.blocking
+}
+
+// A person the reader muted or blocked, or whom their moderation hides or
+// covers, is only counted.
+function knownText({ accounts, total }: AccountAbout['known'], userKey: CaribouClient['userKey']): string | null {
   if (total < 1) return null
-  const names = accounts.filter((a) => { const ui = personUi(a); return !ui.hide && ui.cover === null })
+  const names = accounts.filter((a) => mayName(a, userKey))
     .slice(0, 2).map((a) => a.displayName || a.username)
   const others = Math.max(total, names.length) - names.length
   if (names.length === 0) return `Followed by ${total === 1 ? '1 person' : `${total} people`} you follow.`
@@ -80,6 +92,8 @@ export class CaribouWriter extends LitElement {
   @state() private about: AccountAbout | null = null
   @state() private rel: Relationship | undefined = undefined
   @state() private failed = false
+  // The names of "Followed by" follow a mute.
+  @state() private rels: unknown = null
   // The Bluesky profile's decision is complete for this reader.
   @state() private settled = false
 
@@ -96,7 +110,7 @@ export class CaribouWriter extends LitElement {
       const client = this.client()
       // Read here too: with no post yet, the line below reads no cache, and
       // the effect would never hear of an answer.
-      void relationshipCache.value
+      this.rels = relationshipCache.value
       this.rel = client && this.author ? relationshipFor(this.author.account.id, client.userKey) : undefined
       // The reader's moderation settings are signals too.
       this.syncSettled()
@@ -167,6 +181,10 @@ export class CaribouWriter extends LitElement {
       relationshipKnown(this.rel) ? this.rel : loadRelationship(id, { clientSource: () => client }),
     ])
     if (generation !== ownerGeneration()) return
+    const names = (about?.known.accounts ?? []).slice(0, NAMES_FROM)
+      .filter((a) => !a.bluesky && !relationshipKnown(relationshipFor(a.id, client.userKey))).map((a) => a.id)
+    if (names.length) await loadRelationships(names, { clientSource: () => client })
+    if (generation !== ownerGeneration()) return
     if (about) kept.set(id, about)
     if (mine !== this.asked) return
     this.about = about
@@ -190,7 +208,9 @@ export class CaribouWriter extends LitElement {
     const blurred = this.author.blurred || (decision ? decision.blurAvatar : bluesky && client !== null && !own)
     const bio = open ? account.note : ''
     const acct = bluesky || account.acct.includes('@') || !instance ? account.acct : `${account.acct}@${instance}`
-    const known = about && !own && open ? knownText(about.known) : null
+    const known = about && client && !own && open ? knownText(about.known, client.userKey) : null
+    // On Mastodon only once the relationship is known: it has the note that is there now.
+    const noted = !own && (bluesky || relationshipKnown(rel)) ? client : null
     return html`<section aria-labelledby="title">
       <h2 id="title">The writer</h2>
       <a class="who" href=${accountPath(account, instance)} @click=${spaClick}>
@@ -202,6 +222,7 @@ export class CaribouWriter extends LitElement {
         : relationshipKnown(rel) ? html`<p class="line follow">${followText(rel)}</p>`
         : this.failed ? html`<p class="line follow">Caribou could not read if you follow them.</p>` : nothing}
       ${known ? html`<p class="line known">${known}</p>` : nothing}
+      ${noted ? keyed(`${noted.userKey} ${account.id}`, html`<caribou-note accountid=${account.id} name=${name}></caribou-note>`) : nothing}
     </section>`
   }
 }

@@ -182,7 +182,8 @@ the follow in both directions, and people the reader follows who follow them.
    A tap on the text still opens the thread ("Post links"). A line at the
    post's end edge marks it. Scrolling never chooses.
 2. A thread shows the writer of its main post until the reader chooses
-   another. The panel shows what the post's card shows now, not a copy from
+   another, also when the replies cannot load. A choice scrolls the side bar
+   to the panel when a long list of people is above it; the feed stays. The panel shows what the post's card shows now, not a copy from
    the moment of the choice (`followCard` in `_conversation.ts`). When the
    card is hidden, covered or gone, or shows another post, there is no writer.
 3. It asks the server 300 ms after the choice, so stepping with `j` asks
@@ -200,9 +201,41 @@ the follow in both directions, and people the reader follows who follow them.
 6. A bio is cleaned like a profile's. On Bluesky the panel and
    the profile page ask the same function (`profileDecision`). Until the
    profile is here and fully checked, or when it is covered, there is no bio,
-   no clear picture and no "Followed by". A person the reader's moderation hides is
-   counted but not named.
+   no clear picture and no "Followed by". A person whom the
+   reader muted or blocked, or whom their moderation hides, is counted but
+   not named; on Mastodon one more read asks about the first 10 of them.
 7. The code loads on the first choice.
+
+## Your private note
+
+`<caribou-note>` in the writer panel is the reader's own note about that
+person.
+
+1. **Mastodon** has private notes: the note comes with the relationship and
+   goes to `POST accounts/:id/note` on the reader's own server. The box shows
+   only once the relationship is read, so a save never covers a note the
+   reader did not see. It reads the note again when the box gets focus.
+2. **Bluesky** has none. The note stays in this browser, in
+   `caribou.notes.<userKey>`, and the panel says so. A sign-out deletes the
+   notes with the drafts and settings; after a 401 they are in the kept data
+   ("Kept data").
+3. A note goes to no other server, and never into a log, a toast, an address
+   or the page data.
+4. It saves one second after the last key, when the reader leaves the box, on
+   Ctrl or Cmd and Enter, when the panel goes away and when the page is
+   hidden. Text that is not saved is in `_note-edits.ts`: one entry for each
+   reader account and person, in memory. Every box reads it, so a box that
+   closes and opens again shows the same save.
+5. A save that fails keeps the text, says so and offers Try again. When no
+   box for that person is on the page, a toast says it once, without the text.
+6. While text is not saved, the browser asks before it leaves the page
+   (`beforeunload`, only then: it can keep a page out of the page cache).
+   Safari on a phone does not ask.
+7. The text goes out with the client of the account that wrote it, never as
+   another one. An account switch waits for the saves that are out, at most 5
+   seconds (`beforeSwitch`). A sign-out deletes the text.
+8. The panel says who can read the note: not that person, but on Mastodon the
+   people who run the reader's server. The privacy page says the same.
 
 ## Conventions
 
@@ -2123,7 +2156,7 @@ Bluesky has no such button: each sign-in there is its own session, and an app
 cannot end the others. A line links to the account page of the reader's
 server (https://atproto.com/guides/account-management).
 
-**Kept data** (#215). A 401 keeps the account's drafts and settings.
+**Kept data** (#215). A 401 keeps the account's drafts, private notes and settings.
 /settings lists such accounts, also with no account left, with a delete
 button that asks first (`caribou-settings-kept.ts`).
 

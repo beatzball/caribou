@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit'
+import { LitElement, html, css, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { effect } from '@preact/signals-core'
 import { activeUserKey } from '@beatzball/caribou-state'
@@ -54,6 +54,16 @@ export class CaribouRightRail extends LitElement {
 
   protected override firstUpdated() {
     this.follow()
+  }
+
+  // Under a long list of people the panel can be out of sight. Only this bar
+  // scrolls, and only on a choice: not when the same card says something new.
+  protected override updated(changed: PropertyValues) {
+    if (!changed.has('post')) return
+    const before = changed.get('post') as ChosenPost | null | undefined
+    if (!this.post || this.post.main || this.post.card === before?.card && !before.main) return
+    const about = this.renderRoot.querySelector<HTMLElement>('.about')!
+    about.scrollTop = about.querySelector<HTMLElement>('caribou-writer')!.offsetTop
   }
 
   private stopFollow?: () => void

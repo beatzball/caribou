@@ -1250,7 +1250,7 @@ export class CaribouStatusCard extends LitElement {
     // Native: items in a <caribou-menu> (README, "Shared controls").
     return html`<caribou-menu class="more" anchored icon="ellipsis" label=${`More actions for post by @${acct}`}>
       ${links}
-      ${this.mounted ? html`<button type="button" class="menu-item" data-action="about" @click=${this.onAbout}>About the writer</button>` : nothing}
+      ${this.renderAboutItem()}
       ${moderates ? html`<button type="button" class="menu-item" data-action="mute"
           @click=${this.onMute}>${muting ? 'Unmute' : 'Mute'} @${acct}</button>
         <button type="button" class=${blocking ? 'menu-item' : 'menu-item danger'} data-action="block"
@@ -1258,6 +1258,11 @@ export class CaribouStatusCard extends LitElement {
         <button type="button" class="menu-item danger" data-action="report" @click=${this.onReport}>Report post…</button>` : nothing}
       ${this.renderActAsItem()}
     </caribou-menu>`
+  }
+
+  private renderAboutItem() {
+    return this.mounted
+      ? html`<button type="button" class="menu-item" data-action="about" @click=${this.onAbout}>About the writer</button>` : nothing
   }
 
   /** The server the post's ids are of. A page that does not say it is the reader's own. */
@@ -1360,6 +1365,7 @@ export class CaribouStatusCard extends LitElement {
     // Native: items in a <caribou-menu> (README, "Shared controls").
     return html`<caribou-menu class="more" anchored icon="ellipsis" label="More actions for your post">
       ${this.renderLinkItems(post)}
+      ${this.renderAboutItem()}
       ${this.canEdit ? html`<button type="button" class="menu-item" data-action="edit" @click=${this.onEdit}>Edit</button>` : nothing}
       <button type="button" class="menu-item danger" data-action="delete" @click=${this.onDelete}>Delete</button>
       <button type="button" class="menu-item danger" data-action="redraft" @click=${this.onRedraft}>Delete &amp; redraft</button>
