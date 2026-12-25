@@ -57,6 +57,12 @@ describe('<caribou-profile-header>', () => {
     expect(counts).toEqual(['30 Posts', '20 Following', '10 Followers'])
   })
 
+  // A Mastodon account keeps its still picture, so a GIF avatar does not move.
+  it('loads the static avatar of a Mastodon account', async () => {
+    const el = await mount({ ...ACCOUNT, avatar: 'https://example.social/a.gif', avatarStatic: 'https://example.social/a.png' })
+    expect(el.shadowRoot!.querySelector('img.avatar')!.getAttribute('src')).toBe('https://example.social/a.png')
+  })
+
   it('falls back to the username when there is no display name', async () => {
     const el = await mount({ ...ACCOUNT, displayName: '' })
     expect(el.shadowRoot!.querySelector('h1.name')?.textContent).toBe('alice')
