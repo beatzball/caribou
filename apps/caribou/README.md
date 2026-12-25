@@ -86,8 +86,11 @@ same ones: nothing about the reader is read or sent.
 5. A post is plain text with one still picture and a link to its page in
    Caribou (`caribou-front-posts.ts`). It is not a full card, so `/` stays small.
 6. **The scene** (`caribou-ridge.ts`) is a drawing in the server's HTML
-   (`_ridge-art.ts`), hidden from screen readers. It moves only after the app
-   starts, on the screen, and without reduced motion. Its Stop motion button
+   (`_ridge-art.ts`), hidden from screen readers. The herd stands still. Light
+   walks through the aurora, and every 20 seconds a star (in the light theme,
+   some birds) flies over, clear of the heading; one or two caribou look up at
+   it. It moves only after the app starts, on the screen, in a tab that shows,
+   and without reduced motion; else no timer runs. Its Stop motion button
    holds for later visits too (`caribou.motion`). The drawing grows up to
    1640 px; on a wider page its land goes on to both sides, so no animal
    stands behind the words.

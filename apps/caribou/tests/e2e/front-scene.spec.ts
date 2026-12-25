@@ -23,11 +23,11 @@ async function reloadSettled(page: Page) {
   await settled(page)
 }
 
-/** The clocks of the walk and the lights, in ms. */
+/** The clocks of the light in the first and the last band, in ms. */
 const clocks = (page: Page) => page.locator('caribou-ridge').evaluate((el) =>
-  ['.herd', '.lights'].map((q) => el.shadowRoot!.querySelector(q)!.getAnimations()[0]?.currentTime ?? null))
+  ['.b', '.b:last-child'].map((q) => el.shadowRoot!.querySelector(q)!.getAnimations()[0]?.currentTime ?? null))
 
-/** True when the picture of the scene changes in the time of a step. */
+/** True when the picture of the scene changes in the time of a wink. */
 async function changes(page: Page): Promise<boolean> {
   // Off the button: Firefox can show its hover color late, after a reload.
   await page.mouse.move(0, 0)
@@ -39,17 +39,17 @@ async function changes(page: Page): Promise<boolean> {
   return !before.equals(await shot())
 }
 
-/** Holds the walk of the whole herd and the lights, so that only legs can change the picture. */
-const onlyLegs = (page: Page) => page.locator('caribou-ridge').evaluate((el) => {
-  const style = document.createElement('style')
-  style.textContent = '.herd, .lights { animation: none !important; }'
-  el.shadowRoot!.append(style)
-})
+/** Every part of the scene that an animation or a transition moves now. */
+const moving = (page: Page) => page.locator('caribou-ridge').evaluate((el) => [...new Set([...el.shadowRoot!.querySelectorAll('.scene *')]
+  .flatMap((e) => e.getAnimations().filter((a) => a.playState === 'running').map(() => e.getAttribute('class')!.split(' ')[0]!)))].sort())
+/** The numbers of the caribou that look up. */
+const lookUp = (page: Page) => page.locator('caribou-ridge').evaluate((el) => [...el.shadowRoot!.querySelectorAll('.up')].map((e) => /n(\d)/.exec(e.getAttribute('class')!)![1]))
 
-test('the legs move, and Stop motion stops them, by keyboard too', async ({ page }) => {
+test('light walks through the sky, the herd stands, and Stop motion stops it, by keyboard too', async ({ page }) => {
   await gotoSettled(page, '/')
-  await onlyLegs(page)
   expect(await changes(page)).toBe(true)
+  // The first flight comes after 3 s: until then only the light moves.
+  expect(await moving(page)).toEqual(['b'])
   await page.getByRole('button', { name: 'Stop motion' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Start motion' })).toBeFocused()
@@ -135,7 +135,6 @@ for (const theme of ['dark', 'light']) {
           const at = scene.querySelector<SVGGElement>('.herd')!.getScreenCTM()!
           return {
             words: Math.max(...boxes(landing, 'h1, .lead, .signin').map((b) => b.bottom)),
-            // The herd walks sideways only, so its top is the same at any time.
             animals: Math.min(...[...scene.querySelectorAll('.herd .c')].map((e) => Number(e.getAttribute('y')) * at.d + at.f)),
             land: [Math.min(...parts.map((b) => b.left)), Math.max(...parts.map((b) => b.right))],
           }
@@ -298,3 +297,146 @@ test('the arrow lights up as the reader types, and is never out of use', async (
     expect(await arrow.evaluate((el) => el.hasAttribute('disabled') || el.hasAttribute('aria-disabled'))).toBe(false)
   }
 })
+
+test.describe('the flights', () => {
+  test.beforeEach(async ({ page }) => { await page.clock.install() })
+  /** The page of the router was hidden, and learns a little later that it is on the screen. */
+  async function openMoving(page: Page) {
+    await gotoSettled(page, '/')
+    await page.locator('caribou-ridge .moves').waitFor()
+  }
+
+  for (const [theme, flyer, down] of [['dark', 'star', 6000], ['light', 'birds', 9000]] as const) {
+    test(`something flies over, one or two look up at it, and they come back (${theme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme })
+      await openMoving(page)
+      await page.clock.runFor(3100)
+      expect(await moving(page)).toContain(flyer)
+      await page.clock.runFor(1700)
+      expect(await lookUp(page)).toEqual(['2', '4'])
+      // The head turns, and only the head.
+      const turned = () => page.locator('caribou-ridge').evaluate((el) => [...el.shadowRoot!.querySelectorAll('.looker')]
+        .filter((e) => new DOMMatrix(getComputedStyle(e.querySelector('.head')!).transform).b < -0.4).length)
+      await expect.poll(turned).toBe(2)
+      await page.clock.runFor(down - 1700)
+      expect(await lookUp(page)).toEqual([])
+      await expect.poll(turned).toBe(0)
+      await page.clock.runFor(20_000 - down)
+      await page.clock.runFor(1500)
+      expect(await lookUp(page)).toEqual(['1'])
+    })
+  }
+
+  test('a new theme brings the other flyer', async ({ page }) => {
+    await openMoving(page)
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
+    await page.clock.runFor(3100)
+    expect(await moving(page)).toContain('birds')
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
+    // The birds that still fly have no color in the night.
+    await expect(page.locator('caribou-ridge .birds')).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
+    await page.clock.runFor(20_000)
+    expect(await moving(page)).toContain('star')
+  })
+
+  test('Stop motion ends a flight at once, and none comes until Start motion', async ({ page }) => {
+    await openMoving(page)
+    await page.clock.runFor(4000)
+    expect(await lookUp(page)).toHaveLength(2)
+    await page.getByRole('button', { name: 'Stop motion' }).click()
+    await page.getByRole('button', { name: 'Start motion' }).waitFor()
+    expect(await lookUp(page)).toEqual([])
+    // The heads go down slowly, then nothing moves.
+    await expect.poll(() => moving(page)).toEqual([])
+    await page.clock.runFor(60_000)
+    expect(await moving(page)).toEqual([])
+    expect(await changes(page)).toBe(false)
+    await page.getByRole('button', { name: 'Start motion' }).click()
+    await page.getByRole('button', { name: 'Stop motion' }).waitFor()
+    await page.clock.runFor(3100)
+    expect(await moving(page)).toContain('star')
+  })
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`a flight does not cross the words, at any width and text size (${theme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme })
+      for (const width of [320, 390, 600, 870, 1024, 1280, 1920]) {
+        for (const size of ['', 'xl']) {
+          await page.setViewportSize({ width, height: 900 })
+          await openMoving(page)
+          await page.evaluate((s) => { document.documentElement.dataset.textSize = s }, size)
+          await page.clock.runFor(3100)
+          const crossed = await page.evaluate(() => {
+            const landing = document.querySelector('litro-outlet > *')!.shadowRoot!.querySelector('caribou-landing')!.shadowRoot!
+            const form = landing.querySelector('caribou-signin-form')!.shadowRoot!
+            const scene = landing.querySelector('caribou-ridge')!.shadowRoot!
+            const words = [...landing.querySelectorAll('h1, .lead'), form.querySelector('label')!, form.querySelector('.next')!].flatMap((e) => {
+              const range = document.createRange()
+              range.selectNodeContents(e)
+              return [...range.getClientRects()]
+            })
+            const [flyer, flight] = ['.star', '.birds'].map((q) => scene.querySelector(q)!).flatMap((e) => e.getAnimations().map((a) => [e, a] as const))[0]!
+            flight.pause()
+            const out: number[] = []
+            for (let t = 0; t <= 100; t += 2) {
+              flight.currentTime = Number(flight.effect!.getTiming().duration) * Math.min(t / 100, 0.999)
+              const at = new DOMMatrix(getComputedStyle(flyer).transform)
+              const box = flyer.getBoundingClientRect()
+              // The light itself for the star: its tail is a slanted line, less than its box.
+              const parts = flyer.localName === 'svg' ? [box] : Array.from({ length: 16 }, (_, i) => {
+                const host = scene.querySelector('.scene')!.getBoundingClientRect()
+                const [x, y] = [at.e + host.left - at.a * i * 10, at.f + host.top - at.b * i * 10]
+                return new DOMRect(x - 1, y - 1, 2, 2)
+              })
+              if (parts.some((p) => words.some((w) => p.left < w.right && p.right > w.left && p.top < w.bottom && p.bottom > w.top))) out.push(t)
+            }
+            return out
+          })
+          expect(crossed, `${width} ${size}`).toEqual([])
+        }
+      }
+    })
+  }
+})
+
+for (const deviceScaleFactor of [1, 2]) {
+  test.describe(`at ${deviceScaleFactor}x`, () => {
+    test.use({ deviceScaleFactor })
+    test('the cut at the neck does not show, with the head down or up', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('caribou.motion', 'stopped'))
+      await gotoSettled(page, '/')
+      // In one color, a gap or a line would show the land through it.
+      await page.locator('caribou-ridge').evaluate((el) => {
+        const flat = document.createElement('style')
+        flat.textContent = '.c { --coat: #f00; --coat-b: #f00; --mane: #f00; } .head { transition: none !important; }'
+        el.shadowRoot!.append(flat)
+      })
+      for (const up of [false, true]) {
+        const points = await page.locator('caribou-ridge').evaluate((el, up) => {
+          // On both sides of the cut and on it, inside of the animal with the head up and down.
+          const GROWN = [[122, 58], [128, 54], [134, 52], [136, 58], [138, 64], [140, 70], [140, 76], [138, 82], [124, 68], [130, 66]]
+          const CALF = [[120, 62], [124, 66], [128, 64], [130, 60], [132, 66], [132, 72], [132, 78], [128, 84]]
+          return [...el.shadowRoot!.querySelectorAll('.looker')].flatMap((e) => {
+            e.classList.toggle('up', up)
+            // The part that is always at rest has the numbers of the drawing.
+            const at = e.querySelector<SVGGElement>('.far')!.getScreenCTM()!
+            return (e.classList.contains('n2') ? CALF : GROWN).map(([x, y]) => [x! * at.a + at.e, y! * at.d + at.f])
+          })
+        }, up)
+        const png = await page.screenshot()
+        const other = await page.evaluate(async ({ png, points }) => {
+          const image = new Image()
+          image.src = `data:image/png;base64,${png}`
+          await image.decode()
+          const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight })
+          const context = canvas.getContext('2d')!
+          context.drawImage(image, 0, 0)
+          const scale = canvas.width / innerWidth
+          return points.map(([x, y]) => [...context.getImageData(Math.floor(x! * scale), Math.floor(y! * scale), 1, 1).data])
+            .flatMap(([r, g, b], i) => r! > 245 && g! < 10 && b! < 10 ? [] : [`${i}: ${r},${g},${b}`])
+        }, { png: png.toString('base64'), points })
+        expect(other, up ? 'up' : 'down').toEqual([])
+      }
+    })
+  })
+}

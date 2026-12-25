@@ -78,4 +78,84 @@ describe('caribou-ridge', () => {
     await el.updateComplete
     expect(scene(el).classList.contains('moves')).toBe(true)
   })
+
+  describe('the flights', () => {
+    let animate: ReturnType<typeof vi.fn>, cancelled: number, hidden: boolean
+    let reduced: { matches: boolean; change?: () => void }
+    beforeEach(() => {
+      vi.useFakeTimers()
+      cancelled = 0
+      hidden = false
+      reduced = { matches: false }
+      animate = vi.fn(() => ({ cancel: () => { cancelled++ } }))
+      Object.assign(Element.prototype, { animate })
+      vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+      vi.stubGlobal('matchMedia', () => ({
+        get matches() { return reduced.matches },
+        addEventListener: (_: string, f: () => void) => { reduced.change = f },
+        removeEventListener: () => { reduced.change = undefined },
+      }))
+    })
+    afterEach(() => {
+      document.body.replaceChildren()
+      delete (Element.prototype as Partial<Element>).animate
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    })
+    const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+    const up = (el: CaribouRidge) => el.shadowRoot!.querySelectorAll('.up').length
+    const show = (on: boolean) => { hidden = !on; document.dispatchEvent(new Event('visibilitychange')) }
+
+    it('the first after 3 s, then one each 20 s; one or two look up, one after the other, and down again', async () => {
+      const el = await mount()
+      await pass(2900)
+      expect(animate).not.toHaveBeenCalled()
+      await pass(100)
+      expect(animate).toHaveBeenCalledTimes(1)
+      expect(up(el)).toBe(0)
+      await pass(300)
+      expect(up(el)).toBe(1)
+      await pass(400)
+      expect(up(el)).toBe(2)
+      await pass(4500)
+      expect(up(el)).toBe(0)
+      for (let n = 2; n < 12; n++) {
+        await pass(20_000 - 5200)
+        await pass(1000)
+        expect(animate).toHaveBeenCalledTimes(n)
+        expect([1, 2]).toContain(up(el))
+        await pass(4200)
+        expect(up(el)).toBe(0)
+      }
+    })
+
+    it.each<[string, (el: CaribouRidge) => void, (el: CaribouRidge) => void]>([
+      ['Stop motion', (el) => button(el).click(), (el) => button(el).click()],
+      ['off the screen', () => seen(false), () => seen(true)],
+      ['a hidden tab', () => show(false), () => show(true)],
+      ['reduced motion', () => { reduced.matches = true; reduced.change!() }, () => { reduced.matches = false; reduced.change!() }],
+      ['leaving the page', (el) => el.remove(), (el) => { document.body.append(el) }],
+    ])('%s ends a flight and leaves no timer; after it, the next one waits its time and is only one', async (_name, stop, start) => {
+      const el = await mount()
+      await pass(3700)
+      expect(up(el)).toBe(2)
+      stop(el)
+      await pass(0)
+      expect(up(el)).toBe(0)
+      expect(cancelled).toBe(1)
+      expect(vi.getTimerCount()).toBe(0)
+      await pass(600_000)
+      expect(animate).toHaveBeenCalledTimes(1)
+      start(el)
+      await pass(2900)
+      expect(animate).toHaveBeenCalledTimes(1)
+      await pass(200)
+      expect(animate).toHaveBeenCalledTimes(2)
+      // And between two flights.
+      await pass(10_000)
+      stop(el)
+      await pass(0)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+  })
 })
