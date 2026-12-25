@@ -513,7 +513,8 @@ seen before renders its last page data at once and fetches fresh data in the
 background. `<caribou-timeline>` keeps its store in a keep-alive
 (`createKeepAlive` in `@beatzball/caribou-state`), so the list is there in the
 first frame; newer posts go to the new-posts banner, and the list does not
-move. Snapshot statuses are read back through `statusCache`. A page older than
+move. When more came in than one check reads, the banner says "Many new posts"
+and applying it replaces the list. Snapshot statuses are read back through `statusCache`. A page older than
 five minutes (`STALE_MS`) still paints at once, and `<caribou-update-notice>`
 (one live region on `body`, outside every page, so its text change is
 announced) shows "Updating…" until the refresh ends. Both caches drop everything when the

@@ -73,6 +73,20 @@ describe('createCaribouClient', () => {
     expect(newer.map((s) => s.id)).toEqual(['s3'])
   })
 
+  it('supports min_id for paging forward', async () => {
+    const client = createCaribouClient(userKey, sessionSource())
+    let query = ''
+    server.use(
+      http.get('https://fosstodon.org/api/v1/timelines/home', ({ request }) => {
+        query = new URL(request.url).search
+        return HttpResponse.json([makeStatus('s3')])
+      }),
+    )
+    const newer = await client.fetchTimeline('home', { minId: 's2', limit: 40 })
+    expect(newer.map((s) => s.id)).toEqual(['s3'])
+    expect(query).toBe('?min_id=s2&limit=40')
+  })
+
   it('fetchTimeline("local") fetches public timeline with local=true', async () => {
     const sess = sessionSource()
     const client = createCaribouClient(userKey, sess)
