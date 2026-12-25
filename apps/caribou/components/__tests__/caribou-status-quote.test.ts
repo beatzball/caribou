@@ -69,7 +69,7 @@ describe('<caribou-status-quote>', () => {
     expect($(el, '.author strong')?.textContent).toBe('Bob')
     expect($(el, '.author')?.getAttribute('href')).toBe('/@bob@example.social')
     expect($(el, '.quote-content')?.innerHTML).toContain('quoted 9')
-    expect($(el, 'a.permalink')?.getAttribute('href')).toBe('/@bob/9')
+    expect($(el, 'a.permalink')?.getAttribute('href')).toBe('/@bob@example.social/9')
   })
 
   it('sanitizes the quoted content on the client', async () => {
@@ -107,7 +107,7 @@ describe('<caribou-status-quote>', () => {
     const el = await mount(accepted(inner))
     expect(el.shadowRoot!.querySelector('caribou-status-quote')).toBeNull()
     const link = $(el, 'a.nested')!
-    expect(link.getAttribute('href')).toBe('/@bob/9')
+    expect(link.getAttribute('href')).toBe('/@bob@example.social/9')
     expect(link.textContent).toContain('another post')
   })
 
@@ -247,7 +247,7 @@ describe('<caribou-status-quote>', () => {
     const body = $(el, '.quote')!
     body.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    expect(go).toHaveBeenCalledWith('/@bob/9')
+    expect(go).toHaveBeenCalledWith('/@bob@example.social/9')
     go.mockClear()
     const a = $(el, '.quote-content a')!
     a.addEventListener('click', (e) => e.preventDefault())
@@ -441,4 +441,19 @@ describe('a quoted post Caribou cannot place (postPath, #187 review)', () => {
     expect($(el, 'a.permalink')).toBeNull()
     expect($(el, 'span.permalink time')).not.toBeNull()
   })
+})
+
+it('a quoted post from another server takes no filter from the reader\'s post with its id', async () => {
+  signIn()
+  mergeStatus(post('9', { filtered: [{ filter: { id: 'f', title: 'spoilers', context: ['home'], filterAction: 'hide' }, keywordMatches: ['x'], statusMatches: null }] }))
+  const el = document.createElement('caribou-status-quote') as CaribouStatusQuote
+  el.instance = 'other.example'
+  el.setAttribute('filter-context', 'home')
+  el.quote = accepted(post('9'))
+  document.body.appendChild(el)
+  await settle(el)
+  expect(text(el)).toContain('quoted 9')
+  el.instance = 'example.social'
+  await settle(el)
+  expect(text(el)).toContain('hidden by a filter')
 })

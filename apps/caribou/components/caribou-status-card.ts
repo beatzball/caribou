@@ -62,16 +62,9 @@ function absoluteLabel(iso: string): string {
 
 // Permalink for the timestamp anchor.
 //
-// The id we encode is the home instance's local id for the status (i.e.
-// `status.id` as masto.js returns it from the home timeline). The route
-// resolver for `/@:handle/:statusId` queries the home instance — never
-// the path host — because status ids are minted per-instance and the home
-// instance is the only one guaranteed to recognize this id. The handle in
-// the path is for display + share-context, not routing.
-//
-// This matches Elk's `/{home-instance}/@{user}@{host}/{home-id}` model;
-// Caribou drops the leading `/{home-instance}/` segment because we tie
-// the home instance to the `caribou.instance` cookie instead of the URL.
+// The path holds the id of the server that gave this copy, and `origin` the
+// id on the author's own server when it is another one (`postPath`; README,
+// "Post addresses").
 //
 // Edge case: a status whose id contains characters that are unsafe in a
 // URL path (some non-Mastodon ActivityPub bridges expose ids with `/`,
@@ -612,8 +605,11 @@ export class CaribouStatusCard extends LitElement {
       if (mine !== this.mine) this.mine = mine
       const canEdit = this.canAct && client !== null && client.capabilities.edit
       if (canEdit !== this.canEdit) this.canEdit = canEdit
+      // The status cache holds the posts of the reader's server, by id. A post
+      // from another one must not take what it says about some other post.
+      const ours = network === 'bluesky' || this.sameInstance(user?.server)
       const cache = statusCache.value
-      const cached = post ? cache.get(post.id) ?? (s?.reblog ? cache.get(s.id)?.reblog : undefined) : undefined
+      const cached = post && ours ? cache.get(post.id) ?? (s?.reblog ? cache.get(s.id)?.reblog : undefined) : undefined
       const next = cached ? actionFields(cached) : null
       // A Bluesky post: its moderation and its veil, from the newest copy.
       const bluesky = post?.bluesky ? (cached?.bluesky ?? post.bluesky) : null
@@ -635,9 +631,8 @@ export class CaribouStatusCard extends LitElement {
       // The reader's own posts are never filtered.
       // The boost and the post it boosts each by their newest `filtered`,
       // whichever copy brought it: the post alone or inside a boost.
-      const source = s
-        ? s.reblog ? { ...withNewestFilters(s), reblog: withNewestFilters(s.reblog) } : withNewestFilters(s)
-        : null
+      const source = !s || !ours ? s
+        : s.reblog ? { ...withNewestFilters(s), reblog: withNewestFilters(s.reblog) } : withNewestFilters(s)
       const verdict = source && !this.ownPost ? filterVerdict(source, this.filterContext || null) : null
       if (!sameVerdict(verdict, this.liveVerdict)) this.liveVerdict = verdict
 
@@ -714,7 +709,7 @@ export class CaribouStatusCard extends LitElement {
   }
 
   // The instance the shown post came from, the same order `profileHref`
-  // uses, then its id. The status cache is home-instance only, so the shell
+  // uses, then its id. The shell
   // is read here directly: on the first render `shellInstance` is not set.
   private warningKey(): string | null {
     const post = this.status?.reblog ?? this.status

@@ -29,6 +29,17 @@ export function readerClientFor(instance: string): CaribouClient | null {
 }
 
 /**
+ * Whether Mastodon posts from `instance` (a bare host) are not from the
+ * reader's own server; a signed-out reader has none. Such posts stay out of
+ * the shared status cache, and their cards do not read it: the cache is keyed
+ * by id, and an id names another post there (README, "Post addresses").
+ * An empty `instance` is a page that did not say, and counts as the reader's.
+ */
+export function isElsewhere(instance: string): boolean {
+  return instance !== '' && readerClientFor(instance) === null
+}
+
+/**
  * Asks the reader's server for its own copy of posts the page server
  * rendered without a token, so the reader's filters apply to them. Only
  * when the posts came from the reader's server (`instance`, a bare host):

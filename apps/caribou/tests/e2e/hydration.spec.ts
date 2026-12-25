@@ -37,7 +37,7 @@ const ROUTES: Array<{ route: string; adds: string[] }> = [
   { route: '/local', adds: [] },
   { route: '/public', adds: [] },
   { route: '/notifications', adds: [] },
-  { route: '/@alice@example.social/123', adds: [] },
+  { route: '/@alice/123', adds: [] },
   { route: '/search', adds: [] },
   // No session and no instance: after mount the notice line hides and the
   // sign-in placeholder follows it. Nothing the server sent goes away.

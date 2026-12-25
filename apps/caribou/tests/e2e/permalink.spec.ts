@@ -52,6 +52,12 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+// The thread page reads the post with the reader's token.
+test.beforeEach(async ({ page }) => {
+  await page.route(`https://${INSTANCE}/api/v1/statuses/a{,/context}`, (route) =>
+    route.fulfill(json(route.request().url().endsWith('/context') ? { ancestors: [], descendants: [] } : STATUS)))
+})
+
 const timestamp = (page: Page) =>
   page.locator('page-home caribou-status-card litro-link.permalink time')
 
@@ -62,9 +68,10 @@ test('clicking a post time opens its thread without a full page load', async ({ 
   await page.evaluate(() => { (window as unknown as { __sameDocument: boolean }).__sameDocument = true })
 
   await timestamp(page).click()
-  await expect(page).toHaveURL(/\/@alice\/a$/)
+  await expect(page).toHaveURL(/\/@alice@example\.social\/a$/)
   await expect(page.locator('page-handle-statusid')).toHaveCount(1)
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+  await expect(page.locator('caribou-thread caribou-status-card')).toContainText('post a')
   expect(await page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument)).toBe(true)
   expect(errors).toEqual([])
 })

@@ -80,7 +80,7 @@ test('the server paints the quoted post, cleaned, inside the quoting post', asyn
   expect(body).toMatch(/<caribou-status-quote[^>]*><template shadowroot="open"/)
   expect(body).toContain('the quoted words')
   expect(body).not.toContain('onclick="bad()"')
-  expect(body).toContain('href="/@bob/quoted-1"')
+  expect(body).toContain('href="/@bob@example.social/quoted-1"')
 })
 
 test('the server-painted quote hydrates in place', async ({ page, context }) => {
@@ -194,7 +194,7 @@ test.describe('without JavaScript', () => {
     await withInstance(context)
     await page.goto(`${base}/@alice/quoting-1`)
     await expect(page.locator('caribou-status-quote .quote-content')).toContainText('the quoted words')
-    await expect(page.locator('caribou-status-quote a.permalink')).toHaveAttribute('href', '/@bob/quoted-1')
+    await expect(page.locator('caribou-status-quote a.permalink')).toHaveAttribute('href', '/@bob@example.social/quoted-1')
     await page.goto(`${base}/@alice/quoting-pending`)
     await expect(page.locator('caribou-status-quote .quote-note')).toContainText('has not approved')
   })

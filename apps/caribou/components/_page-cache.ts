@@ -1,3 +1,4 @@
+import { isElsewhere } from './_shell.js'
 import { batch, signal } from '@preact/signals-core'
 import type { LitroLocation } from '@beatzball/litro/runtime'
 import {
@@ -115,6 +116,14 @@ function statusesIn(data: unknown): Status[] {
   return out
 }
 
+// A thread or a profile from a server that is not the reader's: the status
+// cache has other posts under its ids.
+function fromElsewhere(data: unknown): boolean {
+  const d = data as { shell?: { instance?: string | null }; focused?: Status; account?: { bluesky?: unknown } } | null
+  const subject = d?.focused ?? d?.account
+  return !!subject && !subject.bluesky && isElsewhere(d?.shell?.instance ?? '')
+}
+
 function current(status: Status): Status {
   return statusCache.peek().get(status.id) ?? status
 }
@@ -124,6 +133,8 @@ function current(status: Status): Status {
 // has that, so the page is rebuilt from it.
 function withCachedStatuses(data: unknown): unknown {
   if (!data || typeof data !== 'object') return data
+  // A new object all the same: it is marked as a snapshot.
+  if (fromElsewhere(data)) return { ...data }
   const out: Record<string, unknown> = { ...(data as Record<string, unknown>) }
   for (const key of ['statuses', 'ancestors', 'descendants']) {
     const list = out[key]
@@ -181,7 +192,7 @@ export async function enterWithCache(
   const work = page.fetchData(location).then((fresh) => {
     if (generation !== ownerGeneration()) return
     if (!worthKeeping(fresh, pages.get(key))) return
-    batch(() => { for (const s of statusesIn(fresh)) mergeStatus(s) })
+    if (!fromElsewhere(fresh)) batch(() => { for (const s of statusesIn(fresh)) mergeStatus(s) })
     pages.set(key, { data: fresh, at: Date.now() })
     onFresh?.(fresh)
   }).catch(() => { /* the snapshot stays on screen */ })

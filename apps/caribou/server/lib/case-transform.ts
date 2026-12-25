@@ -20,6 +20,9 @@ export function camelizeKeysDeep<T = unknown>(input: unknown): T {
   ) {
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      // Caribou's own field: it says that a post is Bluesky's. No Mastodon
+      // server may set it.
+      if (camel(k) === 'bluesky') continue
       out[camel(k)] = camelizeKeysDeep(v)
     }
     return out as T

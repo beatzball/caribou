@@ -2,7 +2,7 @@
 // one source of truth for both, so a deep link, Back and Forward all show
 // the same search.
 import type { SearchType } from '@beatzball/caribou-mastodon-client'
-import { profilePath } from './_profile-path.js'
+import { postPath, profilePath } from './_profile-path.js'
 
 export const SEARCH_TABS: readonly { type: SearchType; label: string }[] = [
   { type: 'accounts', label: 'People' },
@@ -172,7 +172,7 @@ export function resolvedPath(
     list.length === 1 && others.length === 0 && sameThing(address, list[0]!) ? list[0] : undefined
   const status = (statuses as FoundStatus[]).find(named) ?? lone(statuses as FoundStatus[], accounts)
   const path = status
-    ? `${profilePath(status.account.acct, host, status.account.url)}/${encodedId(status.id)}`
+    ? postPath(status, host)
     : (() => {
         const account = (accounts as FoundAccount[]).find(named) ?? lone(accounts as FoundAccount[], statuses)
         return account ? profilePath(account.acct, host, account.url) : null
@@ -181,11 +181,13 @@ export function resolvedPath(
 }
 
 // The last check before history changes: the path is `/@acct` or
-// `/@acct/id`, and the browser reads it back unchanged (no dot segment).
+// `/@acct/id` (with `?origin=<digits>` or none), and the browser reads it
+// back unchanged (no dot segment).
 function inAppRoute(path: string): boolean {
-  if (!/^\/@[^/?#]+(?:\/[^/?#]+)?$/.test(path)) return false
+  if (!/^\/@[^/?#]+(?:\/[^/?#]+(?:\?origin=\d+)?)?$/.test(path)) return false
   try {
-    return new URL(path, 'https://caribou.invalid').pathname === path
+    const { pathname, search } = new URL(path, 'https://caribou.invalid')
+    return pathname + search === path
   } catch {
     return false
   }
