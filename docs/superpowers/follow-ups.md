@@ -118,19 +118,19 @@ Surfaced during Plan 3 local QA, 2026-05-06.
 
 ### Drop the @beatzball/litro `page-index` patch when upstream ships the fix
 
-`patches/@beatzball__litro@0.17.4.patch` makes the root `pages/index.ts`
+`patches/@beatzball__litro@0.18.1.patch` makes the root `pages/index.ts`
 derive `page-index` instead of `page-home`, so it does not collide with
-`pages/home.ts`. Litro 0.17.4 only reports that collision as a build
+`pages/home.ts`. Litro 0.18.1 still only reports that collision as a build
 error. When a Litro release changes the root tag: bump
 `apps/caribou/package.json`, drop the patch from `pnpm-workspace.yaml`
 and `patches/`, and check `/` and `/home` in `routes.generated.ts`.
 
-The patch also makes `src/runtime/shell.ts` escape every `<` in the page
+The patch also makes `runtime/shell.js` escape every `<` in the page
 data. Keep that hunk until a Litro release does the same;
 `tests/unit/page-data-shell.test.ts` fails without it.
 
-It also makes `src/adapter/stream.ts` join the rendered strings into pieces
-of 16 KB or more, and `src/runtime/create-page-handler.ts` end the render
+It also makes `adapter/stream.js` join the rendered strings into pieces
+of 16 KB or more, and `runtime/create-page-handler.js` end the render
 when the client goes away. Keep both until a Litro release does the same;
 `tests/unit/html-pieces.test.ts` fails without them.
 
