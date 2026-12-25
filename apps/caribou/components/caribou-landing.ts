@@ -5,7 +5,7 @@ import { activeUser, userName, type UserSession } from '@beatzball/caribou-state
 import { boxReset } from './_shared-styles.js'
 import { spaClick } from './_spa-link.js'
 import './caribou-error-banner.js'
-import './caribou-signin-panels.js'
+import './caribou-signin-form.js'
 
 /**
  * "You are signed in as @bob@two.example." Only the active account; the
@@ -83,9 +83,9 @@ export class CaribouLanding extends LitElement {
       return html`
         <main>
           <h1><img src="/logo.png" alt="" width="48" height="48" />Caribou</h1>
-          <p>A Mastodon and Bluesky client. Pick a network to sign in.</p>
+          <p>A Mastodon and Bluesky client. Sign in with the account you have.</p>
           <caribou-error-banner></caribou-error-banner>
-          <caribou-signin-panels></caribou-signin-panels>
+          <caribou-signin-form></caribou-signin-form>
         </main>
       `
     }
@@ -95,7 +95,7 @@ export class CaribouLanding extends LitElement {
         <p>Sign in to another account.</p>
         <p class="who" title=${this.who || nothing}>${this.who || nothing}</p>
         <caribou-error-banner></caribou-error-banner>
-        <caribou-signin-panels add></caribou-signin-panels>
+        <caribou-signin-form add></caribou-signin-form>
         <p class="cancel"><a href="/home" @click=${spaClick}>Cancel</a></p>
       </main>
     `

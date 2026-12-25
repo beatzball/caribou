@@ -102,11 +102,11 @@ async function gotoSettled(page: Page, path: string) {
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
 }
 
-const field = (page: Page) => page.getByLabel(/your mastodon instance/i)
+const field = (page: Page) => page.getByLabel('Your handle, or your server')
 
 async function addAccount(page: Page, server: string): Promise<Record<string, unknown>> {
   const start = page.waitForRequest((req) => new URL(req.url()).pathname === '/api/signin/start')
-  await field(page).fill(server)
+  await field(page).fill(`@me@${server}`)
   await page.getByRole('button', { name: /sign in/i }).click()
   return (await start).postDataJSON() as Record<string, unknown>
 }
@@ -142,7 +142,7 @@ test('the add form names the signed-in account, focuses the field and has Cancel
   await gotoSettled(page, '/?add')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Add an account')
   await expect(page.getByText(`You are signed in as @alice@${ONE}.`)).toBeVisible()
-  await expect.poll(() => deepActiveId(page)).toBe('server')
+  await expect.poll(() => deepActiveId(page)).toBe('account')
   const cancel = page.getByRole('link', { name: 'Cancel' })
   await expect(cancel).toHaveAttribute('href', '/home')
   await cancel.click()

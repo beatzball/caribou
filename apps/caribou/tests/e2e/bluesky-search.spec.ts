@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { submitBlueskySignin } from './_signin.js'
 import { installFixtureAuth, loopbackOrigin, type XrpcAnswer, waitForSignedInHome } from './_bluesky-auth.js'
 
 // Bluesky search and the Bluesky hashtag page (#192, #193; app README,
@@ -66,9 +67,7 @@ function fixturePds(): Pds {
 async function signIn(page: Page, origin: string) {
   await page.goto(`${origin}/`)
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill('alice.example.com')
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, 'alice.example.com')
   await waitForSignedInHome(page, origin)
 }
 
@@ -101,7 +100,7 @@ test.describe('Bluesky hashtag page, signed out', () => {
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
     await page.locator('caribou-bluesky-tag').getByRole('link', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(/\/\?add$/)
-    await expect(page.getByRole('tab', { name: 'Bluesky' })).toBeVisible()
+    await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
   })
 
   test.describe('without JavaScript', () => {

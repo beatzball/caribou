@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { submitBlueskySignin } from './_signin.js'
 import { ALICE, installFixtureAuth, loopbackOrigin, type XrpcAnswer, waitForSignedInHome } from './_bluesky-auth.js'
 
 // Bluesky lists through the real SDK and a fixture PDS (#195): the New list
@@ -65,9 +66,7 @@ function fixturePds(): Pds {
 async function signIn(page: Page, origin: string) {
   await page.goto(`${origin}/`)
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill('alice.example.com')
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, 'alice.example.com')
   await waitForSignedInHome(page, origin)
 }
 

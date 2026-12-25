@@ -31,7 +31,7 @@ async function gotoSettled(page: Page, path: string) {
 }
 
 const pathname = (page: Page) => new URL(page.url()).pathname
-const instanceField = (page: Page) => page.getByLabel(/your mastodon instance/i)
+const instanceField = (page: Page) => page.getByLabel('Your handle, or your server')
 
 test('signed in, opening / ends on /home, and Back does not return to /', async ({ page, context }) => {
   await signIn(page, context)

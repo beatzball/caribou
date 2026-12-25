@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { submitBlueskySignin } from './_signin.js'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
@@ -53,9 +54,7 @@ function pds() {
 async function signIn(page: Page, origin: string) {
   await page.goto(`${origin}/`)
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await page.getByLabel('Bluesky handle').fill('alice.example.com')
-  await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+  await submitBlueskySignin(page, 'alice.example.com')
   await waitForSignedInHome(page, origin)
 }
 

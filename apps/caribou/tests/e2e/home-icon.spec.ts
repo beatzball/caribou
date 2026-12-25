@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './_fixtures.js'
+import { submitBlueskySignin } from './_signin.js'
 import { installFixtureAuth, loopbackOrigin, waitForSignedInHome } from './_bluesky-auth.js'
 import {
   BLUESKY_SESSION, MASTODON_SESSION, answerMastodon, blockApp, expectHomeIcon, networkAtFirstPaint, seedOnce,
@@ -87,9 +88,7 @@ test.describe('with the app running', () => {
     // Add a Bluesky account: the sign-in lands on /home as it.
     await page.goto(`${origin}/?add`)
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-    await page.getByRole('tab', { name: 'Bluesky' }).click()
-    await page.getByLabel('Bluesky handle').fill('alice.example.com')
-    await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+    await submitBlueskySignin(page, 'alice.example.com')
     await waitForSignedInHome(page, origin)
     expect(await networkAtFirstPaint(page)).toBe('bluesky')
     await expectHomeIcon(page, 'bluesky')

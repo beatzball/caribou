@@ -7,12 +7,10 @@ import {
 import { blueskyOAuthConfig } from '../_bluesky.js'
 import * as session from '../_bluesky-session.js'
 import { resetLanding } from '../_switch-account.js'
-import '../caribou-signin-panels.js'
 import '../caribou-landing.js'
 import '../caribou-session-expired.js'
 import '../caribou-signout-form.js'
 import { resetCallbackForTests } from '../caribou-bluesky-callback.js'
-import type { CaribouSigninPanels } from '../caribou-signin-panels.js'
 
 const DID = 'did:plc:aliceaaaaaaaaaaaaaaaaaaa'
 const bskyKey = blueskyUserKey(DID)
@@ -71,78 +69,6 @@ describe('blueskyOAuthConfig: the client id comes from one place', () => {
       clientId: 'https://caribou.example.com/oauth/client-metadata.json',
       handleResolver: 'https://caribou.example.com',
     })
-  })
-})
-
-describe('caribou-signin-panels: the ARIA tabs pattern', () => {
-  function parts(el: CaribouSigninPanels) {
-    const root = el.shadowRoot!
-    const tabs = [...root.querySelectorAll<HTMLElement>('[role="tab"]')]
-    const panels = [...root.querySelectorAll<HTMLElement>('[role="tabpanel"]')]
-    return { root, tabs, panels }
-  }
-
-  it('a tablist with two tabs, each tied to its panel', async () => {
-    const el = await mount<CaribouSigninPanels>('caribou-signin-panels')
-    const { root, tabs, panels } = parts(el)
-    expect(root.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Network')
-    expect(tabs.map((t) => t.textContent)).toEqual(['Mastodon', 'Bluesky'])
-    for (const [i, t] of tabs.entries()) {
-      expect(t.getAttribute('aria-controls')).toBe(panels[i]!.id)
-      expect(panels[i]!.getAttribute('aria-labelledby')).toBe(t.id)
-    }
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false'])
-    expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1'])
-    expect(panels.map((p) => p.hidden)).toEqual([false, true])
-    // Each panel holds a form, so the panel itself is not a tab stop.
-    expect(panels.map((p) => p.hasAttribute('tabindex'))).toEqual([false, false])
-  })
-
-  it('arrow keys move, wrap and select; Home and End go to the ends', async () => {
-    const el = await mount<CaribouSigninPanels>('caribou-signin-panels')
-    const key = async (k: string) => {
-      const { tabs } = parts(el)
-      const target = tabs.find((t) => t.getAttribute('aria-selected') === 'true')!
-      const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })
-      target.dispatchEvent(e)
-      await el.updateComplete
-      await el.updateComplete
-      expect(e.defaultPrevented).toBe(true)
-      return parts(el)
-    }
-    let p = await key('ArrowRight')
-    expect(p.tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true'])
-    expect(p.tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0'])
-    expect(p.panels.map((x) => x.hidden)).toEqual([true, false])
-    expect(p.root.activeElement).toBe(p.tabs[1])
-    p = await key('ArrowRight')
-    expect(p.tabs[0]!.getAttribute('aria-selected')).toBe('true')
-    p = await key('ArrowLeft')
-    expect(p.tabs[1]!.getAttribute('aria-selected')).toBe('true')
-    p = await key('Home')
-    expect(p.tabs[0]!.getAttribute('aria-selected')).toBe('true')
-    p = await key('End')
-    expect(p.tabs[1]!.getAttribute('aria-selected')).toBe('true')
-  })
-
-  it('a click selects', async () => {
-    const el = await mount<CaribouSigninPanels>('caribou-signin-panels')
-    parts(el).tabs[1]!.click()
-    await el.updateComplete
-    expect(parts(el).panels[1]!.hidden).toBe(false)
-    expect(parts(el).panels[1]!.querySelector('caribou-bluesky-signin')).toBeTruthy()
-  })
-})
-
-describe('caribou-bluesky-signin', () => {
-  it('shows the message a failed start answers', async () => {
-    const start = vi.spyOn(session, 'startBlueskySignIn').mockResolvedValue('Bluesky sign-in needs site storage.')
-    const el = await mount<HTMLElement & { updateComplete: Promise<unknown> }>('caribou-bluesky-signin')
-    const input = el.shadowRoot!.querySelector<HTMLInputElement>('input[name="handle"]')!
-    input.value = ' alice.example.com '
-    el.shadowRoot!.querySelector('form')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true }))
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain('site storage'))
-    expect(start).toHaveBeenCalledWith('alice.example.com')
   })
 })
 

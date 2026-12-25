@@ -1,4 +1,5 @@
 import { test, expect } from './_fixtures.js'
+import { submitBlueskySignin } from './_signin.js'
 import { deepFocus, phoneFocus, seed, settled, status } from './_keyboard-focus.js'
 
 for (const theme of ['dark', 'light']) {
@@ -120,9 +121,7 @@ for (const theme of ['dark', 'light']) {
         const origin = loopbackOrigin(baseURL)
         await page.goto(origin)
         await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-        await page.getByRole('tab', { name: 'Bluesky' }).click()
-        await page.getByLabel('Bluesky handle').fill('alice.example.com')
-        await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+        await submitBlueskySignin(page, 'alice.example.com')
         await waitForSignedInHome(page, origin)
         key = `${ALICE}@bsky`
         await page.evaluate(({ key, theme }) => {

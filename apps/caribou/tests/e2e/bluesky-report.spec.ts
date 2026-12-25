@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { submitBlueskySignin } from './_signin.js'
 import { ALICE, installFixtureAuth, loopbackOrigin, type XrpcAnswer, waitForSignedInHome } from './_bluesky-auth.js'
 
 // Report on Bluesky (#374), through the real SDK and a fake PDS. The report
@@ -61,9 +62,7 @@ test.describe('Report on Bluesky', () => {
     await installFixtureAuth(page, { xrpc: fakePds(reports) })
     await page.goto(`${origin}/`)
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-    await page.getByRole('tab', { name: 'Bluesky' }).click()
-    await page.getByLabel('Bluesky handle').fill('alice.example.com')
-    await page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' }).click()
+    await submitBlueskySignin(page, 'alice.example.com')
     await waitForSignedInHome(page, origin)
     await page.getByRole('link', { name: 'Notifications' }).click()
     await page.waitForURL(`${origin}/notifications`)
