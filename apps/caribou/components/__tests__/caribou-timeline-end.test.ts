@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  activeUserKey, clearKeptAlive, homePlace, moveHomePlace, statusCache, users, type TimelineStore,
+  activeUserKey, clearKeptAlive, homePlace, moveHomePlace, statusCache, updatePrefs, users, type TimelineStore,
 } from '@beatzball/caribou-state'
 import { mastodonTimelineOrder } from '@beatzball/caribou-mastodon-client'
 import '../caribou-timeline.js'
@@ -160,6 +160,21 @@ describe('Home ends', () => {
     const hidden = { ...mk(5), filtered: [{ filter: { title: 'x', context: ['home'], filterAction: 'hide' }, keywordMatches: [], statusMatches: [] }] }
     const tl = await mount(page([hidden as never, mk(4), mk(3)]))
     expect(sizeOf(tl)).toContain('1 post since you last caught up From 1 person')
+  })
+
+  it('turned off in Settings, Home is as before, and on again it ends', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeEnds: false })
+    const tl = await mount(page([mk(5), mk(4), mk(3), mk(2)], '2'))
+    expect(rows(tl)).toEqual(['5', '4', '3', '2'])
+    expect(sizeOf(tl)).toBeNull()
+    expect(tl.shadowRoot!.querySelector('a[data-sentinel]')).not.toBeNull()
+    expect(homePlace(alice)?.id).toBe('3')
+    // Home again in the same tab, from the kept store.
+    tl.remove()
+    updatePrefs(alice, { homeEnds: true })
+    const again = await mount(null as never)
+    expect(rows(again)).toEqual(['5', '4', 'end'])
   })
 
   it('other timelines have no end', async () => {

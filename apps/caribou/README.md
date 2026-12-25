@@ -763,6 +763,8 @@ where the reader last caught up. The other timelines have no end.
 5. **"Start from today"** puts the end at midnight. It shows on a first visit
    and when some of the new posts are from before today. A first visit has no
    end; it says that the next one will.
+6. **Off** (Settings, Timeline; `homeEnds: false` in the prefs): there is no
+   `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
 
 **Server-only code stays out of the client bundle.** A page's `pageData`
 fetcher runs only on the server; reach heavy server modules (the jsdom-backed
@@ -2105,7 +2107,9 @@ in the dark theme and a crimson in the light one, Green is a lime. Use
 frame in both themes.
 
 **Default timeline**: Home, Local or Public. `/` forwards there (above), and
-the sign-in completion page goes there for an account that chose one.
+the sign-in completion page goes there for an account that chose one. Under
+it, "Home stops where I last caught up" (on by default) turns the end of Home
+on or off ("Home ends", above).
 
 **Keyboard**: the shortcuts are on by default; the box turns them off, at
 once. Show keyboard shortcuts opens the help sheet.

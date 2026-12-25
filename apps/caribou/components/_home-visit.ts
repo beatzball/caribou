@@ -52,7 +52,7 @@ export class HomeVisit {
 
   constructor(
     private readonly userKey: UserKey,
-    private readonly store: TimelineStore,
+    readonly store: TimelineStore,
     private readonly order: () => TimelineOrder,
   ) {}
 

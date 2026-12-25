@@ -85,6 +85,24 @@ test('Back from a post shows the same Home, and new posts wait', async ({ page }
   await expect(end(page)).toBeVisible()
 })
 
+test('the switch in Settings turns it off', async ({ page }) => {
+  const { feed } = await homeFeed(page)
+  await signInAt(page, readTo(150))
+  await page.goto('/settings')
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  const box = page.getByRole('checkbox', { name: 'Home stops where I last caught up' })
+  await expect(box).toBeChecked()
+  await box.uncheck()
+  await openHome(page)
+  await expect(cards(page).first()).toBeVisible()
+  await expect(size(page)).toHaveCount(0)
+  await expect(end(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  // The first page, and no read-ahead (a poll or the scroll sentinel may add one).
+  expect(feed.requests).toBeLessThanOrEqual(2)
+  expect(await storedId(page)).toBe(String(NEWEST - 150))
+})
+
 test('a sign-out removes the place', async ({ page }) => {
   await homeFeed(page)
   await page.route('**/api/signout*', (route) => route.fulfill({ json: {} }))

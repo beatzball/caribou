@@ -4,7 +4,8 @@ import { repeat } from 'lit/directives/repeat.js'
 import { batch, effect, untracked } from '@preact/signals-core'
 import type { Status } from '@beatzball/caribou-mastodon-client'
 import {
-  activeClient, activeUserKey, createKeepAlive, createTimelineStore, normalizeTagName, startPolling, type TimelineStore,
+  activeClient, activeUserKey, createKeepAlive, createTimelineStore, homeEndsOf, normalizeTagName, readPrefs,
+  startPolling, type TimelineStore,
 } from '@beatzball/caribou-state'
 import {
   createIntersectionObserver, type CaribouIntersectionObserver,
@@ -201,7 +202,7 @@ export class CaribouTimeline extends LitElement {
     const kept = keep ? stores.get(keepKey) : undefined
     if (kept) {
       this.store = kept
-      if (this.kind === 'home') this.visit = visits.get('home') ?? null
+      this.visit = this.visitOf(kept)
       this.bind(kept)
       const old = Date.now() - kept.syncedAt.peek() > STALE_MS
       // The list is already there; what is new goes to the banner. A cached
@@ -225,15 +226,23 @@ export class CaribouTimeline extends LitElement {
       elsewhere: this.elsewhere,
     })
     if (keep) stores.set(keepKey, this.store)
-    const reader = activeUserKey.peek()
-    if (keep && this.kind === 'home' && !this.elsewhere && reader) {
-      this.visit = new HomeVisit(reader, this.store, () => activeClient.peek()?.timelineOrder('home') ?? null)
-      visits.set('home', this.visit)
-    }
+    if (keep) this.visit = this.visitOf(this.store)
     this.bind(this.store)
     // The server already paid for the first page when `initial` is set.
     if (!this.initial) void this.store.load()
     else this.loadReaderView(this.initial.statuses)
+  }
+
+  // The visit that goes with a kept Home store. None when the reader turned
+  // it off in Settings: Home then has no size line and no end.
+  private visitOf(store: TimelineStore): HomeVisit | null {
+    const reader = activeUserKey.peek()
+    if (this.kind !== 'home' || this.elsewhere || !reader || !homeEndsOf(readPrefs(reader))) return null
+    const kept = visits.get('home')
+    if (kept?.store === store) return kept
+    const visit = new HomeVisit(reader, store, () => activeClient.peek()?.timelineOrder('home') ?? null)
+    visits.set('home', visit)
+    return visit
   }
 
   // The server fetched `initial` without the reader's token, so it has none
