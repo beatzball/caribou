@@ -9,6 +9,9 @@ import type { CaribouStatusCard } from '../caribou-status-card.js'
 import type { CaribouConfirmDialog } from '../caribou-confirm-dialog.js'
 import type { CaribouStatusHistory } from '../caribou-status-history.js'
 
+// Whether the compose dialog's code could load (`_composer.ts`).
+const composerReady = vi.hoisted(() => vi.fn(async () => true))
+vi.mock('../_composer.js', () => ({ composerReady }))
 
 const ME = toUserKey('alice', 'example.social')
 const alice = { id: 'me', acct: 'alice', username: 'alice', displayName: 'Alice', avatar: '', avatarStatic: '' }
@@ -291,6 +294,20 @@ describe('<caribou-status-card> own post menu', () => {
     item(el, 'redraft')!.click()
     await settle(el)
     expect(confirmEl()!.shadowRoot!.querySelector('p')!.textContent).toContain('The poll is not kept.')
+  })
+
+  it('Delete & redraft deletes nothing when the composer cannot load', async () => {
+    signIn()
+    const del = vi.spyOn(activeClient.value!, 'deleteStatus')
+    composerReady.mockResolvedValueOnce(false)
+    const el = await mount(post('1'))
+    item(el, 'redraft')!.click()
+    await settle(el)
+    confirmYes()
+    await settle(el)
+    expect(del).not.toHaveBeenCalled()
+    expect(events).toEqual([])
+    expect(toasts).toEqual([{ kind: 'error', message: expect.stringContaining('so the post was not deleted') }])
   })
 
   it('a failed Delete & redraft opens no compose', async () => {

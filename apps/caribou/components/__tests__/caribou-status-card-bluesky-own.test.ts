@@ -11,6 +11,9 @@ import { BLUESKY_CAPABILITIES } from '@beatzball/caribou-bluesky-client'
 import '../caribou-status-card.js'
 
 // The canvas re-encode: new bytes, so a new CID.
+// Whether the compose dialog's code could load (`_composer.ts`).
+const composerReady = vi.hoisted(() => vi.fn(async () => true))
+vi.mock('../_composer.js', () => ({ composerReady }))
 vi.mock('../_image-fit.js', () => ({
   fitImage: vi.fn(async (b: Blob) => ({ ok: true, blob: new Blob([`re ${await b.text()}`], { type: 'image/jpeg' }), width: 4, height: 3, resized: false })),
 }))
@@ -232,6 +235,18 @@ describe('<caribou-status-card> own Bluesky post', () => {
     expect(d.bluesky!.source).toBe(URI)
     const files = await getDraftFiles(KEY, detail.blueskyRedraft.slot)
     expect(await files[d.bluesky!.images[0]!.id]!.text()).toBe('re abc')
+  })
+
+  it('Delete & redraft reads and deletes nothing when the composer cannot load', async () => {
+    signIn()
+    composerReady.mockResolvedValueOnce(false)
+    const el = await mount(post())
+    item(el, 'redraft')!.click()
+    await settle(el)
+    expect(calls).toEqual([])
+    expect(confirmEl()).toBeNull()
+    expect(pds.blueskyDeletePost).not.toHaveBeenCalled()
+    expect(toasts).toEqual([{ kind: 'error', message: expect.stringContaining('so the post was not deleted') }])
   })
 
   it('when no composer opens it (one is open already), the draft stays stored and a toast says where', async () => {

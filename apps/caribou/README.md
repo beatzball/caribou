@@ -124,6 +124,14 @@ head: there they compete with the posts and with the forward from `/` (issue
 `import()`, like the router, must be added to the map by hand.
 `tests/e2e/module-preload.spec.ts` compares the links with what a page loads.
 
+**The compose dialog loads on first use** (`components/_composer.ts`). The
+shell prints only its tag. The code loads when a signed-in reader's page is
+idle, or on the first `caribou:compose`, which is kept and sent again when the
+dialog can hear it. Do not import `caribou-compose-dialog.ts` from a page or a
+component: every reader would download it. Code that must not lose anything
+when compose cannot open (Delete & redraft) awaits `composerReady()` first.
+`tests/e2e/compose-load.spec.ts` covers this.
+
 **A deploy must not strand a browser on the old build.** Vite names every
 chunk under `/_litro/assets/` by its hash, and those are cached for a year;
 the entry `/_litro/app.js` keeps its name and is served `no-cache`. The page
