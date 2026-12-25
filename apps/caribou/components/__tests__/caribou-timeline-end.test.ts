@@ -43,7 +43,7 @@ async function mount(initial: TimelineInitial, kind: TimelineKind = 'home') {
   return tl
 }
 const rows = (tl: CaribouTimeline) => Array.from(tl.shadowRoot!.querySelectorAll('ul > li')).map((li) =>
-  li.hasAttribute('data-end') ? 'end' : li.querySelector('caribou-status-card')!.getAttribute('data-status-id'))
+  li.hasAttribute('data-end') ? 'end' : li.hasAttribute('data-quiet') ? li.textContent : li.querySelector('caribou-status-card')!.getAttribute('data-status-id'))
 const sizeOf = (tl: CaribouTimeline) => tl.shadowRoot!.querySelector('caribou-feed-size')?.shadowRoot!.textContent!.replace(/\s+/g, ' ').trim() ?? null
 const button = (tl: CaribouTimeline, host: string, action: string) =>
   tl.shadowRoot!.querySelector(host)?.shadowRoot!.querySelector<HTMLElement>(`[data-action="${action}"]`) ?? null
@@ -188,6 +188,23 @@ describe('Home ends', () => {
     const again = await mount(null as never)
     expect(rows(again)).toEqual(['5', '4', 'end'])
   })
+
+  it('quiet hours have a line, but not beside the end', async () => {
+    readTo(3)
+    const h = 60
+    const tl = await mount(page([mk(6, 0), mk(5, 5 * h), mk(3, 10 * h), mk(2, 11 * h), mk(1, 15 * h)]))
+    expect(rows(tl)).toEqual(['6', 'No posts here for 5 hours', '5', 'end'])
+    button(tl, 'caribou-feed-end', 'show-older')!.click()
+    await settle(tl)
+    expect(rows(tl)).toEqual(['6', 'No posts here for 5 hours', '5', 'end', '3', '2', 'No posts here for 4 hours', '1'])
+    expect(tl.shadowRoot!.activeElement?.querySelector('caribou-status-card')?.getAttribute('data-status-id')).toBe('3')
+  })
+
+  it.each([['local', true], ['public', true], ['list', true], ['hashtag', false], ['bookmarks', false], ['feed', false]] as const)(
+    'quiet hours on %s: %s', async (kind, quiet) => {
+      const tl = await mount(page([mk(6, 0), mk(5, 300)]), kind)
+      expect(rows(tl)).toEqual(quiet ? ['6', 'No posts here for 5 hours', '5'] : ['6', '5'])
+    })
 
   it('other timelines have no end', async () => {
     readTo(3)
