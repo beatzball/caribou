@@ -301,6 +301,121 @@ describe('ThreadStore.readAgain', () => {
     expect(fetchStatus).toHaveBeenCalledTimes(3)
   })
 
+  // A slow read, then a revisit after `READER_READ_MS`: two reads are open.
+  describe('two reads open at once', () => {
+    type Held = { ok: (s: unknown) => void; fail: (code: 'not_found' | 'unreachable') => void }
+    const hold = (out: Held[]) => () => new Promise<never>((res, rej) => {
+      out.push({ ok: (v) => { res(v as never) }, fail: (code) => { rej(new CaribouError(code, code)) } })
+    })
+    const settle = () => vi.advanceTimersByTimeAsync(0)
+    async function twoReads() {
+      const reads: Held[] = []
+      const fetchStatus = vi.fn().mockResolvedValueOnce(st('300')).mockImplementation(hold(reads))
+      const { store } = await loaded(fetchStatus)
+      void store.readAgain()
+      vi.advanceTimersByTime(READER_READ_MS)
+      void store.readAgain()
+      expect(reads).toHaveLength(2)
+      return { store, fetchStatus, reads, older: reads[0]!, newer: reads[1]! }
+    }
+    const cachedText = () => statusCache.value.get('300')?.content
+
+    it('the newer found it gone: a late success does not bring it back', async () => {
+      const { store, older, newer } = await twoReads()
+      newer.fail('not_found')
+      await settle()
+      older.ok(st('300', 'old'))
+      await settle()
+      expect(shown(store)).toBe('not_found')
+      expect(cachedText()).toBe('300')
+    })
+
+    it('the newer showed it: a late not_found or an older copy changes nothing', async () => {
+      for (const end of [(o: Held) => { o.fail('not_found') }, (o: Held) => { o.ok(st('300', 'old')) }]) {
+        const { store, older, newer } = await twoReads()
+        newer.ok(st('300', 'newer'))
+        await settle()
+        end(older)
+        await settle()
+        expect(shown(store)).toBe('newer')
+        expect(cachedText()).toBe('newer')
+      }
+    })
+
+    it('the older answers first: only the newer one counts', async () => {
+      for (const end of [(o: Held) => { o.fail('not_found') }, (o: Held) => { o.ok(st('300', 'old')) }]) {
+        const { store, older, newer } = await twoReads()
+        end(older)
+        await settle()
+        expect(shown(store)).toBe('300')
+        expect(cachedText()).toBe('300')
+        newer.ok(st('300', 'newer'))
+        await settle()
+        expect(shown(store)).toBe('newer')
+      }
+    })
+
+    it('an old failure does not end the newer read\'s wait', async () => {
+      const { store, fetchStatus, older } = await twoReads()
+      older.fail('unreachable')
+      await settle()
+      void store.readAgain()
+      expect(fetchStatus).toHaveBeenCalledTimes(3)
+    })
+
+    it('Retry after the newer found it gone: the old answer does not count, its own does', async () => {
+      const { store, reads, older, newer } = await twoReads()
+      newer.fail('not_found')
+      await settle()
+      void store.load()
+      older.ok(st('300', 'old'))
+      await settle()
+      expect(shown(store)).toBe('loading')
+      reads[2]!.ok(st('300', 'back'))
+      await settle()
+      expect(shown(store)).toBe('back')
+      expect(cachedText()).toBe('back')
+    })
+
+    it('a first load still open when a newer read found it gone: Retry asks anew', async () => {
+      const reads: Held[] = []
+      const store = createThreadStore({
+        fetchStatus: vi.fn(hold(reads)), fetchThread: vi.fn(async () => CONTEXT),
+      } as unknown as CaribouClient, '300', {})
+      void store.load()
+      store.offer({ focused: st('300'), ...CONTEXT })
+      vi.advanceTimersByTime(READER_READ_MS)
+      void store.readAgain()
+      reads[1]!.fail('not_found')
+      await settle()
+      void store.load()
+      expect(reads).toHaveLength(3)
+      reads[0]!.ok(st('300', 'old'))
+      await settle()
+      expect(shown(store)).toBe('loading')
+      reads[2]!.fail('not_found')
+      await settle()
+      expect(shown(store)).toBe('not_found')
+    })
+
+    it('the replies: an older answer does not undo the newer copies', async () => {
+      const reads: Held[] = []
+      const fetchThread = vi.fn().mockResolvedValueOnce(CONTEXT).mockImplementation(hold(reads))
+      const store = createThreadStore({ fetchStatus: vi.fn(async () => st('300')), fetchThread } as unknown as CaribouClient, '300', {})
+      await store.load()
+      for (let i = 0; i < 2; i++) {
+        vi.advanceTimersByTime(READER_READ_MS)
+        void store.readAgain()
+      }
+      reads[1]!.ok({ ancestors: [], descendants: [st('301', 'newer')] })
+      await settle()
+      reads[0]!.ok({ ancestors: [], descendants: [st('301', 'old')] })
+      await settle()
+      expect(store.context.value).toMatchObject({ data: { descendants: [{ content: 'newer' }] } })
+      expect(statusCache.value.get('301')?.content).toBe('newer')
+    })
+  })
+
   it.each(['ok', 'gone'])('drops an answer (%s) that comes after the account changed', async (how) => {
     let end!: () => void
     const { store } = await loaded(vi.fn().mockResolvedValueOnce(st('300')).mockReturnValue(new Promise((res, rej) => {

@@ -271,23 +271,50 @@ test('signed in: a private post opened from Home, then Back and Forward; once de
   expect(await page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true)
 })
 
-test('a second account on the same server: only the active account\'s token is used', async ({ page, context }) => {
+/** Bob, whose token may read the posts, and Carol, whose token may not. */
+async function signInTwo(page: Page, active: 'bob' | 'carol') {
+  const carol = { ...BOB, id: 'c1', username: 'carol', acct: 'carol', display_name: 'Carol Example' }
+  await page.addInitScript(([accounts, name]) => {
+    localStorage.setItem('caribou.users', JSON.stringify(accounts.map(([account, token]) => {
+      const userKey = `${account.username}@example.social`
+      return [userKey, { userKey, server: 'example.social', token, vapidKey: '', account, createdAt: 1 }]
+    })))
+    localStorage.setItem('caribou.activeUserKey', JSON.stringify(`${name}@example.social`))
+  }, [[[BOB, 'TOKEN'], [carol, 'OTHER']] as const, active] as const)
+}
+
+test('two accounts on the same server: only the active one\'s token reads, also on Back and Forward', async ({ page, context }) => {
   await withInstance(context)
-  await signIn(page)
-  await page.addInitScript(([account]) => {
-    const all = JSON.parse(localStorage.getItem('caribou.users')!) as unknown[]
-    const userKey = 'carol@example.social'
-    all.push([userKey, { userKey, server: 'example.social', token: 'TOKEN2', vapidKey: '', account, createdAt: 2 }])
-    localStorage.setItem('caribou.users', JSON.stringify(all))
-    localStorage.setItem('caribou.activeUserKey', JSON.stringify(userKey))
-  }, [{ ...BOB, id: 'c1', username: 'carol', acct: 'carol', display_name: 'Carol Example' }] as const)
+  await signInTwo(page, 'bob')
+  const asked = await homeServer(page)
+  const reads = () => asked.filter((a) => a.path.startsWith('/api/v1/statuses/private-1'))
+  await page.goto(`${base}/home`)
+  await settled(page)
+  await page.locator('caribou-status-card').filter({ hasText: 'for followers only' }).locator('.permalink time').click()
+  await expect(cards(page)).toHaveCount(2)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/home$/)
+  await settled(page)
+  asked.length = 0
+  // Past `READER_READ_MS`, without the wait.
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 11_000 })
+  await page.goForward()
+  await expect(cards(page)).toHaveCount(2)
+  await expect.poll(() => reads().map((a) => a.path).sort())
+    .toEqual(['/api/v1/statuses/private-1', '/api/v1/statuses/private-1/context'])
+  expect(asked.every((a) => a.token === 'Bearer TOKEN')).toBe(true)
+})
+
+test('a second account that may not read the post gets the message, not the first one\'s copy', async ({ page, context }) => {
+  await withInstance(context)
+  await signInTwo(page, 'carol')
   const asked = await homeServer(page)
   await page.goto(`${base}${PRIVATE}`)
   await settled(page)
   await expect(page.locator('caribou-thread').getByRole('alert')).toContainText('This post is not available.')
   const reads = asked.filter((a) => a.path.includes('private-1'))
   expect(reads.length).toBeGreaterThan(0)
-  expect(reads.every((a) => a.token === 'Bearer TOKEN2')).toBe(true)
+  expect(reads.every((a) => a.token === 'Bearer OTHER')).toBe(true)
 })
 
 test('an expired token: the session ends at the front page, with no error page or Loading… left', async ({ page, context }) => {
