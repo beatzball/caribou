@@ -58,11 +58,10 @@ describe('<caribou-status-card> boost rendering', () => {
     expect(permalink?.getAttribute('href')).toBe('/@a/1')
   })
 
-  it('federated post uses the home-instance id (not origin id) in the permalink', async () => {
-    // The route resolver fetches from the cookie host (home) — never from
-    // the path host — because status ids are minted per-instance and only
-    // home recognizes the id we have here. So the permalink encodes home's
-    // id verbatim; the handle's `@host` is for display + share-context.
+  it('federated post: the home-instance id in the path, the origin id in the query', async () => {
+    // Status ids are minted per instance. The page asks home for home's id
+    // first; a visitor with no home reads the post from the author's server,
+    // by the id it has there.
     const el = await mount({
       id: '116527525773628717',
       url: 'https://remote.example/@carol/116527480439295750',
@@ -73,7 +72,7 @@ describe('<caribou-status-card> boost rendering', () => {
     })
     const permalink = el.shadowRoot!.querySelector('litro-link.permalink')
     expect(permalink?.getAttribute('href'))
-      .toBe('/@carol@remote.example/116527525773628717')
+      .toBe('/@carol@remote.example/116527525773628717?origin=116527480439295750')
     // `<litro-link>` forwards the host's `target` to its anchor, and the
     // element is not registered here, so the host attribute is what counts.
     expect(permalink?.getAttribute('target')).toBeNull()

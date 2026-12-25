@@ -5,6 +5,7 @@ import { getInstance } from '../../server/lib/instance-cookie.js'
 import {
   fetchStatus, fetchThreadContext,
 } from '../../server/lib/mastodon-public.js'
+import { UpstreamError } from '../../server/lib/upstream-cache.js'
 
 vi.mock('../../server/lib/instance-cookie.js', () => ({ getInstance: vi.fn() }))
 vi.mock('../../server/lib/mastodon-public.js', () => ({
@@ -21,20 +22,28 @@ vi.mock('h3', async () => {
     getRequestURL: () => new URL('http://localhost:3000/'),
     getRouterParams: (event: { context?: { params?: Record<string, string> } }) =>
       event.context?.params ?? {},
+    getQuery: (event: { context?: { query?: Record<string, unknown> } }) => event.context?.query ?? {},
+    setResponseStatus: vi.fn(),
   }
 })
+
+type Ctx = Awaited<ReturnType<typeof fetchThreadContext>>
+/** A post as the API gives it: `acct` has no host when it is local there. */
+const post = (id: string, acct: string, content = 'hi') =>
+  ({ id, content, account: { acct } }) as Awaited<ReturnType<typeof fetchStatus>>
+const EMPTY: Ctx = { ancestors: [], descendants: [] }
 
 describe('/@[handle]/[statusId] pageData', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('queries the cookie host (home), not the path host', async () => {
+  it('queries the cookie host (home) first, not the path host', async () => {
     // Cross-software federation hazard: status ids are minted per-instance.
     // The id encoded in the URL came from a card the user saw in their home
-    // timeline, so we always fetch from the cookie host even if the handle
+    // timeline, so we ask the cookie host first even if the handle
     // is qualified with a foreign host (Flipboard, Misskey, etc.).
     vi.mocked(getInstance).mockResolvedValue('home.example')
     vi.mocked(fetchStatus).mockResolvedValue(
-      { id: '99', content: 'hi' } as Awaited<ReturnType<typeof fetchStatus>>,
+      post('99', 'smithsonianmag@flipboard.com'),
     )
     vi.mocked(fetchThreadContext).mockResolvedValue({
       ancestors: [{ id: '90' }] as Awaited<ReturnType<typeof fetchThreadContext>>['ancestors'],
@@ -59,7 +68,7 @@ describe('/@[handle]/[statusId] pageData', () => {
   it('pre-sanitizes the focused status, its ancestors and its descendants', async () => {
     vi.mocked(getInstance).mockResolvedValue('home.example')
     vi.mocked(fetchStatus).mockResolvedValue(
-      { id: '99', content: '<p>focused</p><script>alert(1)</script>' } as Awaited<ReturnType<typeof fetchStatus>>,
+      post('99', 'alice@example.social', '<p>focused</p><script>alert(1)</script>'),
     )
     vi.mocked(fetchThreadContext).mockResolvedValue({
       ancestors: [{ id: '90', content: '<p>up</p><script>alert(2)</script>' }] as
@@ -83,7 +92,7 @@ describe('/@[handle]/[statusId] pageData', () => {
   it('still renders the focused status when the context fetch rejects', async () => {
     vi.mocked(getInstance).mockResolvedValue('home.example')
     vi.mocked(fetchStatus).mockResolvedValue(
-      { id: '99', content: 'hi' } as Awaited<ReturnType<typeof fetchStatus>>,
+      post('99', 'alice@example.social'),
     )
     vi.mocked(fetchThreadContext).mockRejectedValue(new Error('503'))
     const event = {
@@ -94,10 +103,10 @@ describe('/@[handle]/[statusId] pageData', () => {
     expect(result).toMatchObject({ kind: 'ok', focused: { id: '99' }, ancestors: [], descendants: [] })
   })
 
-  it('returns auth-required when no cookie host is set', async () => {
+  it('returns auth-required for a bare handle when no cookie host is set', async () => {
     vi.mocked(getInstance).mockResolvedValue(undefined)
     const event = {
-      context: { params: { handle: 'alice@example.social', statusId: '99' } },
+      context: { params: { handle: 'alice', statusId: '99' } },
     } as unknown as Parameters<typeof StatusPage.pageData.fetcher>[0]
     const { pageData } = await import('../@[handle]/[statusId].js')
     const result = await pageData.fetcher(event)
@@ -110,7 +119,7 @@ describe('/@[handle]/[statusId] pageData', () => {
     // them via encodeURIComponent; the page must decode before fetching.
     vi.mocked(getInstance).mockResolvedValue('home.example')
     vi.mocked(fetchStatus).mockResolvedValue(
-      { id: 'weird:id/here', content: 'hi' } as Awaited<ReturnType<typeof fetchStatus>>,
+      post('weird:id/here', 'a'),
     )
     vi.mocked(fetchThreadContext).mockResolvedValue({ ancestors: [], descendants: [] })
     const event = {
@@ -132,5 +141,137 @@ describe('/@[handle]/[statusId] pageData', () => {
     const { pageData } = await import('../@[handle]/[statusId].js')
     const result = await pageData.fetcher(event)
     expect(result.kind).toBe('error')
+  })
+})
+
+// README, "Post addresses" (#356): the reader's server first, then the
+// author's, and never a post by anyone else.
+describe('/@[handle]/[statusId] pageData — whose id', () => {
+  const HOME = 'home.example.com'
+  const AUTHOR = 'b.example.com'
+  const HANDLE = `carol@${AUTHOR}`
+  // What each server answers, by `<server>/<id>`. Anything else is a 404.
+  let posts: Record<string, ReturnType<typeof post>> = {}
+  const asked = () => vi.mocked(fetchStatus).mock.calls.map(([id, o]) => `${o.instance}/${id}`)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    posts = {}
+    vi.mocked(getInstance).mockResolvedValue(undefined)
+    vi.mocked(fetchStatus).mockImplementation(async (id, { instance }) => {
+      const found = posts[`${instance}/${id}`]
+      if (!found) throw new UpstreamError(404, null, 'x')
+      return found
+    })
+    vi.mocked(fetchThreadContext).mockResolvedValue(EMPTY)
+  })
+
+  async function load(handle: string, statusId: string, origin?: unknown) {
+    const { pageData } = await import('../@[handle]/[statusId].js')
+    return pageData.fetcher({
+      context: { params: { handle, statusId }, query: origin === undefined ? {} : { origin } },
+    } as unknown as Parameters<typeof StatusPage.pageData.fetcher>[0])
+  }
+
+  it('no cookie, with an origin id: the author\'s server, by that id', async () => {
+    posts[`${AUTHOR}/7`] = post('7', 'carol')
+    const data = await load(HANDLE, '99', '7')
+    expect(data).toMatchObject({ kind: 'ok', focused: { id: '7' }, statusId: '7', shell: { instance: AUTHOR, source: 'path' } })
+    expect('own' in data).toBe(false)
+    expect(asked()).toEqual([`${AUTHOR}/7`])
+  })
+
+  it('no cookie, an old link from the author\'s own server\'s list: the path id works there', async () => {
+    posts[`${AUTHOR}/7`] = post('7', 'carol')
+    expect(await load(`@${HANDLE}`, '7')).toMatchObject({ kind: 'ok', statusId: '7' })
+  })
+
+  it('a cookie whose server has the post: as before, and the author\'s server is not asked', async () => {
+    vi.mocked(getInstance).mockResolvedValue(HOME)
+    posts[`${HOME}/99`] = post('99', HANDLE)
+    const data = await load(HANDLE, '99', '7')
+    expect(data).toMatchObject({ kind: 'ok', statusId: '99', shell: { instance: HOME, source: 'cookie' } })
+    expect(asked()).toEqual([`${HOME}/99`])
+  })
+
+  it('a cookie whose server is the author\'s: the origin id, once', async () => {
+    vi.mocked(getInstance).mockResolvedValue(AUTHOR)
+    posts[`${AUTHOR}/7`] = post('7', 'carol')
+    expect(await load(HANDLE, '99', '7')).toMatchObject({ kind: 'ok', statusId: '7', shell: { source: 'cookie' } })
+    expect(asked()).toEqual([`${AUTHOR}/7`])
+  })
+
+  it('the wrong id on the cookie\'s server (a 404): the public copy, and where the reader\'s own may be', async () => {
+    vi.mocked(getInstance).mockResolvedValue(HOME)
+    posts[`${AUTHOR}/7`] = post('7', 'carol')
+    expect(await load(HANDLE, '99', '7')).toMatchObject({
+      kind: 'ok', statusId: '7', shell: { instance: AUTHOR, source: 'path' }, own: { instance: HOME, statusId: '99' },
+    })
+    expect(asked()).toEqual([`${HOME}/99`, `${AUTHOR}/7`])
+  })
+
+  it.each([
+    ['another name', 'mallory@b.example.com'],
+    ['the same name on another server', 'carol@evil.example.com'],
+    ['the same name, local to the cookie\'s server', 'carol'],
+  ])('the cookie\'s server has the id, for %s: not shown', async (_, acct) => {
+    vi.mocked(getInstance).mockResolvedValue(HOME)
+    posts[`${HOME}/99`] = post('99', acct)
+    posts[`${AUTHOR}/7`] = post('7', 'carol')
+    const data = await load(HANDLE, '99', '7')
+    expect(data).toMatchObject({ kind: 'ok', focused: { account: { acct: 'carol' } }, statusId: '7' })
+    // The reader's token would get the same wrong post.
+    expect('own' in data).toBe(false)
+  })
+
+  it('an origin post by another author is an error, with nothing of the post', async () => {
+    for (const acct of ['mallory', 'carol@other.example.com']) {
+      posts[`${AUTHOR}/7`] = post('7', acct, 'forged words')
+      const data = await load(HANDLE, '99', '7')
+      expect(data).toMatchObject({ kind: 'error', origin: '7' })
+      expect(JSON.stringify(data)).not.toContain('forged words')
+    }
+  })
+
+  it.each([['letters', '7x'], ['a path', '../7'], ['an address', 'https://evil.example/7'], ['two of them', ['7', '8']], ['empty', '']])(
+    'an origin that is not digits (%s) is not used', async (_, origin) => {
+      const data = await load(HANDLE, '99', origin)
+      expect(asked()).toEqual([`${AUTHOR}/99`])
+      expect(data).toMatchObject({ kind: 'error', origin: null })
+    })
+
+  it('a refused read is an error that still knows the origin id', async () => {
+    vi.mocked(fetchStatus).mockRejectedValue(new UpstreamError(401, null, 'x'))
+    expect(await load(HANDLE, '99', '7')).toMatchObject({
+      kind: 'error', statusId: '7', origin: '7', shell: { instance: AUTHOR, source: 'path' },
+    })
+  })
+
+  it('both servers fail: the browser may ask the cookie\'s server with the reader\'s token', async () => {
+    vi.mocked(getInstance).mockResolvedValue(HOME)
+    expect(await load(HANDLE, '99', '7')).toMatchObject({
+      kind: 'error', statusId: '99', shell: { instance: HOME, source: 'cookie' },
+    })
+  })
+
+  it('a bare handle is local to the cookie\'s server', async () => {
+    vi.mocked(getInstance).mockResolvedValue(HOME)
+    posts[`${HOME}/99`] = post('99', 'carol')
+    expect(await load('carol', '99')).toMatchObject({ kind: 'ok' })
+    posts[`${HOME}/99`] = post('99', HANDLE)
+    expect(await load('carol', '99')).toMatchObject({ kind: 'error' })
+  })
+
+  it('a host that cannot be a public server is never asked', async () => {
+    for (const host of ['localhost', '127.0.0.1', 'intranet']) {
+      expect(await load(`carol@${host}`, '99', '7')).toMatchObject({ kind: 'error', message: 'Not a server name.' })
+    }
+    expect(fetchStatus).not.toHaveBeenCalled()
+  })
+
+  it('an answer that is not a post is an error', async () => {
+    vi.mocked(fetchStatus).mockResolvedValue({ hello: 1 } as never)
+    expect(await load(HANDLE, '99', '7')).toMatchObject({ kind: 'error' })
   })
 })

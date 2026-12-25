@@ -54,6 +54,20 @@ describe('createThreadStore', () => {
     expect(store.context.value.data.descendants[0]?.id).toBe('301')
   })
 
+  it('a post that `accept` refuses ends as not_found, and is never cached', async () => {
+    const wrong = { ...FOCUSED, id: '777' } as Status
+    const client = {
+      fetchStatus: vi.fn(async () => wrong),
+      fetchThread: vi.fn(async () => ({ ancestors: [], descendants: [] })),
+    } as unknown as CaribouClient
+    const accept = vi.fn(() => false)
+    const store = createThreadStore(client, '777', { accept })
+    await store.load()
+    expect(accept).toHaveBeenCalledWith(wrong)
+    expect(store.focused.value).toMatchObject({ status: 'error', error: { code: 'not_found' } })
+    expect(statusCache.value.has('777')).toBe(false)
+  })
+
   it('captures focused-fetch failure into the focused signal independently', async () => {
     const focusedErr = Object.assign(new Error('boom'), { code: 'not_found' })
     const fetchStatus = vi.fn(async () => { throw focusedErr })

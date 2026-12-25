@@ -63,6 +63,8 @@ export const READER_READ_MS = 10_000
 
 export interface CreateThreadStoreOpts {
   initial?: ThreadPageCopy
+  /** False for a post that is not the one asked for: the read then ends as `not_found`. */
+  accept?: (post: Status) => boolean
 }
 
 export function createThreadStore(
@@ -125,7 +127,11 @@ export function createThreadStore(
     return () => part.peek().status === 'ready' ? Promise.resolve() : (running ??= run().finally(() => { running = null }))
   }
 
-  const loadFocused = partLoader(focused, () => client.fetchStatus(statusId), (s, source) => { cacheStatus(s, source) })
+  const loadFocused = partLoader(focused, async () => {
+    const post = await client.fetchStatus(statusId)
+    if (opts.accept && !opts.accept(post)) throw new CaribouError('not_found', 'another author\'s post')
+    return post
+  }, (s, source) => { cacheStatus(s, source) })
   // Whether the context on screen was read by the client, and when.
   let ownContext = false
   let askedAt = -Infinity

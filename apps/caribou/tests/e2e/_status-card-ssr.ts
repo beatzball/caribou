@@ -43,7 +43,7 @@ export const SSR_STATUS_CARD = String.raw`<caribou-status-card  variant="timelin
                 <!--lit-node 7--><strong data-title-name><!--lit-part-->Alice<!--/lit-part--></strong>
                 <span class="acct">@<!--lit-part-->alice<!--/lit-part--></span>
               </a>
-              <!--lit-part z7sGlfzwLTw=--><!--lit-node 0--><litro-link class="permalink" href="/@alice/42"><!--lit-part pCMtI3cckck=--><!--lit-node 0--><time datetime="2026-04-28T12:00:00Z"><!--lit-part--><!--/lit-part--></time><!--/lit-part--></litro-link><!--/lit-part-->
+              <!--lit-part z7sGlfzwLTw=--><!--lit-node 0--><litro-link class="permalink" href="/@alice@example.social/42"><!--lit-part pCMtI3cckck=--><!--lit-node 0--><time datetime="2026-04-28T12:00:00Z"><!--lit-part--><!--/lit-part--></time><!--/lit-part--></litro-link><!--/lit-part-->
               <!--lit-part--><!--/lit-part-->
             </header>
             <!--lit-part--><!--/lit-part-->
@@ -179,7 +179,7 @@ export const SSR_CW_STATUS_CARD = String.raw`<caribou-status-card  variant="time
                 <!--lit-node 7--><strong data-title-name><!--lit-part-->Alice<!--/lit-part--></strong>
                 <span class="acct">@<!--lit-part-->alice<!--/lit-part--></span>
               </a>
-              <!--lit-part z7sGlfzwLTw=--><!--lit-node 0--><litro-link class="permalink" href="/@alice/43"><!--lit-part pCMtI3cckck=--><!--lit-node 0--><time datetime="2026-04-28T12:00:00Z"><!--lit-part--><!--/lit-part--></time><!--/lit-part--></litro-link><!--/lit-part-->
+              <!--lit-part z7sGlfzwLTw=--><!--lit-node 0--><litro-link class="permalink" href="/@alice@example.social/43"><!--lit-part pCMtI3cckck=--><!--lit-node 0--><time datetime="2026-04-28T12:00:00Z"><!--lit-part--><!--/lit-part--></time><!--/lit-part--></litro-link><!--/lit-part-->
               <!--lit-part--><!--/lit-part-->
             </header>
             <!--lit-part lmceysVAGHA=--><div class="warning">

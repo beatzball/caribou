@@ -62,7 +62,7 @@ test('clicking a post time opens its thread without a full page load', async ({ 
   await page.evaluate(() => { (window as unknown as { __sameDocument: boolean }).__sameDocument = true })
 
   await timestamp(page).click()
-  await expect(page).toHaveURL(/\/@alice\/a$/)
+  await expect(page).toHaveURL(/\/@alice@example\.social\/a$/)
   await expect(page.locator('page-handle-statusid')).toHaveCount(1)
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)
   expect(await page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument)).toBe(true)

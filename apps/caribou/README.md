@@ -239,7 +239,8 @@ direct post is a 404 there, and private replies are missing.
 2. **The post failed.** The server and the first client render show
    "Loading…", never an error the reader's token may undo. Then such a reader
    gets `<caribou-thread>` with no `initial`; when it cannot load the post
-   either, it says so with a Retry. Anyone else gets "Couldn't load status".
+   either, it says so with a Retry. Anyone else gets a message with a link to
+   the author's server.
    With no scripting, CSS (`noScriptText`) shows that message instead of
    "Loading…".
 3. **The post loaded.** The same reader's client reads the context again
@@ -249,6 +250,33 @@ direct post is a 404 there, and private replies are missing.
 4. **Only the context failed.** The page data has `contextFailed`. The reader's
    client reads it; anyone else gets "Could not load the rest of this thread."
    with a Retry that reloads the page. The page cache does not keep such a page.
+
+**Post addresses** (#356). A Mastodon id belongs to the server that made it,
+and one post has another id on every server. A link holds both ids that
+matter: `/@<name>@<host>/<id>?origin=<id on host>`.
+
+1. **Making one** (`postPath`). `<id>` is the id on the server whose list the
+   link is in. `origin` is the id in the post's `url` when that has Mastodon's
+   shape (`https://<host>/@<name>/<digits>`) and is another id. A post by a
+   local author gets its server in the address and needs no `origin`.
+2. **Reading one** (`pageData`). The server asks the cookie's server for
+   `<id>`, then the handle's server for `origin` (`<id>` when there is none).
+   The first post by the right author wins. `origin` counts only when it is
+   all digits.
+3. **The right author** (`isAuthor` in `components/_post-route.ts`) is the
+   whole account, name and host. An id from another server can name some
+   other post.
+4. **The page belongs to the server that gave the post.** From the handle's
+   server the shell has `source: 'path'`, so the cookie is not changed and the
+   cards turn off actions for a reader whose account is elsewhere.
+5. **The reader's own copy wins.** When the cookie's server gave no post (or
+   there is no cookie), a signed-in reader's client asks their server for
+   `<id>` with their token. The public copy, or "Loading…", shows until then.
+6. **No copy.** The message links to the post on the author's server when
+   there is an `origin`, else to the author's page there. The link is made
+   from the handle and the digits only.
+7. A bare `/@<name>/<id>` is local to the cookie's server, as before. With no
+   cookie it asks for a sign-in.
 
 **A feed that needs a sign-in.** Some servers give `/local`, `/public` and tag
 feeds only to a request with a token. Mastodon then answers 422 with "This
@@ -1456,9 +1484,9 @@ A bad one gets a 404 page in the shell and no request.
 **Links Caribou builds.** `profilePath` never makes a bare dotted `/@name`
 for a Mastodon account: rule 3 would read it as a Bluesky handle. With no
 host it takes the host from the account's `url`. With no host and no URL, a
-dotted name links to a search for the account. `postPath` follows the same
-rule for a post's link: a dotted local acct takes the host given, then the
-account URL's host. With neither, the time links to the post's own `url` on
+dotted name links to a search for the account. `postPath` gives
+every local acct a host ("Post addresses"): the host given, then the
+account URL's host. With neither, a dotted name's time links to the post's own `url` on
 its server (a new tab) when that is an http(s) URL, and is not a link at
 all when it is not. The status card and the quote card both use it.
 

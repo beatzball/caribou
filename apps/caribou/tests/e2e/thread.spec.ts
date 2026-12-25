@@ -11,7 +11,7 @@ async function settled(page: Page) {
 }
 
 test('/@handle/id without a home instance: shows the instance placeholder', async ({ page }) => {
-  await page.goto('/@alice@example.social/123')
+  await page.goto('/@alice/123')
   await settled(page)
   await expect(page.getByText('Threads by bare handle need to know which instance to query.')).toBeVisible()
   await expect(page.locator('caribou-thread')).toHaveCount(0)

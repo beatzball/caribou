@@ -60,7 +60,7 @@ describe('resolvedPath', () => {
   const url = 'https://other.social/@bob/5'
   it('opens the one post the server found', () => {
     expect(resolvedPath(url, { accounts: [], statuses: [status()] }, 'home.social'))
-      .toBe('/@bob@other.social/99')
+      .toBe('/@bob@other.social/99?origin=5')
   })
   it('opens the one account the server found', () => {
     expect(resolvedPath('https://other.social/@bob', { accounts: [account()], statuses: [] }, 'home.social'))
@@ -72,9 +72,9 @@ describe('resolvedPath', () => {
   })
   it('prefers a post whose url or uri is the query', () => {
     const other = status({ id: '1', url: 'https://x/1', uri: 'https://x/1' })
-    expect(resolvedPath(url, { accounts: [account()], statuses: [other, status()] }, 'h')).toBe('/@bob@other.social/99')
+    expect(resolvedPath(url, { accounts: [account()], statuses: [other, status()] }, 'h')).toBe('/@bob@other.social/99?origin=5')
     const byUri = 'https://other.social/users/bob/statuses/5'
-    expect(resolvedPath(byUri, { accounts: [], statuses: [other, status()] }, 'h')).toBe('/@bob@other.social/99')
+    expect(resolvedPath(byUri, { accounts: [], statuses: [other, status()] }, 'h')).toBe('/@bob@other.social/99?origin=5')
   })
   it('prefers an account whose url is the query', () => {
     const other = account({ id: '2', acct: 'carol', url: 'https://x/@carol', uri: 'https://x/u/carol' })
@@ -99,7 +99,7 @@ describe('resolvedPath', () => {
     expect(resolvedPath(url, { accounts: [], statuses: [null as unknown as ReturnType<typeof status>] }, 'h')).toBeNull()
   })
   it('encodes a status id with a slash so it stays one segment', () => {
-    expect(resolvedPath(url, { accounts: [], statuses: [status({ id: 'a/../b' })] }, 'h')).toBe('/@bob@other.social/a%2F..%2Fb')
+    expect(resolvedPath(url, { accounts: [], statuses: [status({ id: 'a/../b' })] }, 'h')).toBe('/@bob@other.social/a%2F..%2Fb?origin=5')
   })
   it('opens a lone answer only when it lives on the host of the address', () => {
     const carol = account({ acct: 'carol@another.social', url: 'https://another.social/@carol', uri: 'https://another.social/users/carol' })
@@ -108,7 +108,7 @@ describe('resolvedPath', () => {
     expect(resolvedPath(url, { accounts: [], statuses: [elsewhere] }, 'h')).toBeNull()
     // The same server under another address form is the same post.
     const alias = status({ url: 'https://other.social/@bob/5', uri: 'https://other.social/users/bob/statuses/5' })
-    expect(resolvedPath('https://other.social/web/statuses/5', { accounts: [], statuses: [alias] }, 'h')).toBe('/@bob@other.social/99')
+    expect(resolvedPath('https://other.social/web/statuses/5', { accounts: [], statuses: [alias] }, 'h')).toBe('/@bob@other.social/99?origin=5')
   })
   // Review round 2 (Codex R2-1): ids that would leave the thread route.
   it('refuses a status id that is a dot segment or cannot be encoded', () => {

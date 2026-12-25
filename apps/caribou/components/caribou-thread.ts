@@ -12,6 +12,7 @@ import './caribou-button.js'
 import './caribou-status-card.js'
 import { isCachedSnapshot } from './_page-cache.js'
 import { findShell, loadReaderViewFrom, readerClientFor } from './_shell.js'
+import { isAuthor } from './_post-route.js'
 import { currentBlueskyReader } from './_bluesky-moderation.js'
 
 const MAX_DEPTH = 3
@@ -114,6 +115,9 @@ export class CaribouThread extends LitElement {
 
   // Attribute `statusid`.
   @property({ reflect: true }) statusId = ''
+  // The author the page's address names, for a Mastodon thread this element
+  // reads by itself: a post by anyone else is not the one asked for.
+  @property() author = ''
   // The whole thread, fetched by the server. With it the element renders
   // every card on the server and makes no request of its own on mount.
   @property({ attribute: false }) initial: ThreadInitial | null = null
@@ -157,7 +161,10 @@ export class CaribouThread extends LitElement {
     const client = activeClient.value
     // A seeded store is for the reader its copies were read for; one this
     // element reads itself is for the active reader.
-    const key = threadStoreKey(this.statusId, this.initial ? seedReader(this.initial) : currentBlueskyReader(client))
+    const instance = this.instance
+    // A Mastodon id is one server's own; an AT URI is global.
+    const id = this.statusId.startsWith('at://') || !instance ? this.statusId : `${instance}/${this.statusId}`
+    const key = threadStoreKey(id, this.initial ? seedReader(this.initial) : currentBlueskyReader(client))
     const kept = stores.get(key)
     if (kept && !hasFailed(kept)) {
       this.store = kept
@@ -176,7 +183,8 @@ export class CaribouThread extends LitElement {
       this.store = createThreadStore(client!, this.statusId, { initial: this.initial })
       this.readForReader(this.initial)
     } else if (client) {
-      this.store = createThreadStore(client, this.statusId, {})
+      this.store = createThreadStore(client, this.statusId, this.author
+        ? { accept: (post) => isAuthor(this.author, post.account.acct, instance) } : {})
       void this.store.load()
     } else {
       return

@@ -254,9 +254,22 @@ describe('profilePath', () => {
     const post = (acct: string, accountUrl?: string, url?: string | null) =>
       ({ id: '9', account: { acct, ...(accountUrl !== undefined ? { url: accountUrl } : {}) }, ...(url !== undefined ? { url } : {}) })
 
-    it('leaves a local name with no dot, and a name with a host, as they were', () => {
-      expect(postPath(post('alice', 'https://example.social/@alice'))).toBe('/@alice/9')
-      expect(postPath(post('bob@other.example'))).toBe('/@bob@other.example/9')
+    it('a local name gets its server; with none known it stays bare', () => {
+      expect(postPath(post('alice', 'https://example.social/@alice'))).toBe('/@alice@example.social/9')
+      expect(postPath(post('alice', 'https://example.social/@alice'), 'home.example')).toBe('/@alice@home.example/9')
+      expect(postPath(post('alice'))).toBe('/@alice/9')
+    })
+
+    it('a name with a host: `origin` is the id in the post\'s web address there', () => {
+      const bob = (url?: string | null) => postPath(post('bob@other.example', undefined, url))
+      expect(bob('https://other.example/@bob/123')).toBe('/@bob@other.example/9?origin=123')
+      // The list came from the author's own server: one id.
+      expect(bob('https://other.example/@bob/9')).toBe('/@bob@other.example/9')
+      // Misskey, Friendica, a text id, a script, none: nothing to ask for.
+      for (const url of ['https://other.example/notes/av5szijqa6', 'https://other.example/notes/123',
+        'https://other.example/display/6a64', 'https://other.example/@bob/12x', 'javascript:/@bob/1', '', null, undefined]) {
+        expect(bob(url), String(url)).toBe('/@bob@other.example/9')
+      }
     })
 
     it('a dotted name: the host given first, then the account url\'s host', () => {

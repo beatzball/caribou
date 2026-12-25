@@ -138,14 +138,14 @@ describe('/@[handle]/[statusId] page SSR', () => {
     const out = await render({ kind: 'error', message: 'Error: 404', ...base })
     expect(out).toMatch(/<article class="needs-script" role="status" aria-busy="true">Loading…<\/article>/)
     // Shown by CSS only when the browser runs no scripts.
-    expect(out).toMatch(/<article class="no-script">\s*Couldn't load status focused\.\s*<\/article>/)
+    expect(out).toMatch(/<article class="no-script"><span>Caribou could not read this post from example\.social\.\s*<a href="https:\/\/example\.social\/@alice" rel="noopener noreferrer">See @alice on example\.social<\/a><\/span><\/article>/)
     expect(out).not.toContain('role="alert"')
     expect(out).not.toContain('Error: 404')
   })
 
   it('a Bluesky post the AppView could not give is an alert at once', async () => {
     const out = await render({ kind: 'error', message: 'x', ...base, handle: 'alice.example.com' })
-    expect(out).toMatch(/<article role="alert">\s*Couldn't load status focused\.\s*<\/article>/)
+    expect(out).toMatch(/<article role="alert"><span>Couldn't load status focused\.<\/span><\/article>/)
   })
 
   it('a thread whose context failed shows the post and says that the rest is on its way', async () => {

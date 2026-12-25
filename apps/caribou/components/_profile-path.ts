@@ -46,15 +46,28 @@ export function accountPath(account: AnyAccount, host: string): string {
   return profilePath(account.acct, host, account.url)
 }
 
+// The id a post has on its author's own server, from its web address there:
+// Mastodon's is `https://<host>/@<name>/<digits>`. Null for any other shape;
+// a Misskey or Friendica server has no Mastodon id to ask for.
+function originId(url: string | null | undefined): string | null {
+  if (!hostOf(url)) return null
+  return /^\/@[^/]+\/(\d{1,30})\/?$/.exec(new URL(url!).pathname)?.[1] ?? null
+}
+
 /**
  * The thread link for a post of either network. A Bluesky post is
  * `/@<handle or did>/<rkey>`, the rkey being the last part of its AT URI.
- * A Mastodon post is `/@<acct>/<encoded id>`, as it always was, except that
- * it never has a bare dotted name (spec 8.4: that is a Bluesky route). A
- * dotted local acct takes `host`, else the host of the account's url. With
- * neither, the link is the post's own `url` on its server when that is an
- * http(s) URL, and `null` (no link) when it is not. A path starts with `/`;
- * anything else is an outside URL.
+ *
+ * A Mastodon post is `/@<name>@<host>/<encoded id>`, the id being the one of
+ * the server that made the list (README, "Post addresses"):
+ * 1. A local author takes `host`, else the host of the account's url. With
+ *    neither, the link is a bare `/@<name>/<id>`; for a dotted name (spec
+ *    8.4: that is a Bluesky route) it is the post's own `url` on its server
+ *    when that is an http(s) URL, else `null` (no link).
+ * 2. A post by an author on another server also has `?origin=<id there>`,
+ *    when its `url` shows one, so that a visitor can read it from there.
+ *
+ * A path starts with `/`; anything else is an outside URL.
  */
 export function postPath(post: {
   id: string; account: AnyAccount; url?: string | null | undefined; bluesky?: { uri: string } | undefined
@@ -65,9 +78,13 @@ export function postPath(post: {
   }
   const { acct, url } = post.account
   const id = encodeURIComponent(post.id)
-  if (acct.includes('@') || !acct.includes('.')) return `/@${acct}/${id}`
+  if (acct.includes('@')) {
+    const origin = originId(post.url)
+    return `/@${acct}/${id}${origin && origin !== post.id ? `?origin=${origin}` : ''}`
+  }
   const known = host || hostOf(url)
   if (known) return `/@${acct}@${known}/${id}`
+  if (!acct.includes('.')) return `/@${acct}/${id}`
   return hostOf(post.url) ? new URL(post.url!).href : null
 }
 

@@ -124,7 +124,7 @@ describe('Mastodon reader, Mastodon post (as today)', () => {
     expect(button(el, 'boost').textContent?.trim()).toBe('2')
     expect(button(el, 'reply').textContent?.trim()).toBe('1')
     expect(authorHref(el)).toBe('/@bob@example.social')
-    expect(permalink(el)).toBe('/@bob/7')
+    expect(permalink(el)).toBe('/@bob@example.social/7')
     button(el, 'favourite').click()
     expect(favourite).toHaveBeenCalledWith({ id: '7' })
   })

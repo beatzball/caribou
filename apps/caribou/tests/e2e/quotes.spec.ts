@@ -14,7 +14,7 @@ test('a quote shows the quoted post; each other state shows its note', async ({ 
   const q = quoteIn(page, 'p1')
   await expect(q.locator('.author')).toContainText('BOB')
   await expect(q.locator('.quote-content')).toHaveText('quoted words q1')
-  await expect(q.locator('a.permalink')).toHaveAttribute('href', '/@bob/q1')
+  await expect(q.locator('a.permalink')).toHaveAttribute('href', '/@bob@example.social/q1')
   const notes: Record<string, string> = {
     pending: 'has not approved', rejected: 'declined', revoked: 'removed this quote',
     deleted: 'was deleted', unauthorized: 'cannot see', muted_account: 'you muted its author',

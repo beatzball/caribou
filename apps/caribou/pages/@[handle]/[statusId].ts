@@ -1,15 +1,17 @@
 import { html, css } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
-import { activeClient } from '@beatzball/caribou-state'
+import { activeClient, activeUser, ownerGeneration } from '@beatzball/caribou-state'
+import type { Status } from '@beatzball/caribou-mastodon-client'
 import { LitroPage, pageReset, type LitroLocation } from '@beatzball/litro/runtime'
 import { definePageData } from '@beatzball/litro'
-import { getRouterParams, setResponseStatus } from 'h3'
+import { getQuery, getRouterParams, setResponseStatus } from 'h3'
 import { getInstance } from '../../server/lib/instance-cookie.js'
 import {
   fetchStatus, fetchThreadContext,
 } from '../../server/lib/mastodon-public.js'
 import { getStorage } from '../../server/lib/storage.js'
 import { pageError } from '../../server/lib/page-error.js'
+import { normalizeHost } from '../../server/lib/upstream-fetch.js'
 import { blueskySsrEnabled } from '../../server/lib/bluesky-flag.js'
 import type { ThreadPageData, ShellInfo } from '../../server/lib/page-data-types.js'
 import '../../components/caribou-app-shell.js'
@@ -19,6 +21,7 @@ import { enterWithCache } from '../../components/_page-cache.js'
 import {
   blueskyActor, blueskyPostUri, postRouteOf, decodeSegment, rendersBluesky, replaceDidRoute, routeKey, routePostId, routeSegment, stillOn,
 } from '../../components/_bluesky-route.js'
+import { handleParts, isAuthor, originParam, postIdOn } from '../../components/_post-route.js'
 import { noScriptText } from '../../components/_shared-styles.js'
 import { readerClientFor } from '../../components/_shell.js'
 import { asksNoUnauthenticated } from '../../components/_bluesky-moderation.js'
@@ -29,8 +32,17 @@ import { asksNoUnauthenticated } from '../../components/_bluesky-moderation.js'
 // shell and the browser reads `appview` itself. It keeps no handle or id.
 export type StatusPageData = (ThreadPageData | { kind: 'not-found' } | { kind: 'deferred'; appview: string }) & {
   shell: ShellInfo
+  /** The post's id on `shell.instance`. */
   statusId: string
   handle: string
+  /** The post's id on the handle's server, from the address (`originParam`). */
+  origin?: string | null
+  /**
+   * The cookie's server could not give the post, and the copy here is the
+   * public one of the author's server. The reader's own copy is there, under
+   * this id, if their token can read it.
+   */
+  own?: { instance: string; statusId: string }
 }
 
 export const pageData = definePageData<StatusPageData>(async (event) => {
@@ -42,19 +54,9 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
   // that contain `/`, `:`, etc. from non-Mastodon ActivityPub bridges).
   const statusId = decodeSegment(String(params.statusId ?? ''))
 
-  // Status detail uses the cookie host (user's home instance) — NOT the
-  // path host. Status ids are minted per-instance, and the id we have in
-  // the URL came from a card the user saw in their home timeline, so the
-  // home instance is the only one guaranteed to recognize this id. The
-  // path's `@user@host` is for display + share-context.
-  //
-  // This is a deliberate departure from the spec's "host-qualified handle
-  // uses path host directly" rule (§8.3 / §8.4). The spec assumed
-  // Mastodon-on-Mastodon federation where origin-host could resolve the
-  // id, but federation with Flipboard, Misskey, Pleroma, etc. (or even
-  // any non-trivial id-mapping case) breaks that assumption. Following
-  // Elk's `/{home-instance}/@{user}@{host}/{home-id}` model — Caribou
-  // ties the home instance to the cookie instead of the URL.
+  // Whose id is in the path? The server's whose list the link came from,
+  // which the address does not name: the reader's own server first, then the
+  // author's, by the rules in the README, "Post addresses".
   const cookieHost = await getInstance(event, { storage: getStorage() })
   const shell: ShellInfo = cookieHost ? { instance: cookieHost, source: 'cookie' } : { instance: null }
   // A Bluesky post (spec 8.4 rule 5), unless the kill switch is off. It
@@ -78,38 +80,72 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
       return { ...pageError('/@:handle/:statusId', 'the AppView', err), shell, statusId, handle } as StatusPageData
     }
   }
-  if (!cookieHost) {
+  const named = handleParts(handle)
+  // Not in a bare handle; null for a name that cannot be a public server.
+  const handleHost = handle.replace(/^@/, '').includes('@') ? normalizeHost(named.host) : undefined
+  if (!cookieHost && handleHost === null) {
+    setResponseStatus(event, 404)
+    return { kind: 'error', message: 'Not a server name.', shell, statusId, handle } as StatusPageData
+  }
+  if (!cookieHost && !handleHost) {
     return { kind: 'auth-required', shell, statusId, handle } as StatusPageData
   }
-  const [focusedR, contextR] = await Promise.allSettled([
-    fetchStatus(statusId, { instance: cookieHost }),
-    fetchThreadContext(statusId, { instance: cookieHost }),
-  ])
-  if (focusedR.status === 'rejected') {
-    return { ...pageError('/@:handle/:statusId', cookieHost, focusedR.reason), shell, statusId, handle } as StatusPageData
+  const address = { handle, statusId, origin: originParam(getQuery(event).origin) }
+  const servers: ShellInfo[] = cookieHost ? [shell] : []
+  if (handleHost && handleHost !== cookieHost?.toLowerCase()) servers.push({ instance: handleHost, source: 'path' })
+  let failed: { server: string; err: unknown } | null = null
+  // The cookie's server when it did not give the post. It may give it to the
+  // reader's token.
+  let own: StatusPageData['own']
+  for (const from of servers) {
+    const server = from.instance!
+    const id = postIdOn(server, address)
+    const [focusedR, contextR] = await Promise.allSettled([
+      fetchStatus(id, { instance: server }),
+      fetchThreadContext(id, { instance: server }),
+    ])
+    if (focusedR.status === 'rejected') {
+      failed = { server, err: focusedR.reason }
+      if (from.source === 'cookie') own = { instance: server, statusId: id }
+      continue
+    }
+    // Any server can be asked here, so its answer can have any shape.
+    const author = (focusedR.value as { account?: { acct?: unknown } } | null)?.account?.acct
+    if (typeof author !== 'string' || !isAuthor(handle, author, server)) {
+      failed = { server, err: new Error('the id names a post by another account') }
+      continue
+    }
+    // The page says so, or the browser reads it with the reader's token.
+    if (contextR.status === 'rejected') pageError('/@:handle/:statusId (context)', server, contextR.reason)
+    const ancestors = contextR.status === 'fulfilled' ? contextR.value.ancestors : []
+    const descendants = contextR.status === 'fulfilled' ? contextR.value.descendants : []
+    // The server renders every card of the thread, so every status is cleaned
+    // here. The fetcher never runs on the client; the dynamic import keeps the
+    // jsdom-backed sanitizer out of the client bundle.
+    const { sanitizeStatus } = await import('../../server/lib/sanitize.js')
+    return {
+      kind: 'ok',
+      focused: sanitizeStatus(focusedR.value),
+      ancestors: ancestors.map(sanitizeStatus),
+      descendants: descendants.map(sanitizeStatus),
+      ...(contextR.status === 'rejected' ? { contextFailed: true } : {}),
+      ...(own ? { own } : {}),
+      shell: from, statusId: id, handle,
+    } as StatusPageData
   }
-  // The page says so, or the browser reads it with the reader's token.
-  if (contextR.status === 'rejected') pageError('/@:handle/:statusId (context)', cookieHost, contextR.reason)
-  const ancestors = contextR.status === 'fulfilled' ? contextR.value.ancestors : []
-  const descendants = contextR.status === 'fulfilled' ? contextR.value.descendants : []
-  // The server renders every card of the thread, so every status is cleaned
-  // here. The fetcher never runs on the client; the dynamic import keeps the
-  // jsdom-backed sanitizer out of the client bundle.
-  const { sanitizeStatus } = await import('../../server/lib/sanitize.js')
+  // The browser asks the first server again, if the reader's token is for it.
+  const first = servers[0]!
   return {
-    kind: 'ok',
-    focused: sanitizeStatus(focusedR.value),
-    ancestors: ancestors.map(sanitizeStatus),
-    descendants: descendants.map(sanitizeStatus),
-    ...(contextR.status === 'rejected' ? { contextFailed: true } : {}),
-    shell, statusId, handle,
+    ...pageError('/@:handle/:statusId', failed!.server, failed!.err),
+    shell: first, statusId: postIdOn(first.instance!, address), handle, origin: address.origin,
   } as StatusPageData
 })
 
 @customElement('page-handle-statusid')
 export class HandleStatusPage extends LitroPage {
   static override styles = [pageReset, noScriptText, css`
-    article { padding: 1rem; color: var(--fg-muted); }
+    article { padding: 1rem; color: var(--fg-muted); overflow-wrap: anywhere; }
+    a { color: var(--accent); }
   `]
 
   // A Bluesky thread, rendered on the client (phase 2b; README, "Bluesky
@@ -126,6 +162,8 @@ export class HandleStatusPage extends LitroPage {
   // (`own`); anyone else gets the message (`out`). See README, "A post the
   // server cannot read".
   @state() private unread: 'own' | 'out' | null = null
+  // The reader's own copy of a post the server read from the author's server.
+  @state() private ownCopy: Extract<StatusPageData, { kind: 'ok' }> | null = null
 
   protected override firstUpdated() {
     const data = this.serverData as StatusPageData | null
@@ -149,7 +187,18 @@ export class HandleStatusPage extends LitroPage {
       }
       return
     }
-    if (data?.kind === 'error') this.unread = readerClientFor(data.shell.instance ?? '') ? 'own' : 'out'
+    if (data?.kind === 'ok' || data?.kind === 'error') {
+      const canRead = readerClientFor(data.shell.instance ?? '') !== null
+      if (data.kind === 'error' && canRead) this.unread = 'own'
+      // With no cookie, the server did not know the reader's server: the id
+      // in the path may be its id.
+      const server = activeUser.value?.server
+      const own = data.kind === 'ok' && data.own
+        || (!canRead && server && data.shell.source === 'path'
+          ? { instance: server, statusId: routePostId(window.location.pathname) } : null)
+      if (own && readerClientFor(own.instance)) void this.loadOwn(data, own)
+      else if (data.kind === 'error' && !canRead) this.unread = 'out'
+    }
     if (actor && statusId && data?.kind === 'deferred') void this.loadFallback(data, actor, statusId)
   }
 
@@ -171,6 +220,36 @@ export class HandleStatusPage extends LitroPage {
     if (!rendersBluesky(activeClient.value)) return
     if (did) this.blueskyUri = blueskyPostUri(did, rkey)
     else this.fallback = { kind: 'error', message: '', shell, statusId: rkey, handle }
+  }
+
+  // The public copy, or "Loading…" when there is none, stays on screen until
+  // the reader's own is here. If their server has none for them, the public
+  // copy stays, and "Loading…" becomes the message.
+  private async loadOwn({ kind, handle }: StatusPageData, { instance, statusId }: NonNullable<StatusPageData['own']>) {
+    const client = readerClientFor(instance)!
+    const key = routeKey(window)
+    const generation = ownerGeneration()
+    const [post, context] = await Promise.allSettled([client.fetchStatus(statusId), client.fetchThread(statusId)])
+    // A late answer is dropped once the reader has left this page or account.
+    if (!stillOn(this, window, key) || generation !== ownerGeneration()) return
+    if (post.status === 'rejected' || !isAuthor(handle, post.value.account.acct, instance)) {
+      if (kind === 'error') this.unread = 'out'
+      return
+    }
+    const replies: { ancestors: Status[]; descendants: Status[]; contextFailed?: boolean } =
+      context.status === 'fulfilled' ? context.value : { ancestors: [], descendants: [], contextFailed: true }
+    this.ownCopy = { kind: 'ok', focused: post.value, ...replies, shell: { instance, source: 'cookie' }, statusId, handle }
+  }
+
+  // The post cannot be shown. The author's own server may still show it: the
+  // link is made of the handle and digits, never of an address in the query.
+  private renderMissing(data: StatusPageData) {
+    const { name, host } = handleParts(data.handle)
+    if (!host) return html`<span>Couldn't load status ${data.statusId}.</span>`
+    const profile = `https://${host}/@${encodeURIComponent(name)}`
+    return html`<span>Caribou could not read this post from ${host}.
+      <a href=${data.origin ? `${profile}/${data.origin}` : profile} rel="noopener noreferrer">${data.origin
+        ? `Open it on ${host}` : `See @${name} on ${host}`}</a></span>`
   }
 
   // Signed out, or a Mastodon account: read the thread from the public
@@ -216,6 +295,15 @@ export class HandleStatusPage extends LitroPage {
         </caribou-app-shell>
       `
     }
+    // Its own template, so the thread is a new element: the ids, and so the
+    // store and every card, are another server's.
+    if (this.ownCopy) {
+      return html`
+        <caribou-app-shell instance=${this.ownCopy.shell.instance ?? ''}>
+          <caribou-thread statusid=${this.ownCopy.statusId} .initial=${this.ownCopy}></caribou-thread>
+        </caribou-app-shell>
+      `
+    }
     if (this.resolving || data.kind === 'deferred') {
       return html`
         <caribou-app-shell instance=${inst}>
@@ -240,18 +328,16 @@ export class HandleStatusPage extends LitroPage {
       return html`
         <caribou-app-shell instance=${inst}>
           ${this.unread === 'own'
-            ? html`<caribou-thread statusid=${data.statusId}></caribou-thread>`
+            ? html`<caribou-thread statusid=${data.statusId} author=${data.handle}></caribou-thread>`
             : html`<article class="needs-script" role="status" aria-busy="true">Loading…</article>
-              <article class="no-script">Couldn't load status ${data.statusId}.</article>`}
+              <article class="no-script">${this.renderMissing(data)}</article>`}
         </caribou-app-shell>
       `
     }
     if (data.kind === 'error') {
       return html`
         <caribou-app-shell instance=${inst}>
-          <article role="alert">
-            Couldn't load status ${data.statusId}.
-          </article>
+          <article role="alert">${this.renderMissing(data)}</article>
         </caribou-app-shell>
       `
     }

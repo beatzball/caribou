@@ -69,7 +69,7 @@ describe('<caribou-status-quote>', () => {
     expect($(el, '.author strong')?.textContent).toBe('Bob')
     expect($(el, '.author')?.getAttribute('href')).toBe('/@bob@example.social')
     expect($(el, '.quote-content')?.innerHTML).toContain('quoted 9')
-    expect($(el, 'a.permalink')?.getAttribute('href')).toBe('/@bob/9')
+    expect($(el, 'a.permalink')?.getAttribute('href')).toBe('/@bob@example.social/9')
   })
 
   it('sanitizes the quoted content on the client', async () => {
@@ -107,7 +107,7 @@ describe('<caribou-status-quote>', () => {
     const el = await mount(accepted(inner))
     expect(el.shadowRoot!.querySelector('caribou-status-quote')).toBeNull()
     const link = $(el, 'a.nested')!
-    expect(link.getAttribute('href')).toBe('/@bob/9')
+    expect(link.getAttribute('href')).toBe('/@bob@example.social/9')
     expect(link.textContent).toContain('another post')
   })
 
@@ -247,7 +247,7 @@ describe('<caribou-status-quote>', () => {
     const body = $(el, '.quote')!
     body.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    expect(go).toHaveBeenCalledWith('/@bob/9')
+    expect(go).toHaveBeenCalledWith('/@bob@example.social/9')
     go.mockClear()
     const a = $(el, '.quote-content a')!
     a.addEventListener('click', (e) => e.preventDefault())
