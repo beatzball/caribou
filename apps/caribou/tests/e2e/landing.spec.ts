@@ -12,7 +12,7 @@ async function gotoSettled(page: Page, path: string) {
 test('landing page renders the sign-in form', async ({ page }) => {
   await gotoSettled(page, '/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mastodon and Bluesky, read in one place.')
-  await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
+  await expect(page.getByLabel('Sign in with your handle or server')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible()
 })
 
@@ -27,17 +27,17 @@ test('one field takes both networks, and says where the reader goes', async ({ p
   const asked: string[] = []
   // Not the page's own icon, which Firefox can load late.
   page.on('request', (r) => { if (r.resourceType() === 'fetch' || r.resourceType() === 'xhr') asked.push(r.url()) })
-  const field = page.getByLabel('Your handle, or your server')
-  const button = page.locator('caribou-signin-form #go')
+  const field = page.getByLabel('Sign in with your handle or server')
+  const button = page.locator('caribou-signin-form #go').getByRole('button')
   const top = (await button.boundingBox())!.y
   await field.pressSequentially('@alice@example.social')
-  await expect(page.getByText('example.social opens, and you sign in there.')).toBeVisible()
-  await expect(button).toHaveText('Continue to example.social')
+  await expect(page.getByText('You sign in at example.social.')).toBeVisible()
+  await expect(button).toHaveAccessibleName('Continue to example.social')
   await expect(page.locator('caribou-signin-form').getByRole('status'))
-    .toHaveText('example.social opens, and you sign in there. Caribou does not see your password.')
+    .toHaveText('You sign in at example.social. Caribou does not see your password.')
   await field.fill('alice.bsky.social')
   await expect(page.getByText('You sign in as alice.bsky.social on Bluesky.')).toBeVisible()
-  await expect(button).toHaveText('Continue to Bluesky')
+  await expect(button).toHaveAccessibleName('Continue to Bluesky')
   expect((await button.boundingBox())!.y).toBe(top)
   expect(asked).toEqual([])
 })
@@ -54,7 +54,7 @@ test('a name that can be both is checked once, on Continue; when that does not t
     return route.fulfill({ status: 502, contentType: 'application/json', body: '{}' })
   })
   await gotoSettled(page, '/')
-  await page.getByLabel('Your handle, or your server').fill('example.social')
+  await page.getByLabel('Sign in with your handle or server').fill('example.social')
   await page.keyboard.press('Enter')
   const choice = page.getByRole('group', { name: 'What is example.social?' })
   await expect(choice.getByRole('button', { name: 'My Bluesky handle' })).toBeVisible()
@@ -95,13 +95,13 @@ test('a handle typed before the router swap is kept', async ({ page }) => {
   // frames to call an element stable, and they are held (WebKit then
   // times out a `click()`). A focus and key presses need none.
   const serverPage = page.locator('litro-outlet > :first-child')
-  await serverPage.getByLabel('Your handle, or your server').focus()
+  await serverPage.getByLabel('Sign in with your handle or server').focus()
   await page.keyboard.type('@alice.example.com')
   await page.evaluate(() => (window as unknown as { __release(): void }).__release())
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)
-  await expect(page.getByLabel('Your handle, or your server')).toHaveValue('@alice.example.com')
-  await expect(page.getByLabel('Your handle, or your server')).toBeFocused()
+  await expect(page.getByLabel('Sign in with your handle or server')).toHaveValue('@alice.example.com')
+  await expect(page.getByLabel('Sign in with your handle or server')).toBeFocused()
 })
 
 // As `hydration-bootstrap.spec.ts`, for the landing: at the swap, the
@@ -187,7 +187,7 @@ test('submitting the form POSTs /api/signin/start and follows the redirect', asy
     route.fulfill({ status: 200, contentType: 'text/html', body: '<p>authorize page</p>' }),
   )
   await gotoSettled(page, '/')
-  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await page.getByLabel('Sign in with your handle or server').fill('@alice@example.social')
   await page.getByRole('button', { name: /^Continue to/ }).click()
   await page.waitForURL(/example\.test/)
   expect(page.url()).toContain('https://example.test/oauth/authorize?mock')
@@ -203,8 +203,8 @@ test('Enter in the field submits the form', async ({ page }) => {
     return route.fulfill({ status: 502, contentType: 'application/json', body: '{}' })
   })
   await gotoSettled(page, '/')
-  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
-  await page.getByLabel('Your handle, or your server').press('Enter')
+  await page.getByLabel('Sign in with your handle or server').fill('@alice@example.social')
+  await page.getByLabel('Sign in with your handle or server').press('Enter')
   await expect(page.getByRole('alert')).toHaveText(
     'Could not reach example.social. Check the spelling, or type the name of your server.',
   )
@@ -219,19 +219,20 @@ test('the form shows "Connecting…" and marks the button busy while it waits', 
     await route.fulfill({ status: 502, contentType: 'application/json', body: '{}' })
   })
   await gotoSettled(page, '/')
-  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await page.getByLabel('Sign in with your handle or server').fill('@alice@example.social')
   await page.getByRole('button', { name: /^Continue to/ }).click()
 
-  // The label is slotted into the host; the role and the busy state are on
-  // the inner button. `loading` keeps it focusable: aria-disabled, not disabled.
-  const host = page.locator('caribou-signin-form #go')
-  const button = host.getByRole('button')
-  await expect(host).toHaveText(/connecting…/i)
+  // The role, the name and the busy state are on the inner button. `loading` keeps it focusable: aria-disabled, not disabled.
+  const button = page.locator('caribou-signin-form #go').getByRole('button')
+  await expect(button).toHaveAccessibleName('Connecting…')
   await expect(button).toBeDisabled()
   await expect(button).toHaveAttribute('aria-busy', 'true')
+  // Safari does not focus a button on a click, so not by the click.
+  await button.focus()
+  await expect(button).toBeFocused()
 
   release()
-  await expect(host).toHaveText('Continue to example.social')
+  await expect(button).toHaveAccessibleName('Continue to example.social')
   await expect(button).toBeEnabled()
 })
 
@@ -250,10 +251,10 @@ test('a slow start never moves the reader after new text; the next one does', as
     return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>authorize page</p>' })
   })
   await gotoSettled(page, '/')
-  const field = page.getByLabel('Your handle, or your server')
+  const field = page.getByLabel('Sign in with your handle or server')
   await field.fill('@alice@slow.example')
   await field.press('Enter')
-  await expect(page.locator('caribou-signin-form #go')).toHaveText(/connecting…/i)
+  await expect(page.getByRole('button', { name: 'Connecting…' })).toBeVisible()
   await field.fill('@alice@fast.example')
   await expect(page.getByRole('button', { name: 'Continue to fast.example' })).toBeVisible()
   release()
@@ -270,7 +271,7 @@ test('the form shows an error and stays on the page when the instance is rejecte
     route.fulfill({ status: 502, contentType: 'application/json', body: '{}' }),
   )
   await gotoSettled(page, '/')
-  await page.getByLabel('Your handle, or your server').fill('@alice@nope.example')
+  await page.getByLabel('Sign in with your handle or server').fill('@alice@nope.example')
   await page.getByRole('button', { name: /^Continue to/ }).click()
   await expect(page.getByRole('alert')).toHaveText(
     'Could not reach nope.example. Check the spelling, or type the name of your server.',
@@ -281,7 +282,7 @@ test('the form shows an error and stays on the page when the instance is rejecte
 test('the form shows a network error when the request fails', async ({ page }) => {
   await page.route('**/api/signin/start', (route) => route.abort('failed'))
   await gotoSettled(page, '/')
-  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await page.getByLabel('Sign in with your handle or server').fill('@alice@example.social')
   await page.getByRole('button', { name: /^Continue to/ }).click()
   await expect(page.getByRole('alert')).toHaveText('Network error — try again.')
 })

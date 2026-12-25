@@ -240,7 +240,7 @@ async function startedCallback(page: Page): Promise<string> {
     return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>authorize</p>' })
   })
   await gotoSettled(page, '/')
-  await page.getByLabel('Your handle, or your server').fill(`@bob@${TWO}`)
+  await page.getByLabel('Sign in with your handle or server').fill(`@bob@${TWO}`)
   await page.getByRole('button', { name: `Continue to ${TWO}` }).click()
   const callback = await url
   // Let the authorize page arrive, so its navigation does not cut off the

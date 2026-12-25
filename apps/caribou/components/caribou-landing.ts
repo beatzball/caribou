@@ -42,19 +42,17 @@ export class CaribouLanding extends LitElement {
     /* The scene and the posts share one column width, so their edges line up. */
     .front { inline-size: min(1120px, 100% - 2 * var(--space-4)); margin-inline: auto; }
     .brand { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding-block: var(--space-4); color: var(--fg-0); font-weight: 700; font-size: 1.25rem; }
-    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: var(--space-6); align-items: start; padding-block: var(--space-6); }
-    .front h1 { display: block; font-size: min(clamp(2.25rem, 5vw, 3.75rem), 11vw); line-height: 1.1; letter-spacing: -0.02em; max-width: 12ch; }
+    .front h1 { display: block; margin-block-start: var(--space-5); font-size: min(clamp(2.25rem, 5vw, 3.75rem), 11vw); line-height: 1.1; letter-spacing: -0.02em; max-width: 20ch; }
     .lead { color: var(--fg-0); font-size: 1.125rem; margin: var(--space-4) 0 0; max-width: 34ch; }
-    .card { background: var(--bg-0); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: var(--space-5); }
-    .card h2 { font-size: 1.25rem; margin: 0 0 var(--space-3); }
+    .signin { max-width: 440px; margin-block-start: var(--space-5); }
     caribou-front-posts { max-width: 640px; padding-block: var(--space-6); }
     @media (max-width: 860px) {
-      .cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-block: 0 var(--space-4); }
-      .front h1 { max-width: none; }
+      .front h1 { max-width: none; margin-block-start: var(--space-2); }
       .lead { margin-block-start: var(--space-2); }
-      .card { padding: var(--space-4); }
+      .signin { margin-block-start: var(--space-4); }
     }
-    .cancel { max-width: 400px; margin: var(--space-4) auto 0; text-align: center; }
+    .add caribou-signin-form { max-width: 440px; margin-inline: auto; }
+    .cancel { max-width: 440px; margin: var(--space-4) auto 0; text-align: center; }
     .cancel a {
       display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-3);
       color: var(--accent); text-decoration-line: underline;
@@ -110,17 +108,12 @@ export class CaribouLanding extends LitElement {
           <caribou-ridge>
             <div class="front">
               <p class="brand"><img src="/logo.png" alt="" width="36" height="36" />Caribou</p>
-              <div class="cols">
-                <div>
-                  <h1>Mastodon and Bluesky, read in one place.</h1>
-                  <p class="lead">New posts wait until you ask for them.</p>
-                </div>
-                <section class="card" aria-labelledby="signin">
-                  <h2 id="signin">Sign in</h2>
-                  <caribou-error-banner></caribou-error-banner>
-                  <caribou-signin-form></caribou-signin-form>
-                </section>
-              </div>
+              <h1>Mastodon and Bluesky, read in one place.</h1>
+              <p class="lead">New posts wait until you ask for them.</p>
+              <section class="signin" aria-label="Sign in">
+                <caribou-error-banner></caribou-error-banner>
+                <caribou-signin-form></caribou-signin-form>
+              </section>
             </div>
           </caribou-ridge>
           <div class="front"><caribou-front-posts .data=${this.popular}></caribou-front-posts></div>

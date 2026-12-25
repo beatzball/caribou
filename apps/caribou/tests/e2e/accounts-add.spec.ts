@@ -102,7 +102,7 @@ async function gotoSettled(page: Page, path: string) {
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
 }
 
-const field = (page: Page) => page.getByLabel('Your handle, or your server')
+const field = (page: Page) => page.getByLabel('Sign in with your handle or server')
 
 async function addAccount(page: Page, server: string): Promise<Record<string, unknown>> {
   const start = page.waitForRequest((req) => new URL(req.url()).pathname === '/api/signin/start')

@@ -98,7 +98,7 @@ test('with no Mastodon server: six from Bluesky', async ({ page }) => {
 test('when no list comes: only the sign-in, no error; the same on /?add', async ({ page }) => {
   for (const url of [none, `${both}/?add`]) {
     await open(page, url)
-    await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
+    await expect(page.getByLabel('Sign in with your handle or server')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'What people read today' })).toHaveCount(0)
     await expect(page.getByRole('alert')).toHaveCount(0)
   }
@@ -113,7 +113,7 @@ test('a source that never answers holds nothing up, and the other one shows', as
   }
   await open(page, hangs)
   await expect(page.getByRole('article').locator('strong')).toHaveText(['Alice', 'Bob', 'Carol'])
-  await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
+  await expect(page.getByLabel('Sign in with your handle or server')).toBeVisible()
 })
 
 for (const theme of ['dark', 'light']) {

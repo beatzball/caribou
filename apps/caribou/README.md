@@ -2201,7 +2201,11 @@ feeds keep their server. At start, `app-main.ts` heals a stale cookie: when
 the page's instance came from the cookie and differs from the active
 account's server, it posts once (`healInstanceCookie`).
 
-**Signing in** is one field for both networks (`caribou-signin-form.ts`).
+**Signing in** is one field for both networks, with an arrow button in it
+(`caribou-signin-form.ts`). The arrow lights up when there is text. It is never
+disabled: a press with no text says what to type. On `/` the words stand on the
+scene: they reach 4.5:1 against every color of it, and the field and the arrow
+never move when the words under them change.
 
 1. `_signin-target.ts` reads the text. `@name@server`, or the address of a
    Mastodon profile, is Mastodon. `@name.example.com`, `….bsky.social`, a DID
