@@ -13,6 +13,8 @@ const MAX_TEXT = 200
 
 interface Preview {
   title: string
+  /** The account's name, only when the page may show it. The page's title uses it too. */
+  name?: string
   text?: string
   /** An absolute URL; the logo when there is none. */
   image?: { url: string; alt: string; large?: boolean }
@@ -42,9 +44,15 @@ export function previewText(html: string): string {
 
 const pageName = (url: URL, name?: string): string => routeTitle(url, name).replace(/ · Caribou$/, '')
 
+// Another site shows the picture on its own https page.
+function pictureUrl(raw: string | null | undefined): string | undefined {
+  const url = httpUrl(raw)
+  return url && new URL(url).protocol === 'https:' ? url : undefined
+}
+
 function avatarOf(account: Account): Preview['image'] {
   if (account.bluesky && covered(account.bluesky.moderation, 'avatar')) return undefined
-  const url = httpUrl(account.avatarStatic || account.avatar)
+  const url = pictureUrl(account.avatarStatic || account.avatar)
   return url ? { url, alt: '' } : undefined
 }
 
@@ -60,6 +68,7 @@ function profilePreview(url: URL, account: Account, instance: string): Preview {
   if (!name) return { title: pageName(url), noindex: true }
   return {
     title: pageName(url, name),
+    name,
     text: previewText(account.note ?? ''),
     image: avatarOf(account),
     path: accountPath(account, instance),
@@ -81,13 +90,16 @@ function threadPreview(url: URL, post: Status, instance: string): Preview {
   const mod = post.bluesky?.moderation
   if (!name || post.reblog || (post.visibility !== 'public' && post.visibility !== 'unlisted')
     || (post.bluesky && covered(mod, 'contentView', 'contentList'))) return { title: pageName(url), noindex: true }
+  // The raw text decides, as on the card: a warning can be empty once clean.
+  const warned = !!post.spoilerText
   const warning = previewText(post.spoilerText ?? '')
   const media = post.mediaAttachments?.find((m) => m.type === 'image')
-  const mediaUrl = httpUrl(media?.previewUrl || media?.url)
-  const mediaShown = !warning && !post.sensitive && !(post.bluesky && covered(mod, 'contentMedia'))
+  const mediaUrl = pictureUrl(media?.previewUrl || media?.url)
+  const mediaShown = !warned && !post.sensitive && !(post.bluesky && covered(mod, 'contentMedia'))
   return {
     title: pageName(url, name),
-    text: warning ? `Content warning: ${warning}` : previewText(post.content ?? ''),
+    name,
+    text: warned ? (warning ? `Content warning: ${warning}` : 'Content warning') : previewText(post.content ?? ''),
     image: mediaShown && mediaUrl
       ? { url: mediaUrl, alt: previewText(media!.description ?? ''), large: true } : avatarOf(post.account),
     path: postAddress(post, instance),
@@ -101,7 +113,7 @@ export function linkPreview(url: URL, data?: Record<string, unknown>): Preview {
     return previewOf(url, data)
   } catch {
     // Any server's answer can have an odd shape. It costs the preview, not the page.
-    return { title: pageName(url) }
+    return { title: pageName(url), noindex: true }
   }
 }
 
@@ -112,7 +124,7 @@ function previewOf(url: URL, data?: Record<string, unknown>): Preview {
     if (data?.kind === 'ok' && data.focused) return threadPreview(url, data.focused as Status, instance)
     if (data?.kind === 'ok' && data.account) return profilePreview(url, data.account as Account, instance)
     // Hidden, refused or failed: the address can name the account, so no link.
-    return { title: pageName(url) }
+    return { title: pageName(url), noindex: true }
   }
   return { title: path === '/' ? APP_NAME : pageName(new URL(path, url)), path }
 }

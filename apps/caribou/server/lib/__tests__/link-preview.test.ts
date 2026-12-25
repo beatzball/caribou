@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { linkPreview, previewHead, previewText } from '../link-preview.js'
+import { serverRouteTitle } from '../route-title.js'
 
 const ORIGIN = 'https://caribou.test'
 const url = (path: string) => new URL(path, ORIGIN)
-const head = (path: string, data?: Record<string, unknown>) => previewHead(ORIGIN, linkPreview(url(path), data))
+// All that a page's data puts in the head: the page title too.
+const head = (path: string, data: Record<string, unknown> = {}) =>
+  `<title>${serverRouteTitle(url(path), data)}</title>${previewHead(ORIGIN, linkPreview(url(path), data))}`
 const canonical = (html: string) => /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1] ?? null
 
 const LOGO = `${ORIGIN}/og-image.png`
@@ -32,7 +35,9 @@ const bskyPost = { ...post, account: bsky, bluesky: { uri: 'at://did:plc:alice/a
 
 function expectGeneric(html: string, title: string) {
   for (const s of ['Alice', 'alice', 'secret', 'Bird', 'home.zz', 'canonical', 'og:url']) expect(html, s).not.toContain(s)
+  expect(html).toContain(`<title>${title} · Caribou</title>`)
   expect(html).toContain(`<meta property="og:title" content="${title}" />`)
+  expect(html).toContain('<meta name="robots" content="noindex" />')
   expect(html).toContain(LOGO)
 }
 
@@ -79,6 +84,23 @@ describe('link previews', () => {
     expect(warned).not.toContain('secret')
   })
 
+  it.each(['<spoiler>', ' ', '<b></b>'])('a warning of %j, empty once clean, still hides the post', (spoilerText) => {
+    const html = head('/@alice@home.zz/9', thread({ spoilerText }))
+    expect(html).toContain('<meta name="description" content="Content warning" />')
+    for (const s of ['secret', 'pic.png', 'A bird']) expect(html, s).not.toContain(s)
+  })
+
+  it('takes a picture from an https address only', () => {
+    const http = { ...alice, avatarStatic: 'http://home.zz/a.png' }
+    expect(head('/@alice@home.zz', profile(http))).toContain(LOGO)
+    const mediaAttachments = [{ ...post.mediaAttachments[0]!, previewUrl: 'http://home.zz/pic.png' }]
+    const html = head('/@alice@home.zz/9', thread({ mediaAttachments }))
+    expect(html).not.toContain('pic.png')
+    expect(html).not.toContain('A bird')
+    expect(html).toContain('https://home.zz/a.png')
+    expect(head('/@alice@home.zz/9', thread({ mediaAttachments, account: http }))).toContain(LOGO)
+  })
+
   it.each([{ limited: true }, { suspended: true }])('an account with %o is not shown', (over) => {
     expectGeneric(head('/@alice@home.zz', profile(over)), 'Profile')
     expectGeneric(head('/@alice@home.zz/9', thread({ account: { ...alice, ...over } })), 'Thread')
@@ -119,10 +141,10 @@ describe('link previews', () => {
     expect(about).toContain(LOGO)
     expect(canonical(about)).toBe(`${ORIGIN}/about`)
     expect(head('/')).toContain('<meta property="og:title" content="Caribou" />')
-    expect(head('/search?q=private+words')).not.toContain('private')
+    expect(previewHead(ORIGIN, linkPreview(url('/search?q=private+words')))).not.toContain('private')
   })
 
-  it('escapes every value, and takes no image address that is not http(s)', () => {
+  it('escapes every value, and takes no image address that is a script', () => {
     const html = head('/@alice@home.zz', profile({ displayName: '"><script>', note: '&lt;/head&gt;&lt;script&gt;', avatarStatic: 'javascript:x' }))
     expect(html).not.toContain('<script')
     expect(html).not.toContain('</head')

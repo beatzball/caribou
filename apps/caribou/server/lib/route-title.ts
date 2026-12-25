@@ -1,18 +1,13 @@
 import type { H3Event } from 'h3'
-import type { Account, Status } from '@beatzball/caribou-mastodon-client'
 import { linkPreview, previewHead } from './link-preview.js'
-import { profileTitleName, routeTitle, threadTitleName } from '../../components/_route-title.js'
+import { routeTitle } from '../../components/_route-title.js'
 
 export const escapeTitle = (text: string): string =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
+// The page's title names an account only when its link preview does.
 export function serverRouteTitle(url: URL, data: Record<string, unknown>): string {
-  const account = data.account as Account | undefined
-  const focused = data.focused as Status | undefined
-  const name = data.kind === 'ok'
-    ? focused ? threadTitleName(focused) : profileTitleName(account)
-    : undefined
-  return escapeTitle(routeTitle(url, name))
+  return escapeTitle(routeTitle(url, linkPreview(url, data).name))
 }
 
 // Whether the page's data gives the head its title and preview tags.

@@ -41,7 +41,8 @@ pnpm --filter caribou-app test:e2e   # playwright
 
 `server/lib/link-preview.ts` makes each page's description, canonical link and
 `og:` tags from its page data. Another site keeps a copy of a preview, so it
-has only what every visitor sees with no click:
+has only what every visitor sees with no click. The server's page title names
+an account only when the preview does:
 
 | page | preview |
 |---|---|
