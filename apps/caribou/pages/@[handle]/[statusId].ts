@@ -14,6 +14,7 @@ import type { ThreadPageData, ShellInfo } from '../../server/lib/page-data-types
 import '../../components/caribou-app-shell.js'
 import '../../components/caribou-auth-required.js'
 import '../../components/caribou-thread.js'
+import '../../components/caribou-conversation.js'
 import { enterWithCache } from '../../components/_page-cache.js'
 import {
   blueskyActor, blueskyPostUri, postRouteOf, decodeSegment, rendersBluesky, replaceDidRoute, routeKey, routePostId, routeSegment, stillOn,
@@ -288,6 +289,7 @@ export class HandleStatusPage extends LitroPage {
       return html`
         <caribou-app-shell instance=${inst}>
           <caribou-thread statusid=${this.blueskyUri}></caribou-thread>
+          <caribou-conversation slot="aside"></caribou-conversation>
         </caribou-app-shell>
       `
     }
@@ -297,6 +299,7 @@ export class HandleStatusPage extends LitroPage {
       return html`
         <caribou-app-shell instance=${this.ownCopy.instance}>
           <caribou-thread statusid=${this.ownCopy.statusId} .initial=${this.ownCopy.initial}></caribou-thread>
+          <caribou-conversation slot="aside" instance=${this.ownCopy.instance} .thread=${this.ownCopy.initial}></caribou-conversation>
         </caribou-app-shell>
       `
     }
@@ -326,7 +329,7 @@ export class HandleStatusPage extends LitroPage {
           ${this.unread === 'own'
             ? html`<caribou-thread statusid=${data.statusId} author=${data.handle}>${
               handleParts(data.handle)?.host ? html`<p slot="failed">${this.renderMissing(data)}</p>` : nothing
-            }</caribou-thread>`
+            }</caribou-thread><caribou-conversation slot="aside"></caribou-conversation>`
             : html`<article class="needs-script" role="status" aria-busy="true">Loading…</article>
               <article class="no-script">${this.renderMissing(data)}</article>`}
         </caribou-app-shell>
@@ -351,6 +354,7 @@ export class HandleStatusPage extends LitroPage {
     return html`
       <caribou-app-shell instance=${inst}>
         <caribou-thread statusid=${id} .initial=${data}></caribou-thread>
+        <caribou-conversation slot="aside" instance=${inst} .thread=${data}></caribou-conversation>
       </caribou-app-shell>
     `
   }

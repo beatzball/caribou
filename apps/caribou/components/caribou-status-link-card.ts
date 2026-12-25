@@ -58,7 +58,7 @@ export class CaribouStatusLinkCard extends LitElement {
     .image { position: relative; flex: none; background: var(--bg-2); }
     [data-layout="large"] .image { width: 100%; aspect-ratio: var(--ar); max-height: 20rem; }
     [data-layout="compact"] .image { width: 6rem; aspect-ratio: 1; align-self: flex-start; }
-    img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+    img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; opacity: var(--caribou-picture, 1); }
     .play {
       position: absolute; inset: 0; margin: auto; width: 3rem; height: 3rem;
       display: grid; place-items: center; padding-inline-start: 0.2rem;

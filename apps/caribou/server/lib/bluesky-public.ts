@@ -6,9 +6,10 @@
 // Every fetch goes through `xrpc()`, to `BLUESKY_PUBLIC_APPVIEW` only, with
 // a fixed TTL per call and the 429 back-off (#187).
 
+import type { Status } from '@beatzball/caribou-mastodon-client'
 import { NO_UNAUTHENTICATED_NOTE } from '@beatzball/caribou-bluesky-client'
 import {
-  signedOutLabelDefs, signedOutProfilePage, signedOutThread,
+  signedOutFeed, signedOutLabelDefs, signedOutProfilePage, signedOutThread,
   type LabelDefs, type SignedOutCall, type SignedOutProfile, type SignedOutSource, type SignedOutTab, type SignedOutThread,
 } from '@beatzball/caribou-bluesky-client/moderation'
 import { isValidDid, isValidHandle, isValidRecordKey } from '@beatzball/caribou-bluesky-client/syntax'
@@ -59,6 +60,7 @@ export const BLUESKY_TTL: Record<SignedOutCall, number> = {
   thread: TTL.BLUESKY_THREAD,
   // Only the browser asks for these lists today.
   follows: TTL.BLUESKY_PROFILE,
+  feed: TTL.POPULAR,
   labelDefs: TTL.BLUESKY_LABEL_DEFS,
 }
 
@@ -163,4 +165,12 @@ export function fetchBlueskyProfilePage(
 /** A post and its thread, signed out. Throws when the post is not there. */
 export function fetchBlueskyThread(actor: string, rkey: string): Promise<BlueskyThread> {
   return signedOutThread(SOURCE, actor, rkey)
+}
+
+// Bluesky's own Discover feed, which its app shows to a visitor.
+const DISCOVER = 'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot'
+
+/** The Discover feed, signed out. */
+export function fetchDiscoverFeed(limit: number): Promise<Status[]> {
+  return signedOutFeed(SOURCE, DISCOVER, limit)
 }

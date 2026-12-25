@@ -52,6 +52,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { keys: ['b'], label: 'Boost' },
       { keys: ['r'], label: 'Reply' },
       { keys: ['n'], label: 'New post' },
+      { keys: ['Esc'], label: 'In a conversation: show everyone again' },
     ],
   },
   {

@@ -14,6 +14,11 @@ describe('caribou-app-shell SSR', () => {
     expect(out).toContain('<p>page body</p>')
   })
 
+  it('gives the page a place in the right rail', async () => {
+    const out = await ssr(html`<caribou-app-shell></caribou-app-shell>`)
+    expect(out).toMatch(/<slot name="aside"><\/slot><\/caribou-right-rail>/)
+  })
+
   it('passes the instance down to the right rail', async () => {
     const out = await ssr(html`<caribou-app-shell instance="example.social"></caribou-app-shell>`)
     expect(out).toMatch(/Signed in to <strong><!--lit-part-->example\.social/)

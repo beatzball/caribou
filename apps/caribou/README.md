@@ -64,6 +64,28 @@ removes the link when the reader goes to another page: a phone's Share uses it.
 `public/robots.txt` lets crawlers in, but not to the API, sign-in, search or
 the older pages of a list, which each cost a request to another server.
 
+## The front page
+
+`/` shows the sign-in and, below it, up to six popular public posts. The
+server chooses them (`server/lib/front-posts.ts`), and every visitor gets the
+same ones: nothing about the reader is read or sent.
+
+1. **Sources.** `trends/statuses` of `FRONT_PAGE_SERVER` (docs/deploy.md) and
+   Bluesky's Discover feed. Three of each, one after the other. When one list
+   is short or missing, the other fills it up. The page names both sources.
+2. **Left out:** a post with a content warning, marked sensitive, a reply or a
+   boost, or not public; a Mastodon author with `noindex`, `indexable: false`
+   or `discoverable: false`; any Bluesky label on the post or its author,
+   which includes `!no-unauthenticated`. A quoted post follows the same rule.
+   Also a post with a field that is not what it should be, and only that post.
+3. **Time.** A page never waits for a list (`server/lib/front-lists.ts`). The
+   lists load when the server starts. A visit after 5 minutes asks for a new
+   one in the background, and shows the last one until it comes, for an hour
+   at most. After a failure, no request for one minute.
+4. **No list (yet):** the page has only the sign-in, and no error.
+5. A post is plain text with one still picture and a link to its page in
+   Caribou (`caribou-front-posts.ts`). It is not a full card, so `/` stays small.
+
 ## Pictures
 
 `picture(name)` in `components/_picture.ts` is a drawing for a state with
@@ -118,6 +140,33 @@ or closes a menu does only that. Ctrl, Cmd or the middle button opens a new
 tab. A new control in the post's body that is not a link or a button goes in
 `OWN_MEANING` there. A component with a popover calls `watchPopovers`
 (`components/_open-popovers.ts`), so that a press knows one is open.
+
+## In this conversation
+
+`<caribou-conversation>` in the side bar of a thread (1024 px and wider)
+lists the people in it. The page puts it in the shell's `aside` slot.
+
+1. It uses the thread that is already loaded. It makes no request.
+2. It lists the authors of the posts on screen. A post that is hidden,
+   covered or waits for a check names nobody: each card says whose post it
+   shows (`shownAuthor`), and the thread tells the list. Before that the
+   server's list shows, behind the same veil as the posts.
+3. The list changes only when the reader chooses, or when the thread itself
+   changes. It never follows the scroll. It stays in reach, so a choice can
+   be ended from anywhere. One person alone makes no list. A long thread
+   shows eight people first.
+4. Choosing a person dims the posts of the others. Dimmed text takes `--fg-muted`,
+   so it stays at 4.5:1; links in a post's text keep their color. Only
+   pictures fade (`--caribou-picture`). Never dim with `opacity` on text. The chosen
+   posts have a line at their edge, so color is not the only sign. Nothing
+   moves.
+5. Choosing the person again, or Escape, ends it. Escape does nothing here
+   while the reader types, or while a menu or a dialog is open. The start and
+   the end of a choice are announced.
+6. It says when replies can be missing: the thread started on another server,
+   or the post counts more replies than there are.
+7. The choice lives in `_conversation.ts`, one for each app shell. It ends
+   when the reader leaves the thread, and is never stored.
 
 ## Conventions
 
