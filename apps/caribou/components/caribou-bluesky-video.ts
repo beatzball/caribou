@@ -43,7 +43,7 @@ export class CaribouBlueskyVideo extends LitElement {
       overflow: hidden; border-radius: var(--radius-md); background: var(--bg-2);
     }
     .poster { position: absolute; inset: 0; display: block; }
-    img, video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+    img, video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; opacity: var(--caribou-picture, 1); }
     video { background: #000; }
     .play {
       position: absolute; inset: 0; margin: auto; width: 3.5rem; height: 3.5rem;

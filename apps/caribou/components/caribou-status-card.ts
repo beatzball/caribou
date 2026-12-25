@@ -36,6 +36,7 @@ import { spaClick } from './_spa-link.js'
 import { tagPath } from './_tag-path.js'
 import { blueskyTagPathOf, hashtagOf, sameUrl } from './_post-links.js'
 import { threadTitleName } from './_route-title.js'
+import type { ShownAuthor } from './_conversation.js'
 import { mastodonLinkText } from './_shared-styles.js'
 import './caribou-icon.js'
 import './caribou-icon-button.js'
@@ -258,7 +259,7 @@ export class CaribouStatusCard extends LitElement {
     }
     .author img {
       position: absolute; inset-inline-start: 0; top: 0;
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-md); opacity: var(--caribou-picture, 1);
     }
     .author img.round { border-radius: 50%; }
     .body { min-width: 0; }
@@ -520,6 +521,9 @@ export class CaribouStatusCard extends LitElement {
   private coverIsUnchecked = false
   // Set by render(), read by updated(): the post itself is on screen.
   private renderedPost = false
+  /** Whose post is on screen: null while the card is hidden, covered or waits for a check. */
+  shownAuthor: ShownAuthor | null = null
+  private renderedAuthor: ShownAuthor | null = null
   // Set by render(), read by updated(): the host is hidden.
   private hiddenNow = false
 
@@ -714,6 +718,12 @@ export class CaribouStatusCard extends LitElement {
     // its cover.
     const veiled = this.renderedPost && (this.unchecked() || !this.blueskySettled)
     this.style.setProperty('--caribou-reader-veil', veiled ? 'hidden' : 'visible')
+    // The thread's list of people follows what the cards show.
+    const author = veiled ? null : this.renderedAuthor
+    const before = this.shownAuthor
+    if (author?.account === before?.account && author?.blurred === before?.blurred) return
+    this.shownAuthor = author
+    this.dispatchEvent(new Event('caribou:shown-author', { bubbles: true }))
   }
 
   // The instance the shown post came from, the same order `profileHref`
@@ -1434,6 +1444,7 @@ export class CaribouStatusCard extends LitElement {
     const s = this.status
     this.hiddenNow = false
     this.renderedPost = false
+    this.renderedAuthor = null
     if (!s) return nothing
     if (this.deleted) {
       // The post the reader opened stays, as a note; any other card goes.
@@ -1615,6 +1626,7 @@ export class CaribouStatusCard extends LitElement {
     const video = !!linkCard && !!display.bluesky && linkCard.type === 'video' && !!httpUrl(linkCard.embedUrl)
     const playable = video && !imagesHidden
     const avatarBlurred = uiOf(mod, 'avatar')?.blur === true
+    this.renderedAuthor = { account: display.account, blurred: avatarBlurred }
     // Permalink: anchor on the timestamp, not the whole article — wrapping the
     // <article> would put the post-content links (hashtags, mentions, external
     // urls) inside an <a>, and the HTML parser closes the outer anchor when
