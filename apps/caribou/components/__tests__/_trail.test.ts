@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Status } from '@beatzball/caribou-mastodon-client'
-import { TRAIL_MAX, trailPlaces, trailPrints } from '../_trail.js'
+import { TRAIL_MAX, trailLabels, trailPlaces, trailPrints } from '../_trail.js'
 
 const MIN = 60_000
 // Local time: the hours of the groups are the reader's.
@@ -33,6 +33,16 @@ describe('trailPrints', () => {
     }
   })
 
+  it('a busy hour is cut in shorter times', () => {
+    // 46 posts, one a minute: 12:00 and then 11:59 to 11:15.
+    expect(trailPrints(every(46, 1), TRAIL_MAX).map((p) => p.count)).toEqual([1, 5, 5, 5, 5, 5, 5, 5, 5, 5])
+    // 100 posts in one minute have no times to go by.
+    const prints = trailPrints(every(100, 0.005), TRAIL_MAX)
+    expect(prints.length).toBeGreaterThan(20)
+    expect(prints.length).toBeLessThanOrEqual(TRAIL_MAX)
+    expect(total(prints)).toBe(100)
+  })
+
   it('a post out of its time does not move the line back and forth', () => {
     expect(trailPrints(posts([0, 500, 10, 20]), 9).map((p) => (NOON - p.at) / MIN)).toEqual([0, 10, 10, 20])
   })
@@ -53,5 +63,32 @@ describe('trailPlaces', () => {
   it('posts of one time do not break it', () => {
     expect(places([5, 5])).toEqual([0, 10])
     expect(places([5])).toEqual([0])
+  })
+})
+
+describe('trailLabels', () => {
+  const labels = (minutesAgo: number[], bottom = 800, today = NOON) => {
+    const prints = trailPrints(posts(minutesAgo), 99)
+    const places = trailPlaces(prints, 0, bottom, 16)
+    return [...trailLabels(prints, places, today)].sort((a, b) => a[0] - b[0]).map(([i, kind]) => ({ i, kind, y: places[i]! }))
+  }
+  const apart = (list: { y: number }[]) => Math.min(...list.slice(1).map((l, i) => l.y - list[i]!.y))
+
+  it('many prints get about one time for each 100 px', () => {
+    const list = labels(Array.from({ length: 40 }, (_, i) => i * 17))
+    expect(list.length).toBeGreaterThan(4)
+    expect(list.length).toBeLessThan(10)
+    expect(apart(list)).toBeGreaterThanOrEqual(100)
+  })
+
+  it('the first print of a new day always has one, and none is closer than 40 px', () => {
+    // An hour apart, from noon: midnight is print 12, so 11 PM (13) is the day before.
+    const list = labels(Array.from({ length: 40 }, (_, i) => i * 60))
+    expect(list.filter((l) => l.kind === 'day').map((l) => l.i)).toEqual([13, 37])
+    expect(apart(list)).toBeGreaterThanOrEqual(40)
+  })
+
+  it('names the day at the top when the newest post is not from today', () => {
+    expect(labels([0, 200], 800, NOON + 864e5)[0]).toMatchObject({ i: 0, kind: 'day' })
   })
 })

@@ -32,6 +32,8 @@ export interface FeedOpts {
   newest?: number
   /** When post `id` was made (epoch ms). */
   at?: (id: number) => number
+  /** What is different in post `id`. */
+  post?: (id: number) => Record<string, unknown>
 }
 
 export function status(id: number, at: number) {
@@ -50,7 +52,7 @@ export async function homeFeed(page: Page, opts: FeedOpts = {}) {
   const start = Date.now()
   const feed = { newest: opts.newest ?? NEWEST, requests: 0 }
   const at = opts.at ?? ((id: number) => start - (NEWEST - id) * 10 * 60_000)
-  const post = (id: number) => status(id, at(id))
+  const post = (id: number) => ({ ...status(id, at(id)), ...opts.post?.(id) })
   await page.route('**/avatar-*.svg', (route) => {
     const n = Number(/avatar-(\d)/.exec(route.request().url())![1])
     return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${COLORS[n]}"/><circle cx="4" cy="4" r="2" fill="#fff" opacity=".8"/></svg>` })
