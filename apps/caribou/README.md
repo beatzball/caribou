@@ -182,7 +182,8 @@ release on the router's copy make no click. A head script
    generic List title. Server and client share the guard for naming a
    Bluesky thread: both its content and profile decisions must permit it.
    Cards mark permitted author names with `data-title-name`, derived from the
-   same status on server and first client render. Title startup reads only
+   same status on server and first client render, and after that from the live
+   moderation the card's covers use. Title startup reads only
    that rendered marker, even before lazy page/card elements upgrade.
    Only the connected, visible page for the current address may refine its title; a late answer from a
    departed or hidden page cannot overwrite it. The title is ready before the
@@ -262,6 +263,9 @@ direct post is a 404 there, and private replies are missing.
    (`ThreadStore.readAsReader`), and private replies join in their place. That
    is one request per page load; a revisit asks when the last read is older
    than `READER_READ_MS` or failed. If the read fails, the public thread stays.
+   A kept thread with no page data (a private post, on Back or Forward) asks
+   for the post again too (`ThreadStore.readAgain`): a post that is gone says
+   so, and any other failure keeps the copy.
 4. **Only the context failed.** The page data has `contextFailed`. The reader's
    client reads it; anyone else gets "Could not load the rest of this thread."
    with a Retry that reloads the page. The page cache does not keep such a page.

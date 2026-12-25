@@ -99,7 +99,7 @@ const POSTS: Record<string, ReturnType<typeof status>> = {
 const reply = (to: string) => status('reply-1', 'a reply for you', { in_reply_to_id: to, visibility: 'private' })
 
 /** The reader's server as the browser sees it. Returns the ids it was asked for, with no token or with one. */
-async function homeServer(page: Page) {
+async function homeServer(page: Page, state: { gone?: boolean; expired?: boolean; contextDown?: boolean } = {}) {
   const asked: { path: string; token: string | null }[] = []
   await page.route('https://example.social/**', (route) => {
     const req = route.request()
@@ -109,11 +109,15 @@ async function homeServer(page: Page) {
     const url = new URL(req.url())
     const token = req.headers()['authorization'] ?? null
     asked.push({ path: url.pathname, token })
+    if (state.expired) return json(401, { error: 'The access token was revoked' })
     if (token !== 'Bearer TOKEN') return json(404, { error: 'Record not found' })
     if (url.pathname === '/api/v1/statuses') {
       return json(200, url.searchParams.getAll('id[]').flatMap((id) => POSTS[id] ?? []))
     }
+    if (url.pathname === '/api/v1/timelines/home') return json(200, state.gone ? [] : [POSTS['private-1']])
     const m = /^\/api\/v1\/statuses\/([^/]+)(\/context)?$/.exec(url.pathname)
+    if (m && state.gone) return json(404, { error: 'Record not found' })
+    if (m?.[2] && state.contextDown) return json(500, { error: 'down' })
     if (m && POSTS[m[1]!]) return json(200, m[2] ? { ancestors: [], descendants: [reply(m[1]!)] } : POSTS[m[1]!])
     return json(m ? 404 : 200, m ? { error: 'Record not found' } : [])
   })
@@ -233,6 +237,110 @@ test('an account on another server: its token is never sent to the page\'s serve
   await expect(page.getByRole('alert')).toContainText('Caribou could not read this post from example.social.')
   expect(asked).toEqual([])
   expect(elsewhere.filter((p) => p.includes('/statuses'))).toEqual([])
+})
+
+const PRIVATE = '/@bob@example.social/private-1'
+
+test('signed in: a private post opened from Home, then Back and Forward; once deleted, Forward says so', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page)
+  const state: { gone?: boolean } = {}
+  await homeServer(page, state)
+  await page.goto(`${base}/home`)
+  await settled(page)
+  // Gone on a full page load.
+  await page.evaluate(() => { (window as unknown as { samePage: boolean }).samePage = true })
+  await page.locator('caribou-status-card').filter({ hasText: 'for followers only' }).locator('.permalink time').click()
+  await expect(page).toHaveURL(new RegExp(`${PRIVATE}`))
+  await expect(cards(page)).toHaveCount(2)
+  await expect(cards(page).nth(0)).toContainText('for followers only')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/home$/)
+  await settled(page)
+  await page.goForward()
+  await expect(cards(page)).toHaveCount(2)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/home$/)
+  await settled(page)
+  state.gone = true
+  // Past `READER_READ_MS`, without the wait.
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 11_000 })
+  await page.goForward()
+  await expect(page.locator('caribou-thread').getByRole('alert')).toContainText('This post is not available.')
+  await expect(cards(page)).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true)
+})
+
+/** Bob, whose token may read the posts, and Carol, whose token may not. */
+async function signInTwo(page: Page, active: 'bob' | 'carol') {
+  const carol = { ...BOB, id: 'c1', username: 'carol', acct: 'carol', display_name: 'Carol Example' }
+  await page.addInitScript(([accounts, name]) => {
+    localStorage.setItem('caribou.users', JSON.stringify(accounts.map(([account, token]) => {
+      const userKey = `${account.username}@example.social`
+      return [userKey, { userKey, server: 'example.social', token, vapidKey: '', account, createdAt: 1 }]
+    })))
+    localStorage.setItem('caribou.activeUserKey', JSON.stringify(`${name}@example.social`))
+  }, [[[BOB, 'TOKEN'], [carol, 'OTHER']] as const, active] as const)
+}
+
+test('two accounts on the same server: only the active one\'s token reads, also on Back and Forward', async ({ page, context }) => {
+  await withInstance(context)
+  await signInTwo(page, 'bob')
+  const asked = await homeServer(page)
+  const reads = () => asked.filter((a) => a.path.startsWith('/api/v1/statuses/private-1'))
+  await page.goto(`${base}/home`)
+  await settled(page)
+  await page.locator('caribou-status-card').filter({ hasText: 'for followers only' }).locator('.permalink time').click()
+  await expect(cards(page)).toHaveCount(2)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/home$/)
+  await settled(page)
+  asked.length = 0
+  // Past `READER_READ_MS`, without the wait.
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 11_000 })
+  await page.goForward()
+  await expect(cards(page)).toHaveCount(2)
+  await expect.poll(() => reads().map((a) => a.path).sort())
+    .toEqual(['/api/v1/statuses/private-1', '/api/v1/statuses/private-1/context'])
+  expect(asked.every((a) => a.token === 'Bearer TOKEN')).toBe(true)
+})
+
+test('a second account that may not read the post gets the message, not the first one\'s copy', async ({ page, context }) => {
+  await withInstance(context)
+  await signInTwo(page, 'carol')
+  const asked = await homeServer(page)
+  await page.goto(`${base}${PRIVATE}`)
+  await settled(page)
+  await expect(page.locator('caribou-thread').getByRole('alert')).toContainText('This post is not available.')
+  const reads = asked.filter((a) => a.path.includes('private-1'))
+  expect(reads.length).toBeGreaterThan(0)
+  expect(reads.every((a) => a.token === 'Bearer OTHER')).toBe(true)
+})
+
+test('an expired token: the session ends at the front page, with no error page or Loading… left', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page)
+  const asked = await homeServer(page, { expired: true })
+  await page.goto(`${base}${PRIVATE}`)
+  await expect(page).toHaveURL(`${base}/`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.locator('caribou-thread')).toHaveCount(0)
+  expect(asked.some((a) => a.token === 'Bearer TOKEN')).toBe(true)
+})
+
+test('signed in: Retry of a failed reply read brings the replies, and keeps the post', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page)
+  const state = { contextDown: true }
+  await homeServer(page, state)
+  await page.goto(`${base}${PRIVATE}`)
+  await settled(page)
+  await expect(cards(page)).toHaveCount(1)
+  await expect(page.locator('caribou-thread').getByRole('alert')).toHaveText('Could not load the rest of this thread.')
+  state.contextDown = false
+  await page.locator('caribou-thread').getByRole('button', { name: 'Retry' }).click()
+  await expect(cards(page)).toHaveCount(2)
+  await expect(page.locator('caribou-thread').getByRole('alert')).toHaveCount(0)
 })
 
 test.describe('without JavaScript', () => {

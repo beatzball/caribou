@@ -127,8 +127,10 @@ export class CaribouThread extends LitElement {
   // `initial` instead.
   @state() private post: AsyncState<Status> = { status: 'idle' }
   @state() private context: AsyncState<ThreadContext> = { status: 'idle' }
-  // While a Retry runs, the button the reader pressed stays.
-  @state() private retrying = false
+  // The halves a Retry asked for again, each until it ends: its alert stays
+  // empty and its button busy. A half that never failed only loads.
+  @state() private retryingPost = false
+  @state() private retryingContext = false
 
   private store: ThreadStore | null = null
   private dispose: (() => void) | null = null
@@ -177,8 +179,9 @@ export class CaribouThread extends LitElement {
         this.readForReader(this.initial)
       }
       // A Mastodon thread the server could not read (a private post): the
-      // reader's client is the only one that can bring its new replies.
-      if (!this.initial && client?.capabilities.network === 'mastodon') void kept.readAsReader()
+      // reader's client is the only one that can bring its new replies, or
+      // say that the post is gone.
+      if (!this.initial && client?.capabilities.network === 'mastodon') void kept.readAgain()
     } else if (this.initial) {
       // A store seeded with the thread never touches the client, so a
       // signed-out reader gets a working thread too.
@@ -216,12 +219,26 @@ export class CaribouThread extends LitElement {
     this.dispose = effect(() => {
       this.post = store.focused.value
       this.context = store.context.value
+      if (this.post.status !== 'loading') this.retryingPost = false
+      if (this.context.status !== 'loading') this.retryingContext = false
     })
   }
 
-  private onRetry = async (e: Event) => {
+  // The Retry button goes when its half of the thread comes. Focus on it must
+  // not fall to the page; a reader who moved on meanwhile keeps their place.
+  protected override update(changed: PropertyValues<this>) {
+    const focused = this.shadowRoot?.activeElement
+    const button = focused?.matches('[data-action="retry"]') ? focused : null
+    super.update(changed)
+    if (!button || button.isConnected) return
+    const list = this.renderRoot.querySelector('ul')
+    list?.setAttribute('tabindex', '-1')
+    list?.focus({ preventScroll: true })
+  }
+
+  private onRetry = () => {
     const store = this.store
-    if (!store || this.retrying) return
+    if (!store) return
     // The server's own read failed, and no account here may ask that server
     // by its ids: the page has to ask again. Or the account changed: the
     // store's client is the earlier account's.
@@ -229,36 +246,28 @@ export class CaribouThread extends LitElement {
       window.location.reload()
       return
     }
-    const button = e.currentTarget as HTMLElement
-    const hadFocus = this.shadowRoot?.activeElement === button
-    this.retrying = true
-    try {
-      await store.load()
-    } finally {
-      this.retrying = false
-    }
-    await this.updateComplete
-    // The button is gone when it worked. Focus must not fall to the page,
-    // but a reader who moved on meanwhile keeps their place.
-    if (!hadFocus || button.isConnected || (document.activeElement ?? document.body) !== document.body) return
-    const list = this.renderRoot.querySelector('ul')
-    list?.setAttribute('tabindex', '-1')
-    list?.focus()
+    const failedPost = store.focused.peek().status === 'error'
+    const failedContext = store.context.peek().status === 'error'
+    void store.load()
+    this.retryingPost ||= failedPost
+    this.retryingContext ||= failedContext
   }
 
   // The alert is empty while a Retry runs, so the same message is announced
   // again when it fails again (as in `caribou-timeline`).
-  private renderFailed(text: string) {
+  private renderFailed(text: string, busy: boolean) {
     return html`<div class="failed"><div role="alert">${text}</div>
-      <caribou-button variant="secondary" data-action="retry" ?loading=${this.retrying}
+      <caribou-button variant="secondary" data-action="retry" ?loading=${busy}
         @click=${this.onRetry}>Retry</caribou-button></div>`
   }
 
   // What stands in for a half of the thread that is not ready.
-  private renderPending(part: AsyncState<unknown>, loading: string, failed: (error: CaribouError) => string) {
+  private renderPending(
+    part: AsyncState<unknown>, retrying: boolean, loading: string, failed: (error: CaribouError) => string,
+  ) {
     if (part.status === 'ready') return nothing
-    if (part.status === 'error') return this.renderFailed(this.retrying ? '' : failed(part.error))
-    return this.retrying ? this.renderFailed('') : html`<div class="loading">${loading}</div>`
+    if (part.status === 'error') return this.renderFailed(failed(part.error), false)
+    return retrying ? this.renderFailed('', true) : html`<div class="loading">${loading}</div>`
   }
 
   // The server's render of a thread whose context it could not read, and the
@@ -275,7 +284,7 @@ export class CaribouThread extends LitElement {
       ? { status: 'ready', data: this.initial } : this.context
     const later = this.context.status === 'idle' && this.initial?.contextFailed === true
     if (post.status !== 'ready') {
-      return html`<div><h1 class="reading-heading">Thread</h1>${this.renderPending(post, 'Loading…', postErrorText)}${
+      return html`<div><h1 class="reading-heading">Thread</h1>${this.renderPending(post, this.retryingPost, 'Loading…', postErrorText)}${
         // The page's words for a post nobody could read: where else it may be.
         post.status === 'error' ? html`<slot name="failed"></slot>` : nothing}</div>`
     }
@@ -296,7 +305,7 @@ export class CaribouThread extends LitElement {
           ></li>`)}
         </ul>
         ${later ? this.renderContextLater()
-          : this.renderPending(context, 'Loading the rest of the thread…', () => CONTEXT_FAILED)}
+          : this.renderPending(context, this.retryingContext, 'Loading the rest of the thread…', () => CONTEXT_FAILED)}
       </div>
     `
   }
