@@ -322,9 +322,11 @@ class LoopbackHostError extends Error {}
 /**
  * Starts a Bluesky sign-in for what the reader typed. Resolves only when it
  * failed (with the reader-facing message); on success the page navigates
- * to the authorization server.
+ * to the authorization server. After `signal` aborts, it never navigates.
  */
-export async function startBlueskySignIn(input: string): Promise<string> {
+export async function startBlueskySignIn(
+  input: string, opts: { signal?: AbortSignal; navigate?: (url: string) => void } = {},
+): Promise<string> {
   let mod: BlueskyBrowser | undefined
   try {
     // The loopback client's redirect goes to 127.0.0.1, and site storage is
@@ -334,10 +336,10 @@ export async function startBlueskySignIn(input: string): Promise<string> {
     }
     mod = await load()
     const oauth = await oauthClient(mod)
-    await mod.beginSignIn(oauth, input, { handleResolver: blueskyOAuthConfig(location.origin).handleResolver })
+    await mod.beginSignIn(oauth, input, { ...opts, handleResolver: blueskyOAuthConfig(location.origin).handleResolver })
     return await new Promise<never>(() => {})
   } catch (err) {
-    console.warn('[caribou] Bluesky sign-in did not start', err)
+    if (!opts.signal?.aborted) console.warn('[caribou] Bluesky sign-in did not start', err)
     return signInErrorMessage(err, mod)
   }
 }

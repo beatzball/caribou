@@ -108,6 +108,18 @@ describe('createHandleResolver', () => {
     await expect(createHandleResolver(d).resolve('alice.example.com')).resolves.toBeNull()
   })
 
+  it('find: a 404 is a sure no; a refusal, a failure and the deadline are not; each is kept as before', async () => {
+    for (const [status, want] of [[404, null], [403, undefined], [503, undefined]] as const) {
+      const d = deps({ transport: vi.fn<Transport>(async () => ({ status, body: '' }) as never) })
+      const r = createHandleResolver(d)
+      expect(await r.find('alice.example.com')).toBe(want)
+      expect(await r.resolve('alice.example.com')).toBeNull()
+      expect(d.transport).toHaveBeenCalledTimes(1)
+    }
+    const down = createHandleResolver(deps({ transport: vi.fn<Transport>(async () => { throw new Error('reset') }) }))
+    expect(await down.find('alice.example.com')).toBeUndefined()
+  })
+
   it('gives no answer when the host resolves to a private address', async () => {
     let n = 0
     const d = deps({ lookup: vi.fn<LookupFn>(async () => (++n === 1 ? [{ address: '127.0.0.1', family: 4 }] : [{ address: '93.184.215.14', family: 4 }])) })

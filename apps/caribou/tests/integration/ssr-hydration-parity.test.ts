@@ -74,11 +74,12 @@ describe('hydration parity — the server renders no client-only state', () => {
     expect(out).not.toContain('role="alert"')
   })
 
-  it('instance picker renders the idle form', async () => {
-    const out = await ssrMarkup(html`<caribou-instance-picker></caribou-instance-picker>`)
-    expect(out).toContain('<label for="server">Your Mastodon instance</label>')
-    expect(out).toMatch(/<input id="server" name="server" type="text"/)
-    expect(out).toContain('Sign in')
+  it('the sign-in form renders idle, and says what to do without JavaScript', async () => {
+    const out = await ssrMarkup(html`<caribou-signin-form></caribou-signin-form>`)
+    expect(out).toContain('<label for="account">Your handle, or your server</label>')
+    expect(out).toMatch(/<input id="account" type="text"/)
+    expect(out).toContain('Continue')
+    expect(out).toContain('To sign in, turn on JavaScript.')
     expect(out).not.toContain('Connecting')
     expect(out).not.toMatch(/<button[^>]*\sdisabled/)
     expect(out).not.toContain('role="alert"')

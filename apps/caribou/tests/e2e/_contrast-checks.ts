@@ -67,7 +67,7 @@ export function contrastChecks() {
             const check = kind === 'placeholders'
               ? (target: ReturnType<typeof page.locator>) => expectText(target, '::placeholder')
               : expectBoundary
-            const signin = await mount(page, network === 'mastodon' ? 'caribou-instance-picker' : 'caribou-bluesky-signin')
+            const signin = await mount(page, 'caribou-signin-form')
             await check(signin.locator('input'))
             if (kind === 'boundaries') {
               for (const surface of ['--bg-1', '--bg-2']) {

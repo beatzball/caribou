@@ -5,7 +5,7 @@ import { activeUser, userName, type UserSession } from '@beatzball/caribou-state
 import { boxReset } from './_shared-styles.js'
 import { spaClick } from './_spa-link.js'
 import './caribou-error-banner.js'
-import './caribou-signin-panels.js'
+import { signinLeaving } from './caribou-signin-form.js'
 
 /**
  * "You are signed in as @bob@two.example." Only the active account; the
@@ -78,14 +78,18 @@ export class CaribouLanding extends LitElement {
     this.signedOut = active === null
   }
 
+  // A full page load takes the place of the other server's page, when that
+  // one is on its way already.
+  private onCancel = (e: MouseEvent) => { if (!signinLeaving()) spaClick(e) }
+
   override render() {
     if (!this.add || this.signedOut) {
       return html`
         <main>
           <h1><img src="/logo.png" alt="" width="48" height="48" />Caribou</h1>
-          <p>A Mastodon and Bluesky client. Pick a network to sign in.</p>
+          <p>A Mastodon and Bluesky client. Sign in with the account you have.</p>
           <caribou-error-banner></caribou-error-banner>
-          <caribou-signin-panels></caribou-signin-panels>
+          <caribou-signin-form></caribou-signin-form>
         </main>
       `
     }
@@ -95,8 +99,8 @@ export class CaribouLanding extends LitElement {
         <p>Sign in to another account.</p>
         <p class="who" title=${this.who || nothing}>${this.who || nothing}</p>
         <caribou-error-banner></caribou-error-banner>
-        <caribou-signin-panels add></caribou-signin-panels>
-        <p class="cancel"><a href="/home" @click=${spaClick}>Cancel</a></p>
+        <caribou-signin-form add></caribou-signin-form>
+        <p class="cancel"><a href="/home" @click=${this.onCancel}>Cancel</a></p>
       </main>
     `
   }

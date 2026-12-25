@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OAuthClient, SessionGetter, TokenRefreshError, TokenRevokedError, requestLocalLock, type OAuthSession } from '@atproto/oauth-client-browser'
 import {
   beginSignIn, completeSignIn, parseSignInInput, restoreClient, signOut, resolveHandle, notifySessionDeleted, NoCallbackParams, SignInCancelled, ForeignCallback,
@@ -84,37 +84,58 @@ describe('resolveHandle', () => {
 })
 
 describe('beginSignIn', () => {
-  it('a handle: resolves it, and puts the expected DID in the state', async () => {
-    const signIn = vi.fn(async () => undefined as never)
-    await beginSignIn({ signIn }, 'alice.example.com', { handleResolver: RESOLVER, fetch: resolverFetch(ALICE), indexedDB: okIdb() })
-    expect(signIn).toHaveBeenCalledWith(ALICE, { scope: BLUESKY_SCOPE, state: JSON.stringify({ input: 'alice.example.com', expected: ALICE }) })
+  const URL_ = new URL('https://auth.example.com/authorize?request_uri=x')
+  const fake = () => ({ authorize: vi.fn(async () => URL_), abortRequest: vi.fn(async () => {}) })
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('a handle: resolves it, puts the expected DID in the state, and goes there', async () => {
+    const oauth = fake(), navigate = vi.fn()
+    void beginSignIn(oauth, 'alice.example.com', { handleResolver: RESOLVER, fetch: resolverFetch(ALICE), indexedDB: okIdb(), navigate }).catch(() => {})
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(URL_.href))
+    expect(oauth.authorize).toHaveBeenCalledWith(ALICE, { scope: BLUESKY_SCOPE, state: JSON.stringify({ input: 'alice.example.com', expected: ALICE }) })
+    expect(oauth.abortRequest).not.toHaveBeenCalled()
   })
 
   it('a PDS host: no expected DID', async () => {
-    const signIn = vi.fn(async () => undefined as never)
-    await beginSignIn({ signIn }, 'https://pds.example.com', { handleResolver: RESOLVER, indexedDB: okIdb() })
-    expect(signIn).toHaveBeenCalledWith('https://pds.example.com', { scope: BLUESKY_SCOPE, state: JSON.stringify({ input: 'https://pds.example.com' }) })
+    const oauth = fake(), navigate = vi.fn()
+    void beginSignIn(oauth, 'https://pds.example.com', { handleResolver: RESOLVER, indexedDB: okIdb(), navigate }).catch(() => {})
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled())
+    expect(oauth.authorize).toHaveBeenCalledWith('https://pds.example.com', { scope: BLUESKY_SCOPE, state: JSON.stringify({ input: 'https://pds.example.com' }) })
   })
 
   it('Back from the authorization page is a cancel, not a bad handle', async () => {
-    const signIn = vi.fn(async () => { throw new Error('User navigated back') })
-    await expect(beginSignIn({ signIn }, 'alice.example.com', { handleResolver: RESOLVER, fetch: resolverFetch(ALICE), indexedDB: okIdb() }))
+    const oauth = fake(), navigate = vi.fn()
+    const done = beginSignIn(oauth, 'https://pds.example.com', { handleResolver: RESOLVER, indexedDB: okIdb(), navigate })
+    const refused = expect(done).rejects.toBeInstanceOf(SignInCancelled)
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(5_000)
+    await refused
+    expect(oauth.abortRequest).toHaveBeenCalledWith(URL_)
+  })
+
+  it('stopped while the server answers: never navigates, and takes the request back', async () => {
+    const ctl = new AbortController(), navigate = vi.fn(), oauth = fake()
+    oauth.authorize.mockImplementation(async () => { ctl.abort(); return URL_ })
+    await expect(beginSignIn(oauth, 'https://pds.example.com', { handleResolver: RESOLVER, indexedDB: okIdb(), navigate, signal: ctl.signal }))
       .rejects.toBeInstanceOf(SignInCancelled)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(oauth.abortRequest).toHaveBeenCalledWith(URL_)
   })
 
   it('no site storage: says so and sends nothing', async () => {
-    const signIn = vi.fn()
+    const oauth = fake()
     const doFetch = vi.fn() as unknown as typeof fetch
-    await expect(beginSignIn({ signIn }, 'alice.example.com', { handleResolver: RESOLVER, fetch: doFetch, indexedDB: brokenIdb() }))
+    await expect(beginSignIn(oauth, 'alice.example.com', { handleResolver: RESOLVER, fetch: doFetch, indexedDB: brokenIdb() }))
       .rejects.toBeInstanceOf(StorageUnavailable)
-    expect(signIn).not.toHaveBeenCalled()
+    expect(oauth.authorize).not.toHaveBeenCalled()
     expect(doFetch).not.toHaveBeenCalled()
   })
 
   it('bad input sends nothing', async () => {
-    const signIn = vi.fn()
-    await expect(beginSignIn({ signIn }, 'nope', { handleResolver: RESOLVER, indexedDB: okIdb() })).rejects.toBeInstanceOf(InvalidSignInInput)
-    expect(signIn).not.toHaveBeenCalled()
+    const oauth = fake()
+    await expect(beginSignIn(oauth, 'nope', { handleResolver: RESOLVER, indexedDB: okIdb() })).rejects.toBeInstanceOf(InvalidSignInInput)
+    expect(oauth.authorize).not.toHaveBeenCalled()
   })
 })
 
@@ -528,8 +549,10 @@ describe('signOut', () => {
     await getter.setStored(ALICE as never, stored0('2999-01-01T00:00:00.000Z') as never)
     expect(map.has(ALICE)).toBe(false)
     // beginSignIn for this DID takes it out of the set.
-    const signIn = vi.fn(async () => undefined as never)
-    await beginSignIn({ signIn }, ALICE, { handleResolver: RESOLVER, indexedDB: okIdb() })
+    const navigate = vi.fn()
+    void beginSignIn({ authorize: async () => new URL('https://auth.example.com/'), abortRequest: async () => {} }, ALICE,
+      { handleResolver: RESOLVER, indexedDB: okIdb(), navigate }).catch(() => {})
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled())
     await getter.setStored(ALICE as never, stored0('2999-01-01T00:00:00.000Z') as never)
     expect(map.has(ALICE)).toBe(true)
   })

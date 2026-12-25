@@ -20,7 +20,7 @@ test('the sign-in page fits at the largest step', async ({ page }) => {
   await storeTextSize(page, 'xl')
   await gotoSettled(page, '/')
   await expect(page.locator('html')).toHaveAttribute('data-text-size', 'xl')
-  await expect(page.locator('caribou-instance-picker')).toBeVisible()
+  await expect(page.locator('caribou-signin-form')).toBeVisible()
   await expectNoSidewaysScroll(page, '/')
 })
 
@@ -49,8 +49,7 @@ for (const [size, check] of [
     await signIn(page)
     const seen: string[] = []
     const opens: Array<[string, () => Promise<unknown>]> = [
-      ['sign-in, Mastodon', () => openSignin(page, 'Mastodon')],
-      ['sign-in, Bluesky', () => openSignin(page, 'Bluesky')],
+      ['sign-in', () => openSignin(page)],
       ['search', () => openPage(page, '/search?q=bob', 'caribou-search')],
       ['muted words', () => openMutedWords(page)],
       ['new list', async () => {
@@ -72,8 +71,7 @@ for (const [size, check] of [
     // The fields the issue names: search, compose, sign-in, Muted words.
     expect(seen.join('\n')).toMatch(/search-q/)
     expect(seen.join('\n')).toMatch(/compose-text/)
-    expect(seen.join('\n')).toMatch(/server/)
-    expect(seen.join('\n')).toMatch(/bsky-handle/)
+    expect(seen.join('\n')).toMatch(/caribou-signin-form account/)
     expect(seen.join('\n')).toMatch(/caribou-muted-words value/)
   })
 }

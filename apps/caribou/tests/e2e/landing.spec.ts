@@ -9,32 +9,69 @@ async function gotoSettled(page: Page, path: string) {
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
 }
 
-test('landing page renders picker', async ({ page }) => {
+test('landing page renders the sign-in form', async ({ page }) => {
   await gotoSettled(page, '/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Caribou')
-  await expect(page.getByLabel(/your mastodon instance/i)).toBeVisible()
-  await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible()
+  await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible()
 })
 
-// Bluesky is on for everyone (#169): a first visit, with nothing in
-// storage, gets the Bluesky sign-in. The server HTML already has the panels,
-// so the first client render matches it.
-test('a first-time visitor sees the Bluesky sign-in', async ({ page, request }) => {
+// The server HTML has the whole form, so the first client render matches it.
+// The page says where the reader goes next, and asks no server while they type.
+test('one field takes both networks, and says where the reader goes', async ({ page, request }) => {
   const html = await (await request.get('/')).text()
-  expect(html).toContain('<caribou-signin-panels')
-  expect(html).not.toContain('A Mastodon client. Enter your instance')
+  expect(html).toContain('<caribou-signin-form')
   await gotoSettled(page, '/')
   expect(await page.evaluate(() => localStorage.length)).toBe(0)
-  await expect(page.getByText('A Mastodon and Bluesky client. Pick a network to sign in.')).toBeVisible()
-  await page.getByRole('tab', { name: 'Bluesky' }).click()
-  await expect(page.getByLabel('Bluesky handle')).toBeVisible()
-  await expect(page.getByRole('tabpanel', { name: 'Bluesky' }).getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByText('A Mastodon and Bluesky client. Sign in with the account you have.')).toBeVisible()
+  const asked: string[] = []
+  // Not the page's own icon, which Firefox can load late.
+  page.on('request', (r) => { if (r.resourceType() === 'fetch' || r.resourceType() === 'xhr') asked.push(r.url()) })
+  const field = page.getByLabel('Your handle, or your server')
+  const button = page.locator('caribou-signin-form #go')
+  const top = (await button.boundingBox())!.y
+  await field.pressSequentially('@alice@example.social')
+  await expect(page.getByText('example.social opens, and you sign in there.')).toBeVisible()
+  await expect(button).toHaveText('Continue to example.social')
+  await expect(page.locator('caribou-signin-form').getByRole('status'))
+    .toHaveText('example.social opens, and you sign in there. Caribou does not see your password.')
+  await field.fill('alice.bsky.social')
+  await expect(page.getByText('You sign in as alice.bsky.social on Bluesky.')).toBeVisible()
+  await expect(button).toHaveText('Continue to Bluesky')
+  expect((await button.boundingBox())!.y).toBe(top)
+  expect(asked).toEqual([])
+})
+
+test('a name that can be both is checked once, on Continue; when that does not tell, the page asks', async ({ page }) => {
+  const checks: unknown[] = []
+  await page.route('**/api/signin/check', (route) => {
+    checks.push(route.request().postDataJSON())
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"mastodon":true,"bluesky":true}' })
+  })
+  let posted: unknown
+  await page.route('**/api/signin/start', (route) => {
+    posted = route.request().postDataJSON()
+    return route.fulfill({ status: 502, contentType: 'application/json', body: '{}' })
+  })
+  await gotoSettled(page, '/')
+  await page.getByLabel('Your handle, or your server').fill('example.social')
+  await page.keyboard.press('Enter')
+  const choice = page.getByRole('group', { name: 'What is example.social?' })
+  await expect(choice.getByRole('button', { name: 'My Bluesky handle' })).toBeVisible()
+  await expect(choice.getByRole('button', { name: 'My Mastodon server' })).toBeFocused()
+  expect(posted).toBeUndefined()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Continue to example.social' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('Could not reach example.social.')
+  expect(checks).toEqual([{ name: 'example.social' }])
+  expect(posted).toEqual({ server: 'example.social' })
 })
 
 // The router keeps the server's page live while it renders the client page
-// hidden, then swaps (#169). Hold the swap: a reader who picks Bluesky and
-// types a handle in that window keeps both, and the focus, after it.
-test('a tab and a handle chosen before the router swap are kept', async ({ page }) => {
+// hidden, then swaps (#169). Hold the swap: a reader who types a handle in
+// that window keeps it, and the focus, after it.
+test('a handle typed before the router swap is kept', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __held: FrameRequestCallback[]; __hold: boolean; __release(): void }
     w.__held = []
@@ -56,17 +93,15 @@ test('a tab and a handle chosen before the router swap are kept', async ({ page 
   await expect(page.locator('litro-outlet[data-litro-settled]')).toHaveCount(0)
   // Only actions with no "stable" check: Playwright waits for animation
   // frames to call an element stable, and they are held (WebKit then
-  // times out a `click()`). A click event, a focus and key presses need none.
+  // times out a `click()`). A focus and key presses need none.
   const serverPage = page.locator('litro-outlet > :first-child')
-  await serverPage.getByRole('tab', { name: 'Bluesky' }).dispatchEvent('click')
-  await serverPage.getByLabel('Bluesky handle').focus()
-  await page.keyboard.type('alice.example.com')
+  await serverPage.getByLabel('Your handle, or your server').focus()
+  await page.keyboard.type('@alice.example.com')
   await page.evaluate(() => (window as unknown as { __release(): void }).__release())
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)
-  await expect(page.getByRole('tab', { name: 'Bluesky' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByLabel('Bluesky handle')).toHaveValue('alice.example.com')
-  await expect(page.getByLabel('Bluesky handle')).toBeFocused()
+  await expect(page.getByLabel('Your handle, or your server')).toHaveValue('@alice.example.com')
+  await expect(page.getByLabel('Your handle, or your server')).toBeFocused()
 })
 
 // As `hydration-bootstrap.spec.ts`, for the landing: at the swap, the
@@ -88,20 +123,18 @@ test('the landing hydrates in place before the router swap', async ({ page }) =>
       const serverPage = outlet?.firstElementChild
       if (!outlet || !serverPage?.shadowRoot) return
       const serverMain = deep(serverPage.shadowRoot, 'main')[0]
-      const serverTabs = deep(serverPage.shadowRoot, '[role="tablist"]')[0]
+      const serverInput = deep(serverPage.shadowRoot, 'input')[0]
       new MutationObserver((records) => {
         if (!records.some((r) => [...r.removedNodes].includes(serverPage))) return
         const root = serverPage.shadowRoot!
         const mains = deep(root, 'main')
-        const tablists = deep(root, '[role="tablist"]')
+        const inputs = deep(root, 'input')
         ;(window as unknown as { __atSwap: unknown }).__atSwap = {
           mains: mains.length,
-          panels: deep(root, 'caribou-signin-panels').length,
-          tablists: tablists.length,
-          handles: deep(root, 'input[name="handle"]').length,
-          servers: deep(root, 'input[name="server"]').length,
+          forms: deep(root, 'form').length,
+          inputs: inputs.length,
           mainIsServerNode: mains[0] === serverMain,
-          tablistIsServerNode: tablists[0] === serverTabs,
+          inputIsServerNode: inputs[0] === serverInput,
           deferred: deep(root, '[defer-hydration]').map((el) => el.localName),
         }
       }).observe(outlet, { childList: true })
@@ -110,8 +143,8 @@ test('the landing hydrates in place before the router swap', async ({ page }) =>
   await page.goto('/')
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   expect(await page.evaluate(() => (window as unknown as { __atSwap?: unknown }).__atSwap)).toEqual({
-    mains: 1, panels: 1, tablists: 1, handles: 1, servers: 1,
-    mainIsServerNode: true, tablistIsServerNode: true, deferred: [],
+    mains: 1, forms: 1, inputs: 1,
+    mainIsServerNode: true, inputIsServerNode: true, deferred: [],
   })
   expect(errors).toEqual([])
 })
@@ -139,7 +172,7 @@ test('landing page shows the session-expired banner from sessionStorage, once', 
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('submitting the picker POSTs /api/signin/start and follows the redirect', async ({ page }) => {
+test('submitting the form POSTs /api/signin/start and follows the redirect', async ({ page }) => {
   let posted: unknown
   await page.route('**/api/signin/start', (route) => {
     posted = route.request().postDataJSON()
@@ -154,8 +187,8 @@ test('submitting the picker POSTs /api/signin/start and follows the redirect', a
     route.fulfill({ status: 200, contentType: 'text/html', body: '<p>authorize page</p>' }),
   )
   await gotoSettled(page, '/')
-  await page.getByLabel(/your mastodon instance/i).fill('example.social')
-  await page.getByRole('button', { name: /sign in/i }).click()
+  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await page.getByRole('button', { name: /^Continue to/ }).click()
   await page.waitForURL(/example\.test/)
   expect(page.url()).toContain('https://example.test/oauth/authorize?mock')
   expect(posted).toEqual({ server: 'example.social' })
@@ -163,22 +196,22 @@ test('submitting the picker POSTs /api/signin/start and follows the redirect', a
 
 // The form has no native submit button, so Enter relies on implicit
 // submission of a form with a single text field.
-test('Enter in the instance field submits the picker', async ({ page }) => {
+test('Enter in the field submits the form', async ({ page }) => {
   let posted: unknown
   await page.route('**/api/signin/start', (route) => {
     posted = route.request().postDataJSON()
     return route.fulfill({ status: 502, contentType: 'application/json', body: '{}' })
   })
   await gotoSettled(page, '/')
-  await page.getByLabel(/your mastodon instance/i).fill('example.social')
-  await page.getByLabel(/your mastodon instance/i).press('Enter')
+  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await page.getByLabel('Your handle, or your server').press('Enter')
   await expect(page.getByRole('alert')).toHaveText(
-    'Could not reach that instance. Check the spelling and try again.',
+    'Could not reach example.social. Check the spelling, or type the name of your server.',
   )
   expect(posted).toEqual({ server: 'example.social' })
 })
 
-test('the picker shows "Connecting…" and marks the button busy while it waits', async ({ page }) => {
+test('the form shows "Connecting…" and marks the button busy while it waits', async ({ page }) => {
   let release!: () => void
   const held = new Promise<void>((r) => { release = r })
   await page.route('**/api/signin/start', async (route) => {
@@ -186,40 +219,70 @@ test('the picker shows "Connecting…" and marks the button busy while it waits'
     await route.fulfill({ status: 502, contentType: 'application/json', body: '{}' })
   })
   await gotoSettled(page, '/')
-  await page.getByLabel(/your mastodon instance/i).fill('example.social')
-  await page.getByRole('button', { name: /sign in/i }).click()
+  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await page.getByRole('button', { name: /^Continue to/ }).click()
 
   // The label is slotted into the host; the role and the busy state are on
   // the inner button. `loading` keeps it focusable: aria-disabled, not disabled.
-  const host = page.locator('caribou-instance-picker caribou-button')
+  const host = page.locator('caribou-signin-form #go')
   const button = host.getByRole('button')
   await expect(host).toHaveText(/connecting…/i)
   await expect(button).toBeDisabled()
   await expect(button).toHaveAttribute('aria-busy', 'true')
 
   release()
-  await expect(host).toHaveText(/sign in/i)
+  await expect(host).toHaveText('Continue to example.social')
   await expect(button).toBeEnabled()
 })
 
-test('the picker shows an error and stays on the page when the instance is rejected', async ({ page }) => {
+test('a slow start never moves the reader after new text; the next one does', async ({ page }) => {
+  let release!: () => void
+  const held = new Promise<void>((r) => { release = r })
+  await page.route('**/api/signin/start', async (route) => {
+    const { server } = route.request().postDataJSON() as { server: string }
+    if (server === 'slow.example') await held
+    // The page may have stopped this request already.
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authorizeUrl: `https://${server}/authorize` }) }).catch(() => {})
+  })
+  const visited: string[] = []
+  await page.route(/^https:\/\/(slow|fast)\.example\//, (route) => {
+    visited.push(route.request().url())
+    return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>authorize page</p>' })
+  })
+  await gotoSettled(page, '/')
+  const field = page.getByLabel('Your handle, or your server')
+  await field.fill('@alice@slow.example')
+  await field.press('Enter')
+  await expect(page.locator('caribou-signin-form #go')).toHaveText(/connecting…/i)
+  await field.fill('@alice@fast.example')
+  await expect(page.getByRole('button', { name: 'Continue to fast.example' })).toBeVisible()
+  release()
+  // Time for the old answer to do harm.
+  await page.waitForTimeout(500)
+  expect(visited).toEqual([])
+  await field.press('Enter')
+  await page.waitForURL('https://fast.example/authorize')
+  expect(visited).toEqual(['https://fast.example/authorize'])
+})
+
+test('the form shows an error and stays on the page when the instance is rejected', async ({ page }) => {
   await page.route('**/api/signin/start', (route) =>
     route.fulfill({ status: 502, contentType: 'application/json', body: '{}' }),
   )
   await gotoSettled(page, '/')
-  await page.getByLabel(/your mastodon instance/i).fill('nope.example')
-  await page.getByRole('button', { name: /sign in/i }).click()
+  await page.getByLabel('Your handle, or your server').fill('@alice@nope.example')
+  await page.getByRole('button', { name: /^Continue to/ }).click()
   await expect(page.getByRole('alert')).toHaveText(
-    'Could not reach that instance. Check the spelling and try again.',
+    'Could not reach nope.example. Check the spelling, or type the name of your server.',
   )
   expect(new URL(page.url()).pathname).toBe('/')
 })
 
-test('the picker shows a network error when the request fails', async ({ page }) => {
+test('the form shows a network error when the request fails', async ({ page }) => {
   await page.route('**/api/signin/start', (route) => route.abort('failed'))
   await gotoSettled(page, '/')
-  await page.getByLabel(/your mastodon instance/i).fill('example.social')
-  await page.getByRole('button', { name: /sign in/i }).click()
+  await page.getByLabel('Your handle, or your server').fill('@alice@example.social')
+  await page.getByRole('button', { name: /^Continue to/ }).click()
   await expect(page.getByRole('alert')).toHaveText('Network error — try again.')
 })
 

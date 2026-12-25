@@ -153,11 +153,11 @@ export async function openPage(page: Page, path: string, ready: string) {
   await expect(livePage(page).locator(ready).first()).toBeVisible()
 }
 
-/** `/?add`, the sign-in form of a signed-in reader, on the network's tab. */
-export async function openSignin(page: Page, network: 'Mastodon' | 'Bluesky') {
+/** `/?add`, the sign-in form of a signed-in reader, with a long server name typed. */
+export async function openSignin(page: Page) {
   await gotoSettled(page, '/?add')
-  await page.getByRole('tab', { name: network }).click()
-  await expect(page.getByRole('tabpanel', { name: network }).getByRole('textbox')).toBeVisible()
+  await page.getByLabel('Your handle, or your server').fill('@alice@a-long-name-for-a-server.example.social')
+  await expect(page.getByRole('button', { name: /^Continue to a-long-name/ })).toBeVisible()
 }
 
 // Settings > Filters, mutes and blocks, with the Muted words form. That
@@ -205,8 +205,7 @@ export const PAGES: Array<{ name: string; open: (page: Page) => Promise<void> }>
     { path: '/search?q=bob', ready: 'caribou-search' },
     { path: '/settings', ready: 'caribou-settings-appearance' },
   ].map(({ path, ready }) => ({ name: path, open: (page: Page) => openPage(page, path, ready) })),
-  { name: '/?add, Mastodon', open: (page) => openSignin(page, 'Mastodon') },
-  { name: '/?add, Bluesky', open: (page) => openSignin(page, 'Bluesky') },
+  { name: '/?add', open: (page) => openSignin(page) },
   { name: '/settings/moderation, Muted words', open: openMutedWords },
 ]
 

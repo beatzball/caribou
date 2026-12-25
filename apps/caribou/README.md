@@ -899,10 +899,7 @@ shortcut there and in `onKey` together. `n` belongs here too: it sends
 `caribou:compose`, which the compose dialog answers.
 
 **Bluesky is on for everyone (#169).** The browser has no Bluesky flag. The
-landing page shows the Mastodon and Bluesky sign-in panels on the server and
-in the first client render, so the two match. A tab chosen or text typed
-before the router's swap carries over to the new page
-(`caribou-signin-panels.ts`). The atproto libraries load in three cases
+landing page has one sign-in field for both networks ("Signing in"). The atproto libraries load in three cases
 only: a Bluesky account restores, a reader starts a Bluesky sign-in, or a
 public Bluesky page is deferred because the AppView rate limited the server
 (#187; the browser then loads the moderation code itself). A Mastodon page
@@ -2013,6 +2010,29 @@ feeds keep their server. At start, `app-main.ts` heals a stale cookie: when
 the page's instance came from the cookie and differs from the active
 account's server, it posts once (`healInstanceCookie`).
 
+**Signing in** is one field for both networks (`caribou-signin-form.ts`).
+
+1. `_signin-target.ts` reads the text. `@name@server`, or the address of a
+   Mastodon profile, is Mastodon. `@name.example.com`, `….bsky.social`, a DID
+   or a bsky.app profile is Bluesky. The page says in words where the reader
+   goes next, and sends nothing while they type.
+2. Any other name with a dot can be a Mastodon server or a Bluesky handle. On
+   Continue the form asks `POST /api/signin/check` once. It is same-origin
+   only, counts with the sign-in starts, and asks the name for Mastodon's
+   instance data through `upstream-fetch.ts` and the handle resolver for a
+   DID. When one says yes and the other a sure no, the sign-in goes on.
+   Anything else asks the reader: both, none, or a check that could not tell
+   (no answer in time, a 401, 403 or 429, a 5xx). When a start for such a name
+   fails, the page asks too.
+3. The text, the answer, a sign-in in flight and the focus are shared by the
+   two mounts of a full page load, so they survive the router's swap.
+4. New text, Cancel, leaving the page and Back from the page cache end a
+   sign-in on its way. Its late answer moves nobody. A second start waits for
+   the end of the first, because each sets the one sign-in cookie.
+5. Sign-in needs JavaScript: a script keeps the session in the browser.
+   Without it, the form says so. The field has no `name`, so Enter does not
+   put the text into the address.
+
 **Sign-in is bound to the browser that started it.** `POST /api/signin/start`
 is same-origin only (else `403`). It sets a random nonce in a `caribou.signin`
 cookie (HttpOnly, SameSite=Lax, path `/api/signin`, 10 minutes, Secure on
@@ -2024,7 +2044,7 @@ goes to `/?error=state_mismatch`; a callback with no `caribou.signin` cookie
 at all (cookies blocked, or finished in another browser) goes to
 `/?error=no_cookie`. One sign-in at a time per browser: starting a second one
 replaces the cookie, so the first one's callback fails. A client IP can start
-30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
+or check 30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
 finished are removed at start and every hour
 (`server/plugins/state-sweep.ts`).
 
