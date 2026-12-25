@@ -30,6 +30,7 @@ import { openActAs } from './caribou-act-as-dialog.js'
 import { composerReady } from './_composer.js'
 import { POLL_EDIT_REFUSED, redraftOf } from './_redraft.js'
 import { showStatusHistory } from './caribou-status-history.js'
+import { OpenOnTap } from './_open-on-tap.js'
 import { spaClick } from './_spa-link.js'
 import { tagPath } from './_tag-path.js'
 import { blueskyTagPathOf, hashtagOf, sameUrl } from './_post-links.js'
@@ -567,6 +568,7 @@ export class CaribouStatusCard extends LitElement {
 
   override disconnectedCallback() {
     clearTimeout(this.retryTimer)
+    this.tap.unwatch()
     this.unbindActions()
     super.disconnectedCallback()
   }
@@ -1365,6 +1367,13 @@ export class CaribouStatusCard extends LitElement {
     void import('@beatzball/litro-router').then(({ LitroRouter }) => LitroRouter.go(href))
   }
 
+  // A plain click on the post's own text opens its thread, as its time does
+  // (`_open-on-tap.ts`). Not on the post the page is already about.
+  private tap = new OpenOnTap(() => {
+    const post = this.shownPost()
+    return post && this.variant !== 'focused' ? statusPermalink(post, this.instance || this.shellInstance) : null
+  })
+
   // `acct` is relative to the instance the status came from. The account
   // URL's host is a last resort for a card that knows no instance: on a
   // server whose web domain differs from its account domain it names the
@@ -1616,7 +1625,8 @@ export class CaribouStatusCard extends LitElement {
           ? html`<div class="boost-attribution pinned"><caribou-icon name="pin"></caribou-icon><span>Pinned</span></div>`
           : nothing}
         <div class="row">
-          <div class="body">
+          <div class="body" @pointerdown=${this.tap.onPointerDown} @mousedown=${this.tap.onMouseDown}
+            @click=${this.tap.onClick} @auxclick=${this.tap.onAuxClick}>
             <header>
               <a class="author" href=${this.profileHref(display.account)} @click=${spaClick}>
                 <img src=${display.account.avatarStatic || display.account.avatar}

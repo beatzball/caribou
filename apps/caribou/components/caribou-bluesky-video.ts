@@ -6,6 +6,7 @@ import type Hls from 'hls.js'
 import { boxReset } from './_shared-styles.js'
 import { httpUrl } from './_http-url.js'
 import { loadHls } from './_hls-loader.js'
+import { watchPopovers } from './_open-popovers.js'
 
 // A Bluesky video in the card (spec 7.3, phase 6). The rules are numbered
 // in the README, "Bluesky video"; the comments name them.
@@ -90,6 +91,10 @@ export class CaribouBlueskyVideo extends LitElement {
   // Bumped on every stop, so a load of hls.js that lands after the reader
   // left (or after a new card) does nothing (rule 8).
   private run = 0
+
+  protected override firstUpdated() {
+    watchPopovers(this.renderRoot)
+  }
 
   override disconnectedCallback() {
     this.stop()
