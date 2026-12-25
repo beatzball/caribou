@@ -89,6 +89,11 @@ function answer(url) {
     const body = url.searchParams.get('max_id') ? [] : pollPosts()
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   }
+  // Public, for page-data-ssr.spec.ts: two posts with quiet hours between them.
+  if (url.pathname === '/api/v1/timelines/public') {
+    return ok(url.searchParams.get('max_id') ? []
+      : [post('after-quiet', bob, { created_at: '2024-01-01T09:07:00.000Z' }), post('before-quiet', account, { created_at: '2024-01-01T05:00:00.000Z' })])
+  }
   const m = /^\/api\/v1\/timelines\/tag\/([^/]+)$/.exec(url.pathname)
   if (m) return ok(tagTimeline(decodeURIComponent(m[1]), url.searchParams.get('max_id')))
   const s = /^\/api\/v1\/statuses\/([^/]+)(\/context)?$/.exec(url.pathname)

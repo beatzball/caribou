@@ -791,6 +791,19 @@ where the reader last caught up. The other timelines have no end.
 6. **Off** (Settings, Timeline; `homeEnds: false` in the prefs): there is no
    `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
 
+**Quiet hours** (#494; `components/_quiet-gaps.ts`). On Home, lists, Local and
+Public, a line between two posts says when nobody posted for 3 hours or more.
+
+1. It is about the list on the page. The time is between the oldest post above
+   and the newest post under the line, so a post that is out of its time never
+   makes a false line. A post that the page does not draw (a filter, an older
+   post of a Bluesky thread) counts as a post.
+2. It is never where the list has a hole. New posts that do not join the list
+   replace it, and older pages always join.
+3. It is a length of time and reads no clock, so the server render and the
+   first client render are equal, and it shows without JavaScript.
+4. There is none beside the end of Home, which already parts the posts.
+
 **Server-only code stays out of the client bundle.** A page's `pageData`
 fetcher runs only on the server; reach heavy server modules (the jsdom-backed
 sanitizer) through a dynamic `import()` inside it.

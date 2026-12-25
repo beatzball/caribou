@@ -7,7 +7,7 @@ import {
 } from '@beatzball/caribou-state'
 import { oneSlicePerThread } from './_bluesky-slices.js'
 import { uiOf } from './_bluesky-moderation.js'
-import { filterVerdict } from './_status-filter.js'
+import { filterVerdict, type FilterContext } from './_status-filter.js'
 
 /** The most posts Home reads to find where the reader stopped. */
 export const HOME_LIMIT = 400
@@ -34,9 +34,9 @@ export function readingSeconds(s: Status): number {
   return (words + dense / 2) * (60 / 220) + 3 + (post.mediaAttachments?.length ?? 0) * 3
 }
 
-// A post that a filter takes out of Home is not one to count.
-const counts = (s: Status) =>
-  filterVerdict(s, 'home')?.action !== 'hide' && !uiOf(s.bluesky?.moderation, 'contentList')?.filter
+/** False for a post that a filter takes out of the list. */
+export const counts = (s: Status, context: FilterContext | null = 'home') =>
+  filterVerdict(s, context)?.action !== 'hide' && !uiOf(s.bluesky?.moderation, 'contentList')?.filter
 
 /**
  * One visit to Home: where it ends, and how much is above that (README, "Home
@@ -72,7 +72,7 @@ export class HomeVisit {
   readonly size = computed<FeedSize>(() => {
     const place = this.place.value
     const { posts: all, complete, end } = this.all.value
-    const posts = oneSlicePerThread(end === -1 ? all : all.slice(0, end)).filter(counts)
+    const posts = oneSlicePerThread(end === -1 ? all : all.slice(0, end)).filter((s) => counts(s))
     let seconds = 0
     for (const s of posts) {
       if (!this.seconds.has(s.id)) this.seconds.set(s.id, readingSeconds(s))

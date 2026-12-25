@@ -113,3 +113,22 @@ test('the head has the post\'s preview, and its canonical link goes when the rea
   await expect(page).toHaveTitle('About · Caribou')
   await expect(canonical).toHaveCount(0)
 })
+
+test('quiet hours are in the server page, without JavaScript too, and hydrate in place', async ({ page, context, browser }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await withInstance(context)
+  await watchServerPage(page, 'li')
+  await page.goto(`${base}/public`)
+  await settled(page)
+  const report = await serverPageReport(page)
+  expect(report).toMatchObject({ sameNodes: true, deferred: [] })
+  await expect(livePage(page).locator('caribou-timeline li')).toHaveText([/post after-quiet/, 'Nobody posted for 4 hours 7 minutes', /post before-quiet/])
+  expect(errors).toEqual([])
+  const noJs = await browser.newContext({ javaScriptEnabled: false })
+  await withInstance(noJs)
+  const plain = await noJs.newPage()
+  await plain.goto(`${base}/public`)
+  await expect(plain.getByText('Nobody posted for 4 hours 7 minutes')).toBeVisible()
+  await noJs.close()
+})

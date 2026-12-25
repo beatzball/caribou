@@ -15,7 +15,8 @@ import './caribou-new-posts-banner.js'
 import './caribou-button.js'
 import './caribou-feed-size.js'
 import './caribou-feed-end.js'
-import { HomeVisit, type FeedSize } from './_home-visit.js'
+import { counts, HomeVisit, type FeedSize } from './_home-visit.js'
+import { quietGaps, quietText } from './_quiet-gaps.js'
 import { STALE_MS, isCachedSnapshot, trackUpdate } from './_page-cache.js'
 import { timelineFilterContext } from './_status-filter.js'
 import { findShell, isElsewhere, loadReaderViewFrom } from './_shell.js'
@@ -62,6 +63,12 @@ const isFirstPage = () => !new URLSearchParams(location.search).has('max_id')
 // bookmark cursor, and a `since_id` check by status id does not fit them.
 const KEPT: ReadonlySet<TimelineKind> = new Set(['home', 'local', 'public', 'hashtag', 'list', 'feed'])
 
+// The timelines that say when nobody posted: people's posts, in time order. A
+// hashtag is quiet most of the time, and a Bluesky feed has an order of its own.
+const QUIET: ReadonlySet<TimelineKind> = new Set(['home', 'local', 'public', 'list'])
+
+type Row = Status | 'end' | { quiet: number; above: string }
+
 @customElement('caribou-timeline')
 export class CaribouTimeline extends LitElement {
   static override styles = [pictureBox, css`
@@ -71,6 +78,10 @@ export class CaribouTimeline extends LitElement {
     /* A card hidden by a filter, a mute or a block takes its row with it. */
     li:has(> caribou-status-card[hidden]),
     li:has(> [data-slice] > caribou-status-card[hidden]) { display: none; }
+    [data-quiet] {
+      padding: var(--space-4); text-align: center;
+      color: var(--fg-1); background: var(--bg-1); border-block-end: 1px solid var(--border);
+    }
     /* A Bluesky Home slice (README, "Bluesky views"): the posts above the
        reply, joined to it by the line their cards draw. */
     /* The skipped posts: the thread line runs on through, dotted. */
@@ -429,7 +440,7 @@ export class CaribouTimeline extends LitElement {
     // Else, after an older page, the first post that came in (or the last
     // one, when the page was empty); else the top of the list.
     const list = this.renderRoot.querySelector('ul')
-    const items = Array.from(list?.children ?? []).filter((li) => !li.hasAttribute('data-end'))
+    const items = Array.from(list?.children ?? []).filter((li) => !li.matches('[data-end], [data-quiet]'))
     const target = (older ? items[before] ?? items[before - 1] : null)
       ?? list ?? this.renderRoot.querySelector<HTMLElement>('.notice')
     if (!(target instanceof HTMLElement)) return
@@ -477,8 +488,8 @@ export class CaribouTimeline extends LitElement {
     const above = this.endAt === -1 ? shown : this.shownAbove(statuses, shown)
     const ends = this.visit?.place.peek() != null && (this.endAt !== -1 || !hasMore)
     const closed = this.endAt !== -1 && !this.olderOpen
-    const items: readonly (Status | null)[] = !ends ? shown
-      : closed ? [...above, null] : [...above, null, ...shown.slice(above.length)]
+    const rows: readonly Row[] = !ends ? this.withQuiet(statuses, shown)
+      : [...this.withQuiet(statuses, above), 'end', ...closed ? [] : this.withQuiet(statuses, shown.slice(above.length))]
     const none = this.size?.kind === 'exact' && this.size.posts === 0
     // Keyed by status id, and each card gets the status object itself. A
     // poll or a prepend therefore leaves every surviving card alone: same
@@ -498,9 +509,11 @@ export class CaribouTimeline extends LitElement {
         ${this.size && !none ? html`<caribou-feed-size .size=${this.size} ?offer=${this.offerToday}
           @start-from-today=${this.onStartFromToday}></caribou-feed-size>` : nothing}
         <ul>
-          ${repeat(items, (s) => s?.id ?? 'end', (s) => !s
+          ${repeat(rows, (s) => s === 'end' ? s : 'quiet' in s ? `quiet:${s.above}` : s.id, (s) => s === 'end'
             ? html`<li data-end><caribou-feed-end ?none=${none} since=${this.size?.since ?? 'end'}
               ?older=${closed && (hasMore || this.endAt < statuses.length)} @show-older=${this.onShowOlder}></caribou-feed-end></li>`
+            : 'quiet' in s
+            ? html`<li data-quiet>${quietText(s.quiet)}</li>`
             : this.contextOf(s)
             // A slice with context is one group, "Thread", inside its list
             // item (README, "Bluesky views").
@@ -535,6 +548,26 @@ export class CaribouTimeline extends LitElement {
     }
     return this.shownList
   }
+
+  // Puts a line above each post that comes after quiet hours. The hours are
+  // of the whole list: a post that has no row here was posted all the same.
+  // The list has no hole: posts that are not joined to it (`gap`) wait in the
+  // banner and then replace it.
+  private withQuiet(statuses: readonly Status[], posts: readonly Status[]): readonly Row[] {
+    if (!QUIET.has(this.kind)) return posts
+    if (statuses !== this.quietFrom) {
+      const context = timelineFilterContext(this.kind)
+      const drawn = new Set(this.shown(statuses))
+      this.quietFrom = statuses
+      this.quietMap = quietGaps(statuses, (s) => drawn.has(s) && counts(s, context))
+    }
+    return posts.flatMap((s, i) => {
+      const quiet = i > 0 && this.quietMap.get(s.id)
+      return quiet ? [{ quiet, above: s.id }, s] : [s]
+    })
+  }
+  private quietFrom: readonly Status[] | null = null
+  private quietMap: ReadonlyMap<string, number> = new Map()
 
   // The shown posts above the end. A thread is above it when its newest post is.
   private shownAbove(statuses: readonly Status[], shown: readonly Status[]): readonly Status[] {
