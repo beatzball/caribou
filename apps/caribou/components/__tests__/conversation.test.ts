@@ -102,6 +102,16 @@ describe('<caribou-conversation> beside a thread', () => {
     expect(t.side.shadowRoot!.textContent).not.toContain('@c')
   })
 
+  it('adds the writer of a reply that comes later', async () => {
+    const t = await mount()
+    t.buttons()[0]!.click(); await flush()
+    t.main.initial = thread({ descendants: [post('3', A, '2'), post('4', C, '2'), post('5', who('d'), '2')] })
+    await t.main.updateComplete
+    await flush()
+    expect(t.buttons()).toHaveLength(4)
+    expect(t.parts()).toEqual(['chosen', 'other', 'chosen', 'other', 'other'])
+  })
+
   it('shows nothing for one person', async () => {
     const t = await mount(thread({ ancestors: [], focused: post('2', A, null), descendants: [] }))
     expect(t.side.shadowRoot!.querySelector('aside')).toBeNull()

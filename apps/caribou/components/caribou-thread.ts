@@ -265,8 +265,8 @@ export class CaribouThread extends LitElement {
   private tellPeople = async () => {
     if (this.telling) return
     this.telling = true
-    const cards = [...this.renderRoot.querySelectorAll<CaribouStatusCard>('ul > li > caribou-status-card')]
-    await Promise.all(cards.map((card) => card.updateComplete))
+    const cards = () => [...this.renderRoot.querySelectorAll<CaribouStatusCard>('ul > li > caribou-status-card')]
+    await Promise.all(cards().map((card) => card.updateComplete))
     this.telling = false
     const { link, post, context } = this
     // Moved off the page, or the thread is not whole yet.
@@ -275,7 +275,8 @@ export class CaribouThread extends LitElement {
       link.shown.value = null
       return
     }
-    const authors = new Map(cards.map((card) => [card.status?.id, card.shownAuthor]))
+    // Read again: a reply may have come meanwhile. One not drawn yet tells us itself.
+    const authors = new Map(cards().map((card) => [card.status?.id, card.shownAuthor]))
     const shown = conversationOf({ focused: post.data, ...context.data }, this.instance, (s) => authors.get(s.id) ?? null)
     link.shown.value = shown
     if (!shown.people.some((p) => p.id === link.chosen.peek())) link.chosen.value = null
