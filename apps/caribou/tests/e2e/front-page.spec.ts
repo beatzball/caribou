@@ -17,6 +17,7 @@ const STUB = resolve(here, 'fixtures/front-page-stub.mjs')
 
 test.describe.configure({ mode: 'default' })
 
+const LONG = `${'w'.repeat(63)}.zz`
 const started: ChildProcess[] = []
 let storage = ''
 let both = '', bluesky = '', none = '', hangs = ''
@@ -46,7 +47,7 @@ test.beforeAll(async () => {
   [both, bluesky, none, hangs] = await Promise.all([
     start({ FRONT_PAGE_SERVER: 'popular.zz' }, 'First bread', 'Tea first'), start({ FRONT_PAGE_SERVER: '' }, 'Tea first'),
     start({ FRONT_PAGE_SERVER: 'https://not a name', E2E_APPVIEW_DOWN: '1' }),
-    start({ FRONT_PAGE_SERVER: 'popular.zz', E2E_APPVIEW_HANGS: '1' }),
+    start({ FRONT_PAGE_SERVER: LONG, E2E_APPVIEW_HANGS: '1' }),
   ]) as [string, string, string, string]
 })
 test.afterAll(() => {
@@ -68,6 +69,10 @@ test('three posts of each network, named in words, and none that should stay out
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
   onConsoleError(page, (m) => errors.push(m.text()))
+  // As the server sent it, with the page data: the app has changed nothing yet.
+  const sent = await html(both)
+  expect(sent).not.toContain('SECRET')
+  for (const words of ['First bread', 'The birds came back', 'a good book about maps', 'I walked along', 'Tea first', 'the warm spot']) expect(sent).toContain(words)
   const asked: string[] = []
   page.on('request', (r) => asked.push(new URL(r.url()).host))
   await open(page, both)
@@ -110,6 +115,18 @@ test('a source that never answers holds nothing up, and the other one shows', as
   await expect(page.getByRole('article').locator('strong')).toHaveText(['Alice', 'Bob', 'Carol'])
   await expect(page.getByLabel('Your handle, or your server')).toBeVisible()
 })
+
+for (const theme of ['dark', 'light']) {
+  test(`a very long server name wraps on a small phone with the largest text (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await open(page, hangs)
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; document.documentElement.dataset.textSize = 'xl' }, theme)
+    const source = page.getByText(`popular on ${LONG}`)
+    await expect(source).toBeVisible()
+    expect(await source.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  })
+}
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })

@@ -24,7 +24,7 @@ export class CaribouFrontPosts extends LitElement {
   static override styles = [boxReset, css`
     :host { display: block; }
     h2 { font-size: 1.5rem; margin: 0 0 var(--space-2); }
-    .source { color: var(--fg-1); margin: 0; }
+    .source { color: var(--fg-1); margin: 0; overflow-wrap: anywhere; }
     ul { list-style: none; margin: 0; padding: 0; }
     article {
       display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--space-3);

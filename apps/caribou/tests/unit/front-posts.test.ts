@@ -3,12 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Status } from '@beatzball/caribou-mastodon-client'
 import type { FrontPost } from '../../components/_front-post.js'
 import { frontPageServer, frontPageServerWarning } from '../../server/lib/front-page-server.js'
+import type * as Sanitize from '../../server/lib/sanitize.js'
 import { plainText } from '../../server/lib/sanitize.js'
 
 const popular = vi.fn<(o: { instance: string }) => Promise<Status[]>>()
 const discover = vi.fn<() => Promise<Status[]>>()
 vi.mock('../../server/lib/mastodon-public.js', () => ({ fetchPopularStatuses: popular }))
 vi.mock('../../server/lib/bluesky-public.js', async (original) => ({ ...await original<object>(), fetchDiscoverFeed: discover }))
+const clean = vi.hoisted(() => vi.fn())
+vi.mock('../../server/lib/sanitize.js', async (original) => {
+  const real = await original<typeof Sanitize>()
+  return { ...real, sanitize: clean.mockImplementation(real.sanitize) }
+})
 
 function masto(n: number, over: Record<string, unknown> = {}, account: Record<string, unknown> = {}): Status {
   return {
@@ -54,6 +60,14 @@ describe('frontPosts', () => {
     expect(server).toBe('home.zz')
     expect(posts[0]).toMatchObject({ href: '/@m1@home.zz/1', acct: 'm1@home.zz', network: 'mastodon' })
     expect(posts[1]).toMatchObject({ href: '/@b1.example.com/r1', acct: 'b1.example.com', network: 'bluesky' })
+  })
+
+  it('cleans the HTML of a Mastodon post once, and not that of Bluesky, which is clean already', async () => {
+    popular.mockResolvedValue([masto(1, { content: '<script>x()</script><p>masto</p>' })])
+    discover.mockResolvedValue([bsky(1)])
+    clean.mockClear()
+    expect((await shown()).posts.map((p) => p.text)).toEqual(['masto', 'bsky 1'])
+    expect(clean.mock.calls).toEqual([['<script>x()</script><p>masto</p>']])
   })
 
   it('without the setting: six from Bluesky, and no request to a Mastodon server', async () => {
@@ -213,6 +227,5 @@ describe('plainText', () => {
   it('keeps the words and the breaks, and no markup', () => {
     expect(plainText('<p>One &amp; <b>two</b><br>three</p><p>four &lt;b&gt;</p>')).toBe('One & two\nthree\n\nfour <b>')
     expect(plainText('<p><a href="https://a.example/long"><span class="invisible">https://</span><span class="ellipsis">a.example/lo</span><span class="invisible">ng</span></a></p>')).toBe('a.example/lo…')
-    expect(plainText('<script>x()</script><p onclick="x()">hi</p>')).toBe('hi')
   })
 })
