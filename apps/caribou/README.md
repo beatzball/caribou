@@ -761,6 +761,36 @@ its own `onBeforeEnter` override and, for a list, its own `createKeepAlive`.
 `tests/e2e/page-cache.spec.ts` and `page-cache.mobile.spec.ts` hold the
 requests and check the cached paint, the banner and the restored scroll.
 
+**Home ends** (#473; `components/_home-visit.ts`). Home stops at the place
+where the reader last caught up. The other timelines have no end.
+
+1. **The place** is in the account's prefs, in this browser (`packages/state`
+   README, "The place on Home"). It moves to the top post when the end is on
+   the screen, never before. When it is not clear if a post is above the end,
+   it is.
+2. **One visit has one end.** The end stays where it is while the reader
+   reads. It moves only when the reader applies new posts (up to what was read
+   before them) or presses "Start from today". `HomeVisit` lives as long as
+   the timeline's store, so Back shows the same page, and a reload within 30
+   minutes goes on with the same visit.
+3. **`<caribou-feed-size>`**, on top, says how many posts there are, from how
+   many people, and about how long they take to read. The numbers are real:
+   posts that a filter hides do not count, a Bluesky thread counts once, and
+   until the end is found it says "At least". To find it, Home reads up to
+   `HOME_LIMIT` (400) posts ahead in the background (`readAhead`). They wait
+   in the store and older pages come from there, so no post is asked for
+   twice. The line holds the room of its longest text while it counts, so
+   nothing under it moves.
+4. **`<caribou-feed-end>`** is the last row. What is under it waits behind
+   "Show older posts", and nothing older loads until then.
+5. **"Start from today"** puts the end at midnight. It shows on a first visit
+   and when some of the new posts are from before today. A first visit has no
+   end. The visit after it shows a line where the first one began, and all
+   older posts under it: nobody read down to there yet. Once that line was on
+   the screen, Home has an end.
+6. **Off** (Settings, Timeline; `homeEnds: false` in the prefs): there is no
+   `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
+
 **Server-only code stays out of the client bundle.** A page's `pageData`
 fetcher runs only on the server; reach heavy server modules (the jsdom-backed
 sanitizer) through a dynamic `import()` inside it.
@@ -2155,7 +2185,9 @@ in the dark theme and a crimson in the light one, Green is a lime. Use
 frame in both themes.
 
 **Default timeline**: Home, Local or Public. `/` forwards there (above), and
-the sign-in completion page goes there for an account that chose one.
+the sign-in completion page goes there for an account that chose one. Under
+it, "Home stops where I last caught up" (on by default) turns the end of Home
+on or off ("Home ends", above).
 
 **Keyboard**: the shortcuts are on by default; the box turns them off, at
 once. Show keyboard shortcuts opens the help sheet.
