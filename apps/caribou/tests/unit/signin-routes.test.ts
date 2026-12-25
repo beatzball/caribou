@@ -235,6 +235,17 @@ describe('POST /api/signin/start', () => {
     warn.mockRestore()
   })
 
+  it('limits each client IP, taken from the last X-Forwarded-For entry', async () => {
+    const from = (xff: string) => post({ 'sec-fetch-site': 'same-origin', 'x-forwarded-for': xff })
+    for (let i = 0; i < 30; i++) expect((await from(`1.2.3.${i}, 203.0.113.77`)).status).toBe(200)
+    start.mockClear()
+    const res = await from('9.9.9.9, 203.0.113.77')
+    expect(res.status).toBe(429)
+    expect(res.headers.getSetCookie()).toEqual([])
+    expect(start).not.toHaveBeenCalled()
+    expect((await from('203.0.113.77, 203.0.113.78')).status).toBe(200)
+  })
+
   it('a same-origin request starts the sign-in and sets the cookie', async () => {
     const res = await post({ 'sec-fetch-site': 'same-origin' })
     expect(res.status).toBe(200)

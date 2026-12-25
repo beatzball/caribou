@@ -1,12 +1,36 @@
-import { createStorage } from 'unstorage'
+import { join } from 'node:path'
+import { createStorage, type Storage } from 'unstorage'
 import fsDriver from 'unstorage/drivers/fs'
 
 const base = process.env.STORAGE_DIR ?? './.data'
 
-let cached: ReturnType<typeof createStorage> | null = null
+/**
+ * The storage in the folder `base`. The driver's own `getKeys` reads the
+ * whole folder, whatever the prefix; every page request with an instance
+ * cookie asks for the apps of one server, so this one reads only the folder
+ * that the prefix names.
+ */
+export function openStorage(base: string): Storage {
+  const all = fsDriver({ base })
+  return createStorage({
+    driver: {
+      ...all,
+      // Without `maxDepth`, unstorage applies a depth itself, to whole keys.
+      flags: {},
+      async getKeys(prefix) {
+        const folder = (prefix ?? '').split(':').filter(Boolean)
+        if (folder.includes('..')) throw new Error('refused storage prefix')
+        const keys = await fsDriver({ base: join(base, ...folder) }).getKeys('', {})
+        return keys.map((key) => [...folder, key].join(':'))
+      },
+    },
+  })
+}
+
+let cached: Storage | null = null
 
 export function getStorage() {
-  if (!cached) cached = createStorage({ driver: fsDriver({ base }) })
+  if (!cached) cached = openStorage(base)
   return cached
 }
 
@@ -34,3 +58,15 @@ export const STATE_TTL_MS = 10 * 60 * 1000
 
 export function appKey(server: string, origin: string)   { return `apps:${server}:${origin}` }
 export function stateKey(value: string)                  { return `state:${value}` }
+
+/**
+ * Removes the state of every sign-in that is too old to finish. The age is
+ * that of the file: a state is written once, and a file is not opened here,
+ * so one that is being written is never taken for a broken one.
+ */
+export async function removeExpiredStates(storage: Storage): Promise<void> {
+  for (const key of await storage.getKeys('state:')) {
+    const { mtime } = await storage.getMeta(key, { nativeOnly: true })
+    if (mtime && Date.now() - mtime.getTime() > STATE_TTL_MS) await storage.removeItem(key)
+  }
+}

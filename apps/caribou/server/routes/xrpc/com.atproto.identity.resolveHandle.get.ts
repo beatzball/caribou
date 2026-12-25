@@ -1,5 +1,6 @@
-import { defineEventHandler, getHeader, getQuery, setResponseHeader, setResponseStatus } from 'h3'
+import { defineEventHandler, getQuery, setResponseHeader, setResponseStatus } from 'h3'
 import type { H3Event } from 'h3'
+import { clientIp } from '../../lib/client-ip.js'
 import { getHandleResolver, getRequestLimits, normalizeHandle, ResolverBusy } from '../../lib/handle-resolver.js'
 
 // The rules are in apps/caribou/README.md, "Bluesky sign-in endpoints".
@@ -8,13 +9,6 @@ function fail(event: H3Event, status: number, error: string, message: string) {
   setResponseStatus(event, status)
   setResponseHeader(event, 'cache-control', 'no-store')
   return { error, message }
-}
-
-/** The last X-Forwarded-For entry (added by the proxy in front of us), else the socket address. */
-function clientIp(event: H3Event): string {
-  const xff = getHeader(event, 'x-forwarded-for')
-  const last = xff?.split(',').map((s) => s.trim()).filter(Boolean).pop()
-  return last ?? event.node.req.socket.remoteAddress ?? 'unknown'
 }
 
 export default defineEventHandler(async (event) => {

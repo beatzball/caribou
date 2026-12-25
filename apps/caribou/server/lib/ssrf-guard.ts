@@ -18,6 +18,15 @@ export class GuardRefusal extends Error {
   override name = 'GuardRefusal'
 }
 
+/** No connection within `connectMs`. Nothing of the request was sent. */
+export class ConnectTimeout extends Error {
+  override name = 'ConnectTimeout'
+  readonly code = 'ETIMEDOUT'
+  constructor() {
+    super('no connection in time')
+  }
+}
+
 export interface TransportRequest {
   /** The vetted IP literal to connect to. */
   ip: string
@@ -27,6 +36,8 @@ export interface TransportRequest {
   path: string
   signal: AbortSignal
   maxBytes: number
+  /** Give up with a `ConnectTimeout` when there is no connection after this long. */
+  connectMs?: number
   /** GET when missing. */
   method?: 'GET' | 'POST'
   /** In place of the handle resolver's own headers. `host` is always set here. */
@@ -216,6 +227,10 @@ async function vettedAddresses(hostname: string, lookup: LookupFn, signal: Abort
 // A connection that never reached a server: the next vetted address may work.
 const CONNECT_ERRORS = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT', 'EADDRNOTAVAIL', 'EAFNOSUPPORT'])
 
+// How long one address may take to connect while another is left to try. A
+// first packet that is lost is sent again after 1 s; this leaves room for it.
+export const CONNECT_LIMIT_MS = 1_500
+
 const REDIRECT = new Set([301, 302, 303, 307, 308])
 
 interface GuardOptions {
@@ -255,10 +270,12 @@ export async function guardedRequest(
     if (u.port !== '' && u.port !== '443') throw new GuardRefusal(`refused port ${u.port}`)
     if (u.username || u.password) throw new GuardRefusal('refused credentials in URL')
     const host = u.hostname.toLowerCase()
-    const ips = await vettedAddresses(host, opts.lookup, opts.signal)
+    const vetted = await vettedAddresses(host, opts.lookup, opts.signal)
+    const ips = [...vetted]
     let res: TransportResponse | undefined
     for (let i = 0; i < ips.length && !res; i++) {
       opts.signal.throwIfAborted()
+      const limited = i < vetted.length - 1
       try {
         // The transport stops on the signal (https.request's `signal`).
         res = await opts.transport({
@@ -268,11 +285,14 @@ export async function guardedRequest(
           path: `${u.pathname}${u.search}`,
           signal: opts.signal,
           maxBytes: opts.maxBytes ?? MAX_BODY_BYTES,
+          ...(limited ? { connectMs: CONNECT_LIMIT_MS } : {}),
           ...(method ? { method } : {}),
           ...(headers ? { headers } : {}),
           ...(body === undefined ? {} : { body }),
         })
       } catch (err) {
+        // Slow is not dead: it gets the time that is left if no other address works.
+        if (limited && err instanceof ConnectTimeout) ips.push(ips[i]!)
         const code = (err as { code?: string }).code ?? ''
         if (i === ips.length - 1 || opts.signal.aborted || !CONNECT_ERRORS.has(code)) throw err
       }
@@ -359,6 +379,13 @@ export function createHttpsTransport(opts: { ca?: string } = {}): Transport {
         },
       )
       r.on('error', reject)
+      if (req.connectMs !== undefined) {
+        // The headers and the body wait for the TLS handshake, so a request
+        // that ends here has sent nothing.
+        const timer = setTimeout(() => r.destroy(new ConnectTimeout()), req.connectMs)
+        r.once('socket', (socket) => socket.once('connect', () => clearTimeout(timer)))
+        r.once('close', () => clearTimeout(timer))
+      }
       r.end(req.body)
     })
 }

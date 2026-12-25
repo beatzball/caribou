@@ -150,6 +150,16 @@ describe('caribou-instance-picker', () => {
     expect(fakeLocation.href).toBe('http://localhost/')
   })
 
+  it('says to wait after too many tries', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 429 }))
+    const el = await mount()
+
+    submit(el, 'example.social')
+    await settle(el)
+
+    expect(parts(el).alert?.textContent).toBe('Too many tries. Wait a minute and try again.')
+  })
+
   it('shows a network-error alert when the request throws', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'))
     const el = await mount()
