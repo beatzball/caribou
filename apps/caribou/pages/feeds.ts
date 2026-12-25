@@ -2,7 +2,7 @@ import { html, css } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { LitroPage, pageReset } from '@beatzball/litro/runtime'
 import { definePageData } from '@beatzball/litro'
-import { activeClient } from '@beatzball/caribou-state'
+import { activeClient, activeUserKey } from '@beatzball/caribou-state'
 import { resolveInstanceForRoute } from '../server/lib/resolve-instance.js'
 import { shellInfo } from '../server/lib/shell-info.js'
 import { getStorage } from '../server/lib/storage.js'
@@ -35,8 +35,7 @@ export class FeedsPage extends LitroPage {
   @state() private reader: 'none' | 'bluesky' | 'other' = 'none'
 
   protected override firstUpdated() {
-    const meRaw = localStorage.getItem('caribou.activeUserKey')
-    const signedIn = !!meRaw && meRaw !== 'null' && meRaw !== '""'
+    const signedIn = activeUserKey.peek() !== null
     this.reader = !signedIn ? 'none'
       : activeClient.peek()?.capabilities?.network === 'bluesky' ? 'bluesky' : 'other'
   }

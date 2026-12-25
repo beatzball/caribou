@@ -3,7 +3,7 @@ import { toUserKey } from '@beatzball/caribou-auth'
 import {
   CaribouError, type CaribouClient, type Capabilities, type Status, type StatusBluesky,
 } from '@beatzball/caribou-mastodon-client'
-import { users, activeUserKey, markExpired, saveToStorage, type BlueskySession, type UserSession } from '../users.js'
+import { users, activeUserKey, markExpired, _testOnlySaveAccounts, type BlueskySession, type UserSession } from '../users.js'
 import { setBlueskyDriver, blueskyRestore, blueskyUserKey, type BlueskyDriver } from '../bluesky-session.js'
 import { cacheStatus, statusCache } from '../caches.js'
 import { readSource } from '../viewer-slots.js'
@@ -32,7 +32,7 @@ function masto(): UserSession {
 
 function signIn(...sessions: UserSession[]) {
   users.value = new Map(sessions.map((s) => [s.userKey, s]))
-  saveToStorage()
+  _testOnlySaveAccounts()
 }
 
 function post(over: Partial<StatusBluesky> = {}, top: Partial<Status> = {}): Status {

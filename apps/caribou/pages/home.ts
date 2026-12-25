@@ -3,7 +3,7 @@ import { html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { LitroPage, type LitroLocation } from '@beatzball/litro/runtime'
 import { definePageData } from '@beatzball/litro'
-import { activeClient } from '@beatzball/caribou-state'
+import { activeClient, activeUserKey } from '@beatzball/caribou-state'
 import { resolveInstanceForRoute } from '../server/lib/resolve-instance.js'
 import { shellInfo } from '../server/lib/shell-info.js'
 import { getStorage } from '../server/lib/storage.js'
@@ -40,8 +40,7 @@ export class HomePage extends LitroPage {
   @state() private feed = ''
 
   protected override firstUpdated() {
-    const meRaw = localStorage.getItem('caribou.activeUserKey')
-    this.signedIn = !!meRaw && meRaw !== 'null' && meRaw !== '""'
+    this.signedIn = activeUserKey.peek() !== null
     this.bluesky = this.signedIn && activeClient.peek()?.capabilities?.network === 'bluesky'
     this.feed = this.bluesky ? feedFromSearch(location.search) : ''
     // Signed out, the placeholder is all there is: the loading screen goes.

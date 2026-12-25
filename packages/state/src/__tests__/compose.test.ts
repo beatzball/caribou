@@ -5,7 +5,8 @@ import {
   clearDraft, draftSlot, emptyDraft, findRedraftSlot, loadDraft, postDraft, saveDraft,
 } from '../compose.js'
 import { statusCache } from '../caches.js'
-import { activeUserKey, addUserSession, removeActiveUser, users, type UserSession } from '../users.js'
+import { activeUserKey, addUserSession, signOutActive, users, type UserSession } from '../users.js'
+import { _testOnlyResetSignedOut } from '../signed-out.js'
 
 const alice = toUserKey('alice', 'example.social')
 const bob = toUserKey('bob', 'example.social')
@@ -19,6 +20,7 @@ function posted(id: string): Status {
 }
 
 beforeEach(() => {
+  _testOnlyResetSignedOut()
   localStorage.clear()
   statusCache.value = new Map()
   users.value = new Map()
@@ -68,7 +70,7 @@ describe('draft persistence', () => {
       account: { id: 'a1' } as UserSession['account'], createdAt: 1,
     })
     saveDraft(alice, 'new', emptyDraft({ text: 'x' }))
-    removeActiveUser()
+    signOutActive()
     expect(loadDraft(alice, 'new')).toBeNull()
   })
 })

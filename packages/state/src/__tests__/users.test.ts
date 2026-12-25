@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toUserKey } from '@beatzball/caribou-auth'
 import {
   users, activeUserKey, activeUser,
-  addUserSession, removeActiveUser, removeSession, switchAccount, signOutActive, nextAccountKey, isOwnAccount, userName, loadActiveAccount,
-  loadFromStorage, saveToStorage, markExpired, emitSessionExpired,
+  addUserSession, removeSession, switchAccount, signOutActive, nextAccountKey, isOwnAccount, userName, loadActiveAccount,
+  followOtherTabs, loadFromStorage, _testOnlySaveAccounts, markExpired, emitSessionExpired,
   type UserSession, type MastodonSession,
 } from '../users.js'
+import { deleteKeptData, keptData } from '../kept-data.js'
+import { _testOnlyResetSignedOut } from '../signed-out.js'
 
 const key = toUserKey('beatzball', 'fosstodon.org')
 
@@ -22,6 +24,7 @@ function sampleSession(): MastodonSession {
 }
 
 beforeEach(() => {
+  _testOnlyResetSignedOut()
   users.value = new Map()
   activeUserKey.value = null
   localStorage.clear()
@@ -35,9 +38,9 @@ describe('users / activeUserKey', () => {
     expect(activeUser.value?.userKey).toBe(key)
   })
 
-  it('removeActiveUser removes entry and clears activeUserKey', () => {
+  it('signOutActive removes entry and clears activeUserKey', () => {
     addUserSession(sampleSession())
-    removeActiveUser()
+    signOutActive()
     expect(users.value.size).toBe(0)
     expect(activeUserKey.value).toBeNull()
     expect(activeUser.value).toBeNull()
@@ -45,9 +48,9 @@ describe('users / activeUserKey', () => {
 })
 
 describe('persistence', () => {
-  it('saveToStorage writes entries + activeUserKey to localStorage', () => {
+  it('_testOnlySaveAccounts writes entries + activeUserKey to localStorage', () => {
     addUserSession(sampleSession())
-    saveToStorage()
+    _testOnlySaveAccounts()
     const raw = localStorage.getItem('caribou.users')
     expect(raw).toBeTruthy()
     const parsed = JSON.parse(raw!)
@@ -118,8 +121,8 @@ describe('persistence', () => {
     expect(activeUserKey.value).toBe(key)
   })
 
-  it('removeActiveUser is a no-op when no user is active', () => {
-    expect(() => removeActiveUser()).not.toThrow()
+  it('signOutActive is a no-op when no user is active', () => {
+    expect(() => signOutActive()).not.toThrow()
     expect(users.value.size).toBe(0)
     expect(activeUserKey.value).toBeNull()
   })
@@ -229,7 +232,7 @@ describe('loadActiveAccount', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise((r) => { answer = r }))
     addUserSession(bareSession())
     const loading = loadActiveAccount()
-    removeActiveUser()
+    signOutActive()
     addUserSession({ ...bareSession(), token: 'TOKEN-2', generation: 'G2' })
     answer(new Response(
       JSON.stringify({ id: 'old', username: 'beatzball', acct: 'beatzball' }),
@@ -573,12 +576,12 @@ describe('another tab (rule 2: storage decides)', () => {
     return JSON.parse(localStorage.getItem('caribou.users')!) as [string, UserSession][]
   }
 
-  it('a new sign-in elsewhere, then an old 401 here: stale, the new sign-in stays', () => {
+  it('a new sign-in elsewhere, then an old 401 here: stale, and this tab takes the new sign-in', () => {
     addUserSession(sampleSession())
     otherTabWrites([[key, { ...sampleSession(), token: 'TOKEN-2', generation: 'G2' }]])
     expect(removeSession(key, 'G1')).toBe('stale')
     expect(stored()).toEqual([[key, expect.objectContaining({ generation: 'G2', token: 'TOKEN-2' })]])
-    expect(users.value.get(key)?.generation).toBe('G1')
+    expect(users.value.get(key)?.generation).toBe('G2')
     expect(activeUserKey.value).toBe(key)
   })
 
@@ -590,12 +593,13 @@ describe('another tab (rule 2: storage decides)', () => {
     expect(stored()[0]![1].expired).toBeUndefined()
   })
 
-  it('a sign-out elsewhere, then an old expiry or 401 here: no token comes back', () => {
+  it('a 401 elsewhere, then the same 401 here: this tab lets go too, and no token comes back', () => {
     addUserSession(sampleSession())
     otherTabWrites([])
     expect(markExpired(key, 'G1')).toBe('stale')
-    expect(stored()).toEqual([])
-    expect(removeSession(key, 'G1')).toBe('stale')
+    expect(users.value.size).toBe(1)
+    expect(removeSession(key, 'G1')).toBe('active')
+    expect(users.value.size).toBe(0)
     expect(stored()).toEqual([])
   })
 
@@ -617,25 +621,16 @@ describe('another tab (rule 2: storage decides)', () => {
     expect(activeUserKey.value).toBe(key)
   })
 
-  it('a sign-out elsewhere of the account active here: an expiry for another account takes the stored active key', () => {
+  it('a failure of another account never changes the account shown here, also when storage lost it', () => {
     addUserSession(otherSession())
     addUserSession(sampleSession())
-    // The other tab signs out of the active account (key); `other` is active there.
     otherTabWrites([[other, otherSession()]])
     localStorage.setItem('caribou.activeUserKey', JSON.stringify(other))
     expect(markExpired(other, 'GA')).toBe('marked')
-    expect([...users.value.keys()]).toEqual([other])
-    expect(activeUserKey.value).toBe(other)
-  })
-
-  it('a sign-out elsewhere of the account active here: a 401 for the last other account leaves none active', () => {
-    addUserSession(otherSession())
-    addUserSession(sampleSession())
-    otherTabWrites([[other, otherSession()]])
-    localStorage.setItem('caribou.activeUserKey', JSON.stringify(other))
+    expect([[...users.value.keys()].sort(), activeUserKey.value]).toEqual([[other, key].sort(), key])
     expect(removeSession(other, 'GA')).toBe('inactive')
-    expect(users.value.size).toBe(0)
-    expect(activeUserKey.value).toBeNull()
+    expect([[...users.value.keys()], activeUserKey.value]).toEqual([[key], key])
+    expect(stored()).toEqual([])
     expect(JSON.parse(localStorage.getItem('caribou.activeUserKey')!)).toBeNull()
   })
 
@@ -651,6 +646,147 @@ describe('another tab (rule 2: storage decides)', () => {
     localStorage.setItem('caribou.users', '{not-json')
     expect(removeSession(key, 'G1')).toBe('stale')
     expect(localStorage.getItem('caribou.users')).toBe('{not-json')
+  })
+})
+
+// #214: every writer changes one entry of what storage has now. A second copy
+// of the module is the other tab: same storage, its own memory.
+describe('two tabs', () => {
+  const everything = () => Array.from({ length: localStorage.length }, (_, i) => {
+    const k = localStorage.key(i)!
+    return `${k}=${localStorage.getItem(k)}`
+  }).join('\n')
+  const alice = toUserKey('alice', 'example.social')
+  const carol = toUserKey('carol', 'example.social')
+  const make = (userKey: typeof key, token: string): MastodonSession => ({
+    userKey, server: 'example.social', token, generation: `G-${token}`, vapidKey: '', account: null, createdAt: 1,
+  })
+  const storedKeys = () => (JSON.parse(localStorage.getItem('caribou.users')!) as [string][]).map(([k]) => k)
+  const storedActive = () => JSON.parse(localStorage.getItem('caribou.activeUserKey')!) as string | null
+
+  // This tab shows alice; carol is stored too. The other tab loads after.
+  async function twoTabs() {
+    addUserSession(make(carol, 'C'))
+    addUserSession(make(alice, 'A'))
+    vi.resetModules()
+    const there = await import('../users.js')
+    const compose = await import('../compose.js')
+    there.loadFromStorage()
+    return { ...there, ...compose }
+  }
+
+  it('a sign-out there: this tab goes to the next account, and nothing here brings the token back', async () => {
+    const { saveDraft, emptyDraft } = await import('../compose.js')
+    const { activeClient } = await import('../users.js')
+    const { updatePrefs } = await import('../prefs.js')
+    const there = await twoTabs()
+    const client = activeClient.value!
+    there.signOutActive()
+    // Before this tab saw the event, and after it.
+    for (let i = 0; i < 2; i++) {
+      saveDraft(alice, 'new', emptyDraft({ text: 'secret' }))
+      expect(updatePrefs(alice, { theme: 'light' })).toBe(false)
+      await expect(client.fetchTimeline('home')).rejects.toMatchObject({ code: 'unauthorized' })
+      expect(removeSession(alice, 'G-A')).toBe('stale')
+      if (i === 0) expect(followOtherTabs()).toBe('signed-out')
+    }
+    expect([[...users.value.keys()], activeUserKey.value]).toEqual([[carol], carol])
+    expect([storedKeys(), storedActive()]).toEqual([[carol], carol])
+    expect(everything()).not.toContain(alice)
+    expect(everything()).toContain(carol)
+    expect(followOtherTabs()).toBe('same')
+  })
+
+  it('the mark holds no name and no token, also for an old entry whose generation is its token', async () => {
+    addUserSession({ ...make(alice, 'SECRET'), generation: 'SECRET' })
+    signOutActive()
+    expect(everything()).not.toMatch(/SECRET|alice/)
+    expect(JSON.parse(localStorage.getItem('caribou.signedOut')!)).toHaveLength(1)
+  })
+
+  it('a late write that brings a signed-out entry back is undone at the next read', async () => {
+    addUserSession(make(carol, 'C'))
+    addUserSession(make(alice, 'A'))
+    const late = localStorage.getItem('caribou.users')!
+    signOutActive()
+    localStorage.setItem('caribou.users', late)
+    loadFromStorage()
+    expect([...users.value.keys()]).toEqual([carol])
+    expect(storedKeys()).toEqual([carol])
+  })
+
+  it('a 401 or an expiry there changes nothing here', async () => {
+    const there = await twoTabs()
+    const before = activeUser.value
+    there.markExpired(alice, 'G-A')
+    expect(followOtherTabs()).toBe('same')
+    expect(activeUser.value).toBe(before)
+    there.removeSession(alice, 'G-A')
+    expect(followOtherTabs()).toBe('same')
+    expect(activeUser.value).toBe(before)
+    // And the late answer to its own account load is not written back.
+    expect(storedKeys()).toEqual([carol])
+  })
+
+  it('a switch, a sign-in or a sign-out of another account there keeps this account; the list follows', async () => {
+    const there = await twoTabs()
+    const before = activeUser.value
+    there.switchAccount(carol)
+    expect(followOtherTabs()).toBe('same')
+    there.addUserSession(make(key, 'K'))
+    expect(followOtherTabs()).toBe('same')
+    expect([...users.value.keys()]).toEqual([carol, alice, key])
+    there.switchAccount(carol)
+    there.signOutActive()
+    expect(followOtherTabs()).toBe('same')
+    expect([...users.value.keys()]).toEqual([alice, key])
+    expect(activeUser.value).toBe(before)
+    expect(switchAccount(carol)).toBe(false)
+    expect(switchAccount(key)).toBe(true)
+    expect(storedKeys()).toEqual([alice, key])
+  })
+
+  it('writes here keep an account that another tab added, before this tab saw it', async () => {
+    const there = await twoTabs()
+    there.addUserSession(make(key, 'K'))
+    switchAccount(carol)
+    expect(storedKeys()).toEqual([carol, alice, key])
+    signOutActive()
+    expect(storedKeys()).toEqual([alice, key])
+  })
+
+  it('signed out there and in again: this tab takes the new sign-in and keeps its drafts', async () => {
+    const there = await twoTabs()
+    there.signOutActive()
+    there.addUserSession(make(alice, 'A2'))
+    there.saveDraft(alice, 'new', there.emptyDraft({ text: 'new words' }))
+    expect(followOtherTabs()).toBe('signed-out')
+    expect(activeUser.value?.token).toBe('A2')
+    expect(localStorage.getItem(`caribou.drafts.${alice}`)).toContain('new words')
+  })
+})
+
+describe('kept data (#215)', () => {
+  const alice = toUserKey('alice', 'example.social')
+  it('lists what a 401 kept, never a signed-in account, and deletes it', () => {
+    addUserSession(sampleSession())
+    localStorage.setItem(`caribou.drafts.${key}`, '{"new":{"text":"mine"}}')
+    localStorage.setItem(`caribou.drafts.${alice}`, '{"new":{"text":"a"},"reply:1":{"text":"b"}}')
+    localStorage.setItem(`caribou.prefs.${alice}`, '{"theme":"light"}')
+    localStorage.setItem('caribou.prefs.nonsense', '{}')
+    expect(keptData()).toEqual([{ userKey: alice, drafts: 2 }])
+    expect(deleteKeptData(key)).toBe(false)
+    removeSession(key, 'G1')
+    expect(keptData().map((k) => k.userKey)).toEqual([alice, key])
+    expect(deleteKeptData(alice)).toBe(true)
+    expect(keptData()).toEqual([{ userKey: key, drafts: 1 }])
+  })
+
+  it('an account signed in again in another tab is not deleted', () => {
+    localStorage.setItem(`caribou.drafts.${key}`, '{"new":{"text":"mine"}}')
+    localStorage.setItem('caribou.users', JSON.stringify([[key, sampleSession()]]))
+    expect(deleteKeptData(key)).toBe(false)
+    expect(localStorage.getItem(`caribou.drafts.${key}`)).toContain('mine')
   })
 })
 

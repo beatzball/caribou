@@ -123,8 +123,12 @@ test.describe('Bluesky session recovery', () => {
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
     await page.locator('caribou-settings-account').getByRole('button', { name: /Sign out of/ }).click()
     await page.waitForURL(`${origin}/`)
-    await expect(other.locator('[data-session-end]')).toContainText('Signed out')
-    await expect(other.locator('[data-session-end]')).toContainText('TokenRevokedError')
+    // The other tab showed that account, so it leaves too (#214).
+    await other.waitForURL(`${origin}/`)
+    const log = await other.evaluate(() => localStorage.getItem('caribou.bluesky.session-ends')!)
+    expect(log).toContain('Signed out')
+    expect(log).toContain('TokenRevokedError')
+    for (const privateText of [ALICE, 'access-', 'refresh-']) expect(log).not.toContain(privateText)
   })
 
   test('rule 4: invalid_grant records a safe reason visible in Settings', async ({ page, baseURL }) => {

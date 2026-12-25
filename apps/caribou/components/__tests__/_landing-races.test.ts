@@ -3,11 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toUserKey, type UserKey } from '@beatzball/caribou-auth'
 import {
-  activeUserKey, addUserSession, switchAccount, users, type UserSession,
+  activeUserKey, addUserSession, signOutActive, switchAccount, users, type UserSession,
 } from '@beatzball/caribou-state'
 import {
   healInstanceCookie, installRestoreHandler, land, resetLanding, switchToAccount,
 } from '../_switch-account.js'
+import { followAccounts } from '../_other-tabs.js'
 import { installUnauthorizedHandler } from '../_unauthorized.js'
 import '../caribou-signout-form.js'
 
@@ -540,5 +541,41 @@ describe('a switch from the account menu during a landing (phase 2)', () => {
     expect(activeUserKey.value).toBe(B)
     expect(net.calls).toHaveLength(1)
     expect(replace).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a sign-out in another tab (#214)', () => {
+  // The other tab's sign-out of A, as state writes it: B is left and active.
+  async function signedOutElsewhere() {
+    const mine = { users: users.value, active: activeUserKey.value }
+    signOutActive()
+    users.value = mine.users
+    activeUserKey.value = mine.active
+  }
+
+  it('a storage event lands once, as the next account', async () => {
+    store([A, 'one.example'], [B, 'two.example'])
+    const landed = vi.fn()
+    followAccounts(window, landed)
+    await signedOutElsewhere()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'caribou.signedOut' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'caribou.users' }))
+    expect(landed.mock.calls).toEqual([[{ from: 'one.example' }]])
+    expect(activeUserKey.value).toBe(B)
+  })
+
+  it('a page that comes back from the page cache leaves too', async () => {
+    store([A, 'one.example'], [B, 'two.example'])
+    const { fn, calls, release } = heldFetch()
+    const replace = vi.fn()
+    const target = new EventTarget()
+    installRestoreHandler(target, { fetch: fn as unknown as typeof fetch, replace, path: '/home' })
+    await signedOutElsewhere()
+    target.dispatchEvent(pageshow(true))
+    await tick()
+    expect(calls.map((c) => c.url)).toEqual(['/api/instance'])
+    await release(0)
+    expect(replace.mock.calls).toEqual([['/home']])
+    expect(activeUserKey.value).toBe(B)
   })
 })

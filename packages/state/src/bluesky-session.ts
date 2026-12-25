@@ -1,3 +1,4 @@
+import { isSignedOut } from './signed-out.js'
 import { signal } from '@preact/signals-core'
 import type { UserKey } from '@beatzball/caribou-auth'
 import {
@@ -109,7 +110,7 @@ export function deferredBlueskyClient(
 
   function client(): Promise<CaribouClient> {
     if (!d) return Promise.reject(new CaribouError('unauthorized', 'Bluesky is not available'))
-    if (restore.gone) return Promise.reject(unauthorized())
+    if (restore.gone || isSignedOut(session.generation)) return Promise.reject(unauthorized())
     if (!restore.ready) {
       if (splash) blueskyRestore.value = 'pending'
       const run = d.restore(session, hooks).then(

@@ -60,7 +60,7 @@ test.beforeEach(async ({ page }) => {
   }
   // `addInitScript` runs on every new document in the context, including
   // post-redirect navigations inside a single test. The 401-interceptor
-  // test asserts that `removeActiveUser()` clears the active key — so if
+  // test asserts that `signOutActive()` clears the active key — so if
   // we blindly re-seed on the redirect target (`/`), localStorage is
   // restored before the assertion reads it. Guard with a sentinel that
   // survives same-context navigations (localStorage is per-origin, so

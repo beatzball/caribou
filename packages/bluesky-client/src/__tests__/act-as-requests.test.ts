@@ -3,7 +3,7 @@ import { Agent } from '@atproto/api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Capabilities, Status } from '@beatzball/caribou-mastodon-client'
 import {
-  _testOnlyResetActAs, actAs, activeUserKey, blueskyUserKey, markExpired, saveToStorage, setBlueskyDriver, statusCache,
+  _testOnlyResetActAs, actAs, activeUserKey, blueskyUserKey, markExpired, _testOnlySaveAccounts, setBlueskyDriver, statusCache,
   users, type BlueskyDriver, type BlueskySession,
 } from '@beatzball/caribou-state'
 import { createBlueskyClient, type BlueskyAgent } from '../client.js'
@@ -84,7 +84,7 @@ beforeEach(() => {
   statusCache.value = new Map()
   users.value = new Map([[ALICE, session('alice')], [BOB, session('bob')]])
   activeUserKey.value = ALICE
-  saveToStorage()
+  _testOnlySaveAccounts()
   _testOnlyResetActAs()
   setBlueskyDriver(driver())
   window.addEventListener('caribou:session-expired', onExpired)

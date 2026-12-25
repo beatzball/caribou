@@ -4,6 +4,7 @@ import './caribou-settings-timeline.js'
 import './caribou-settings-keyboard.js'
 import './caribou-settings-moderation.js'
 import './caribou-settings-account.js'
+import './caribou-settings-kept.js'
 import './caribou-settings-about.js'
 
 // The sections of /settings, in page order. `<caribou-settings>` renders each
@@ -53,7 +54,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     id: 'account',
     heading: 'Account',
-    render: () => html`<caribou-settings-account></caribou-settings-account>`,
+    render: () => html`<caribou-settings-account></caribou-settings-account><caribou-settings-kept></caribou-settings-kept>`,
   },
   {
     id: 'about',

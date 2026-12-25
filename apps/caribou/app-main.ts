@@ -16,6 +16,7 @@ import { installSessionExpiredHandler, installUnauthorizedHandler } from './comp
 import {
   healInstanceCookie, installRestoreHandler, land, readShellInfo,
 } from './components/_switch-account.js'
+import { followAccounts } from './components/_other-tabs.js'
 import { installPreloadErrorReload, withStaleBuildReload } from './components/_stale-build.js'
 import { earlyPresses, holdWhilePressed } from './components/_swap-hold.js'
 import { startTheme } from './components/_theme.js'
@@ -62,6 +63,8 @@ if (typeof window !== 'undefined') {
   // A client whose credentials are gone fires `caribou:session-expired`: the
   // session is marked expired and stays, with its drafts and the page.
   installSessionExpiredHandler(window)
+  // A sign-out in another tab of the account shown here lands too.
+  followAccounts(window, (req) => { void land(req) })
   // A page restored from the back-forward cache forgets its landing and
   // reads the accounts again.
   installRestoreHandler(window)

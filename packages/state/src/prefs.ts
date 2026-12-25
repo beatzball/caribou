@@ -1,4 +1,5 @@
 import type { UserKey } from '@beatzball/caribou-auth'
+import { mayStoreFor } from './signed-out.js'
 
 // One account's settings, in `caribou.prefs.<userKey>` (localStorage). Every
 // per-account preference lives in this one object, so signing out of the
@@ -32,8 +33,9 @@ export function readPrefs(userKey: UserKey): Record<string, unknown> {
   }
 }
 
-/** Merges `patch` into the stored object. False when storage refused the write. */
+/** Merges `patch` into the stored object. False when storage refused the write, or after a sign-out. */
 export function updatePrefs(userKey: UserKey, patch: Record<string, unknown>): boolean {
+  if (!mayStoreFor(userKey)) return false
   try {
     localStorage.setItem(prefsKey(userKey), JSON.stringify({ ...readPrefs(userKey), ...patch }))
     return true

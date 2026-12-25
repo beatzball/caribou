@@ -6,9 +6,13 @@ import {
   type Account,
 } from '@beatzball/caribou-mastodon-client'
 import { prefsKey } from './prefs.js'
+import { bindGenerations, isSignedOut, markSignedOut, noteLeft } from './signed-out.js'
 import { pruneDraftFiles } from './draft-files.js'
 import { blueskyDriver, deferredBlueskyClient, isBlueskySession } from './bluesky-session.js'
 
+// Every change of the stored accounts reads storage first and changes one
+// entry (`changeStored`), so a write here keeps what another tab wrote.
+//
 // The rules for `generation` and `expired`, and for what a failure may do to
 // a session, are in this package's README ("Session rules"). The numbers in
 // the comments below name them.
@@ -65,6 +69,7 @@ export function newGeneration(): string {
 
 export const users = signal<Map<UserKey, UserSession>>(new Map())
 export const activeUserKey = signal<UserKey | null>(null)
+bindGenerations((userKey) => users.peek().get(userKey)?.generation)
 
 export const activeUser = computed<UserSession | null>(() => {
   const key = activeUserKey.value
@@ -106,7 +111,8 @@ export const activeClient = computed<CaribouClient | null>(() => {
     })
   }
   const source: SessionSource = {
-    get: () => ({ userKey: user.userKey, server: user.server, token: user.token }),
+    // No token once the reader signed out, also when that was in another tab.
+    get: () => isSignedOut(user.generation) ? null : { userKey: user.userKey, server: user.server, token: user.token },
     onUnauthorized: () => { emit('caribou:unauthorized', { userKey: user.userKey, generation: user.generation }) },
   }
   return createCaribouClient(user.userKey, source)
@@ -115,11 +121,12 @@ export const activeClient = computed<CaribouClient | null>(() => {
 /** A sign-in (rule 1): it replaces any entry under the key, without `expired`. */
 export function addUserSession(session: NewUserSession): void {
   const { expired: _, ...rest } = session as NewUserSession & { expired?: true }
-  const next = new Map(users.value)
-  next.set(session.userKey, { ...rest, generation: session.generation ?? newGeneration() })
-  users.value = next
-  activeUserKey.value = session.userKey
-  saveToStorage()
+  const entry: UserSession = { ...rest, generation: session.generation ?? newGeneration() }
+  batch(() => {
+    activeUserKey.value = session.userKey
+    changeStored(session.userKey, (stored) => { stored.set(session.userKey, entry) })
+  })
+  writeActive()
 }
 
 /** The user's own handle on their server, with or without the account. */
@@ -159,18 +166,37 @@ export async function loadActiveAccount(): Promise<void> {
   // new sign-in under the same key, the entry has a new generation.
   const current = users.value.get(user.userKey)
   if (!current || (current.account && !bluesky) || current.generation !== user.generation) return
-  const next = new Map(users.value)
-  next.set(user.userKey, isBlueskySession(current) ? { ...current, account, handle: account.acct } : { ...current, account })
-  users.value = next
-  saveToStorage()
+  const withAccount = (s: UserSession): UserSession =>
+    isBlueskySession(s) ? { ...s, account, handle: account.acct } : { ...s, account }
+  users.value = new Map(users.value).set(user.userKey, withAccount(current))
+  // The same holds for the stored entry: one that another tab removed or
+  // replaced stays as storage has it.
+  const stored = readStoredUsers()
+  const entry = stored?.get(user.userKey)
+  if (!stored || entry?.generation !== user.generation) return
+  writeStored(stored.set(user.userKey, withAccount(entry)))
 }
 
-// Drops a session and the local data kept for it (rule 6: sign-out only). It
-// does not touch `activeUserKey`; the caller decides what is active next.
-function dropSession(key: UserKey): void {
-  const next = new Map(users.value)
-  next.delete(key)
-  users.value = next
+// Signs out of `key` (rule 6): its entry, prefs and drafts go, in storage
+// too, and the account after it becomes active when it was. The marks are
+// written last: another tab that sees one finds the rest done.
+function signOut(key: UserKey): void {
+  const stored = readStoredUsers()
+  const generations = [users.value.get(key), stored?.get(key)].flatMap((s) => s ? [s.generation] : [])
+  const nextKey = nextAccountKey([...users.value.keys()].filter((k) => k === key || !stored || stored.has(k)), key)
+  batch(() => {
+    if (activeUserKey.value === key) activeUserKey.value = nextKey
+    changeStored(key, (map) => { map.delete(key) })
+  })
+  // Another account can be active here while storage names this one.
+  if (activeUserKey.value === nextKey) writeActive()
+  else if (readStoredActive() === key) writeActive(nextKey)
+  dropLocalData(key)
+  noteLeft(key)
+  markSignedOut(generations)
+}
+
+function dropLocalData(key: UserKey): void {
   localStorage.removeItem(prefsKey(key))
   localStorage.removeItem(`caribou.drafts.${key}`)
   // The account's redraft image bytes go with its drafts.
@@ -198,13 +224,7 @@ export async function signOutBluesky(userKey: UserKey, generation: string): Prom
     }
   }
   const current = users.value.get(userKey)
-  if (current?.generation === generation) {
-    const wasActive = activeUserKey.value === userKey
-    const nextKey = wasActive ? nextAccountKey(Array.from(users.value.keys()), userKey) : activeUserKey.value
-    dropSession(userKey)
-    activeUserKey.value = nextKey
-    saveToStorage()
-  }
+  if (current?.generation === generation) signOut(userKey)
   return activeUser.value
 }
 
@@ -215,22 +235,15 @@ export async function signOutBluesky(userKey: UserKey, generation: string): Prom
  * Returns false, and changes nothing, when there is no such entry.
  */
 export function renewSession(userKey: UserKey): boolean {
-  const current = users.value.get(userKey)
-  if (!current) return false
-  const { expired: _, ...rest } = current
-  const next = new Map(users.value)
-  next.set(userKey, { ...rest, generation: newGeneration() } as UserSession)
-  users.value = next
-  saveToStorage()
-  return true
-}
-
-export function removeActiveUser(): void {
-  const key = activeUserKey.value
-  if (!key) return
-  dropSession(key)
-  activeUserKey.value = null
-  saveToStorage()
+  let renewed = false
+  changeStored(userKey, (stored) => {
+    const current = stored.get(userKey)
+    if (!current) return
+    const { expired: _, ...rest } = current
+    stored.set(userKey, { ...rest, generation: newGeneration() } as UserSession)
+    renewed = true
+  })
+  return renewed
 }
 
 /**
@@ -244,9 +257,14 @@ export function removeActiveUser(): void {
  * results drop themselves.
  */
 export function switchAccount(userKey: UserKey): boolean {
-  if (!users.value.has(userKey)) return false
-  activeUserKey.value = userKey
-  saveToStorage()
+  const stored = readStoredUsers()
+  // Another tab may have signed out of it.
+  if (!(stored ?? users.value).has(userKey)) return false
+  batch(() => {
+    activeUserKey.value = userKey
+    if (stored) adoptStored(stored, userKey)
+  })
+  writeActive()
   return true
 }
 
@@ -270,30 +288,28 @@ export function nextAccountKey(keys: readonly UserKey[], removed: UserKey): User
 export function signOutActive(): UserSession | null {
   const key = activeUserKey.value
   if (!key) return null
-  const nextKey = nextAccountKey(Array.from(users.value.keys()), key)
-  dropSession(key)
-  activeUserKey.value = nextKey
-  saveToStorage()
-  return nextKey ? users.value.get(nextKey) ?? null : null
+  signOut(key)
+  return activeUser.value
 }
 
 /**
  * A Mastodon 401 (rule 4). Removes the session `userKey` only while the
  * stored entry, and this tab's, have `generation` (rule 2): a 401 from an
  * earlier sign-in, here or in another tab, must not remove a later one. Its
- * prefs and drafts stay, for the next sign-in. Returns whether the removed
- * session was the active one here, or `'stale'` when nothing changed.
+ * prefs and drafts stay, for the next sign-in. When another tab's 401 already
+ * removed the stored entry, this tab still lets go of the account it shows.
+ * Returns whether the removed session was the active one here, or `'stale'`
+ * when nothing was removed.
  */
 export function removeSession(userKey: UserKey, generation: string): 'active' | 'inactive' | 'stale' {
-  const stored = matchingStored(userKey, generation)
-  if (!stored) return 'stale'
-  stored.delete(userKey)
   const wasActive = activeUserKey.value === userKey
-  writeStored(stored)
-  if (readStoredActive() === userKey) localStorage.setItem(K_ACTIVE, JSON.stringify(null))
+  const stored = storedFor(userKey, generation)
+  if (!stored || (!stored.has(userKey) && !wasActive)) return 'stale'
+  if (stored.delete(userKey)) writeStored(stored)
+  if (readStoredActive() === userKey) writeActive(null)
   batch(() => {
-    adoptStored(stored)
     if (wasActive) activeUserKey.value = null
+    adoptStored(stored)
   })
   return wasActive ? 'active' : 'inactive'
 }
@@ -305,25 +321,70 @@ export function removeSession(userKey: UserKey, generation: string): 'active' | 
  * when nothing matched.
  */
 export function markExpired(userKey: UserKey, generation: string): 'marked' | 'stale' {
-  const stored = matchingStored(userKey, generation)
-  if (!stored) return 'stale'
-  const entry = stored.get(userKey)!
-  if (!entry.expired) {
-    stored.set(userKey, { ...entry, expired: true })
-    writeStored(stored)
-  }
-  adoptStored(stored)
+  const stored = storedFor(userKey, generation)
+  const entry = stored?.get(userKey)
+  if (!stored || !entry) return 'stale'
+  if (!entry.expired) writeStored(stored.set(userKey, { ...entry, expired: true }))
+  adoptStored(stored, userKey)
   return 'marked'
 }
 
-// Rule 2: the stored accounts, read fresh, when both the stored entry for
-// `userKey` and this tab's have `generation`; else null (stale). Another tab
-// may have signed in again, signed out or added an account since this tab
-// last read storage.
-function matchingStored(userKey: UserKey, generation: string): Map<UserKey, UserSession> | null {
-  if (users.value.get(userKey)?.generation !== generation) return null
+// Rule 2: the stored accounts, read fresh, for a failure of this tab's
+// sign-in `generation`; null (stale) when this tab or storage has another
+// one, or the reader signed out of it. The entry can be missing: another tab
+// got the same failure. After a new sign-in in another tab, this tab takes
+// that one, so its next request works.
+function storedFor(userKey: UserKey, generation: string): Map<UserKey, UserSession> | null {
+  if (users.value.get(userKey)?.generation !== generation || isSignedOut(generation)) return null
   const stored = readStoredUsers()
-  return stored?.get(userKey)?.generation === generation ? stored : null
+  const entry = stored?.get(userKey)
+  if (!stored || !entry || entry.generation === generation) return stored
+  adoptStored(stored, userKey)
+  return null
+}
+
+/**
+ * Takes over what other tabs stored (README, "Other tabs"). The account
+ * shown here stays as it is, unless the reader signed out of it in another
+ * tab: then this tab lets go of it too, the next account becomes active, and
+ * the answer is `'signed-out'`; the app must leave the page.
+ */
+export function followOtherTabs(): 'signed-out' | 'same' {
+  const key = activeUserKey.peek()
+  const mine = key ? users.peek().get(key) : undefined
+  const stored = readStoredUsers()
+  if (!key || !mine || !isSignedOut(mine.generation)) {
+    if (stored) adoptStored(stored)
+    return 'same'
+  }
+  const now = stored ?? new Map<UserKey, UserSession>()
+  // A draft saved here right before the mark came. A new sign-in keeps its own.
+  if (!now.has(key)) dropLocalData(key)
+  const storedActive = readStoredActive()
+  batch(() => {
+    activeUserKey.value = storedActive && now.has(storedActive) ? storedActive
+      : nextAccountKey([...users.value.keys()].filter((k) => k === key || now.has(k)), key)
+    adoptStored(now, key)
+  })
+  if (activeUserKey.value !== storedActive) writeActive()
+  return 'signed-out'
+}
+
+/** Whether the account is signed in, in this tab or in storage. */
+export function isSignedInAnywhere(userKey: UserKey): boolean {
+  // Unreadable storage: nobody can tell, so say yes.
+  return users.value.has(userKey) || (readStoredUsers()?.has(userKey) ?? true)
+}
+
+// The one way to change stored accounts: read them, change one entry, write
+// them, and take them over here. The read and the write are in one task, but
+// not one step for other tabs; the marks of `signed-out.ts` make sure that a
+// lost write cannot bring a token back.
+function changeStored(userKey: UserKey, change: (stored: Map<UserKey, UserSession>) => void): void {
+  const stored = readStoredUsers() ?? new Map(users.value)
+  change(stored)
+  writeStored(stored)
+  adoptStored(stored, userKey)
 }
 
 function writeStored(map: Map<UserKey, UserSession>): void {
@@ -331,36 +392,43 @@ function writeStored(map: Map<UserKey, UserSession>): void {
 }
 
 // This tab's accounts become the stored ones. An entry that did not change
-// keeps its object, so the active client is not made again for nothing.
-// When another tab signed out of the account active here, the active key
-// follows storage: the stored active key when it is in the map, else null.
-function adoptStored(stored: Map<UserKey, UserSession>): void {
+// keeps its object, so the active client is not made again for nothing. The
+// account shown here keeps its entry whatever another tab did to it, so
+// nothing changes under the reader; only `changed`, the entry this tab
+// itself acts on, is taken as stored.
+function adoptStored(stored: Map<UserKey, UserSession>, changed?: UserKey): void {
   const before = users.value
+  const active = activeUserKey.value
   const next = new Map<UserKey, UserSession>()
   for (const [k, v] of stored) {
     const had = before.get(k)
-    next.set(k, had && JSON.stringify(had) === JSON.stringify(v) ? had : v)
+    const keep = had && ((k === active && k !== changed) || JSON.stringify(had) === JSON.stringify(v))
+    next.set(k, keep ? had : v)
   }
+  const mine = active && active !== changed ? before.get(active) : undefined
+  if (mine && !next.has(active!)) next.set(active!, mine)
+  for (const [k, v] of before) if (!next.has(k) && isSignedOut(v.generation)) noteLeft(k)
   const same = next.size === before.size && [...next].every(([k, v]) => before.get(k) === v)
   if (!same) users.value = next
-  const active = activeUserKey.value
-  if (active && !next.has(active)) {
-    const storedActive = readStoredActive()
-    activeUserKey.value = storedActive && next.has(storedActive) ? storedActive : null
-  }
 }
 
 const K_USERS = 'caribou.users'
 const K_ACTIVE = 'caribou.activeUserKey'
 
-export function saveToStorage(): void {
-  localStorage.setItem(K_USERS, JSON.stringify(Array.from(users.value.entries())))
-  localStorage.setItem(K_ACTIVE, JSON.stringify(activeUserKey.value))
+/** Tests only: stores accounts that a test put straight into the signals. */
+export function _testOnlySaveAccounts(): void {
+  writeStored(users.value)
+  writeActive()
+}
+
+function writeActive(key: UserKey | null = activeUserKey.value): void {
+  localStorage.setItem(K_ACTIVE, JSON.stringify(key))
 }
 
 /**
  * The stored accounts, as `loadFromStorage` reads them. An empty map when
- * nothing is stored; null when the stored value cannot be read.
+ * nothing is stored; null when the stored value cannot be read. An entry the
+ * reader signed out of, which a late write brought back, is removed at once.
  */
 function readStoredUsers(): Map<UserKey, UserSession> | null {
   try {
@@ -374,6 +442,7 @@ function readStoredUsers(): Map<UserKey, UserSession> | null {
     // generation from the token: a new sign-in has a new token.
     // A damaged entry is skipped, so it does not take the others with it. The
     // head scripts of the app skip the same ones (#340).
+    let back = false
     for (const entry of entries as unknown[]) {
       if (!Array.isArray(entry)) continue
       const [k, v] = entry as [UserKey, UserSession | null | undefined]
@@ -381,8 +450,10 @@ function readStoredUsers(): Map<UserKey, UserSession> | null {
       const generation = typeof v.generation === 'string' && v.generation !== ''
         ? v.generation
         : typeof v.token === 'string' && v.token !== '' ? v.token : newGeneration()
-      map.set(k, { ...v, userKey: v.userKey ?? k, generation })
+      if (isSignedOut(generation)) back = true
+      else map.set(k, { ...v, userKey: v.userKey ?? k, generation })
     }
+    if (back) writeStored(map)
     return map
   } catch {
     return null

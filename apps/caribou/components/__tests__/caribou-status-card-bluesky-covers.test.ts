@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClientModule from '@beatzball/caribou-mastodon-client'
 import type { Relationship, Status } from '@beatzball/caribou-mastodon-client'
 import {
-  activeUserKey, cacheStatus, readSource, relationshipCache, relationshipKey, removeActiveUser, statusCache, users,
+  activeUserKey, cacheStatus, readSource, relationshipCache, relationshipKey, signOutActive, statusCache, users,
 } from '@beatzball/caribou-state'
 import '../caribou-status-card.js'
 import type { CaribouStatusCard } from '../caribou-status-card.js'
@@ -137,7 +137,7 @@ describe('a decision belongs to one reader', () => {
     const view = post({ author: author(ALICE, [label('!no-unauthenticated', ALICE, `at://${ALICE}/app.bsky.actor.profile/self`)]) })
     const el = await mount(await mappedPost(view), 'focused')
     expect($(el, '.status-content')).not.toBeNull()
-    removeActiveUser()
+    signOutActive()
     await settle(el)
     expect($(el, '.status-content')).toBeNull()
     expect(el.shadowRoot!.textContent).toContain(NO_UNAUTH)
@@ -148,7 +148,7 @@ describe('a decision belongs to one reader', () => {
     signIn()
     const el = await mount(await mappedPost(post()))
     expect($(el, '.status-content')).not.toBeNull()
-    removeActiveUser()
+    signOutActive()
     await settle(el)
     expect($(el, '.status-content')).toBeNull()
     expect($(el, 'article.labeled')!.textContent).toContain('Checking this post')
@@ -161,7 +161,7 @@ describe('a decision belongs to one reader', () => {
     cacheStatus(s)
     const el = await mount(s)
     expect($(el, '.status-content')).not.toBeNull()
-    removeActiveUser()
+    signOutActive()
     await settle(el)
     // The cache cleared the copy's reader and, with it, its decision.
     expect(statusCache.value.get(s.id)!.bluesky!.viewerOf).toBeNull()
@@ -330,7 +330,7 @@ describe('Retry needs a reader', () => {
   it('signed out, a cover has no Retry', async () => {
     signIn()
     const el = await mount(await mappedPost(post()))
-    removeActiveUser()
+    signOutActive()
     await settle(el)
     expect($(el, 'article.filtered')).not.toBeNull()
     expect($(el, 'caribou-button.retry')).toBeNull()

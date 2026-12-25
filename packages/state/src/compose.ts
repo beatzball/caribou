@@ -3,6 +3,7 @@ import type {
   BlueskyBlobRef, BlueskyGates, BlueskyPostRecord, BlueskyStrongRef, CaribouClient, MediaAttachmentType, Status, StatusVisibility,
 } from '@beatzball/caribou-mastodon-client'
 import { cacheStatus } from './caches.js'
+import { mayStoreFor } from './signed-out.js'
 import { activeUserKey } from './users.js'
 import { hasBlueskyGates } from './bluesky-gates.js'
 
@@ -188,13 +189,13 @@ export function pollOptions(poll: DraftPoll): string[] {
 
 // Sign-out (`signOutActive`) clears this key. A 401 or an expiry keeps it
 // (README, "Session rules").
-function storageKey(userKey: UserKey): string {
+export function draftsKey(userKey: UserKey): string {
   return `caribou.drafts.${userKey}`
 }
 
 function readAll(userKey: UserKey): Partial<Record<DraftSlot, ComposeDraft>> {
   try {
-    const raw = localStorage.getItem(storageKey(userKey))
+    const raw = localStorage.getItem(draftsKey(userKey))
     const parsed = raw ? JSON.parse(raw) as unknown : null
     return parsed && typeof parsed === 'object' ? parsed as Partial<Record<DraftSlot, ComposeDraft>> : {}
   } catch {
@@ -202,16 +203,22 @@ function readAll(userKey: UserKey): Partial<Record<DraftSlot, ComposeDraft>> {
   }
 }
 
-// False when storage refused the write (full or blocked).
+// False when storage refused the write (full or blocked), or after a sign-out.
 function writeAll(userKey: UserKey, all: Partial<Record<DraftSlot, ComposeDraft>>): boolean {
+  if (!mayStoreFor(userKey)) return false
   try {
-    if (Object.keys(all).length === 0) localStorage.removeItem(storageKey(userKey))
-    else localStorage.setItem(storageKey(userKey), JSON.stringify(all))
+    if (Object.keys(all).length === 0) localStorage.removeItem(draftsKey(userKey))
+    else localStorage.setItem(draftsKey(userKey), JSON.stringify(all))
     return true
   } catch {
     // Storage full or blocked: the draft lives on in the open dialog.
     return false
   }
+}
+
+/** How many drafts are stored for the account. */
+export function draftCount(userKey: UserKey): number {
+  return Object.values(readAll(userKey)).filter((d) => typeof d?.text === 'string').length
 }
 
 export function loadDraft(userKey: UserKey, slot: DraftSlot): ComposeDraft | null {

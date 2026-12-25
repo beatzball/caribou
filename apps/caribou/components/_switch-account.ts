@@ -1,4 +1,4 @@
-import { activeUser, activeUserKey, isBlueskySession, loadFromStorage, switchAccount } from '@beatzball/caribou-state'
+import { activeUser, activeUserKey, followOtherTabs, isBlueskySession, loadFromStorage, switchAccount } from '@beatzball/caribou-state'
 import type { UserKey } from '@beatzball/caribou-auth'
 import type { ShellInfo } from '../server/lib/page-data-types.js'
 
@@ -296,13 +296,16 @@ export function resetLanding(): LandRequest | null {
  * so a later save would write them back. On such a restore, forget both and
  * read the accounts again. A landing that was still running is stopped and
  * started again for the state just read, without its gates (a request from
- * before the restore may never settle).
+ * before the restore may never settle). When the reader signed out of the
+ * account this page shows meanwhile, the page is left as after a sign-out.
  */
 export function installRestoreHandler(target: EventTarget, deps: LandDeps = {}): void {
   target.addEventListener('pageshow', (event) => {
     if (!(event as PageTransitionEvent).persisted) return
     const unfinished = resetLanding()
+    const from = activeUser.peek()?.server ?? null
+    const left = followOtherTabs() === 'signed-out'
     loadFromStorage()
-    if (unfinished) void land(unfinished, deps)
+    if (left || unfinished) void land(unfinished ?? { from }, deps)
   })
 }

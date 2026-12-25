@@ -2,6 +2,7 @@ import { html, css } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { LitroPage, pageReset, type LitroLocation } from '@beatzball/litro/runtime'
 import { definePageData } from '@beatzball/litro'
+import { activeUserKey } from '@beatzball/caribou-state'
 import { getRouterParams } from 'h3'
 import { resolveInstanceForRoute } from '../../server/lib/resolve-instance.js'
 import { shellInfo } from '../../server/lib/shell-info.js'
@@ -42,8 +43,7 @@ export class ListPage extends LitroPage {
   @state() private signedIn = false
 
   protected override firstUpdated() {
-    const meRaw = localStorage.getItem('caribou.activeUserKey')
-    this.signedIn = !!meRaw && meRaw !== 'null' && meRaw !== '""'
+    this.signedIn = activeUserKey.peek() !== null
   }
 
   // A revisit paints from the kept timeline at once. The page data is only

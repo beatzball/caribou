@@ -34,7 +34,8 @@ export function installUnauthorizedHandler(
     const order = Array.from(users.value.keys())
     const from = users.value.get(detail.userKey)?.server ?? null
     if (removeSession(detail.userKey, detail.generation) !== 'active') return
-    const nextKey = nextAccountKey(order, detail.userKey)
+    // Not one that another tab signed out of.
+    const nextKey = nextAccountKey(order.filter((k) => k === detail.userKey || users.value.has(k)), detail.userKey)
     const switched = nextKey !== null && switchAccount(nextKey)
     land({ from, expired: !switched })
   })
