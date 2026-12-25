@@ -152,8 +152,9 @@ for (const theme of ['dark', 'light']) {
  * The lowest contrast of the words on the scene, for each part: the color of
  * the words against every pixel that is behind them (not the stars: they are
  * dots, smaller than a stroke of a letter).
+ * `reader` reads the picture: a page with JavaScript off cannot.
  */
-async function lowestContrast(page: Page): Promise<Record<string, number>> {
+async function lowestContrast(page: Page, reader = page): Promise<Record<string, number>> {
   const parts = await page.evaluate(() => {
     const landing = document.querySelector('litro-outlet > *')!.shadowRoot!.querySelector('caribou-landing')!.shadowRoot!
     const form = landing.querySelector('caribou-signin-form')!.shadowRoot!
@@ -166,14 +167,14 @@ async function lowestContrast(page: Page): Promise<Record<string, number>> {
       range.selectNodeContents(el)
       const color = getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number)
       const rects = [...range.getClientRects()].map((r) => [r.left, r.top + scrollY, r.width, r.height])
-      return { name: el.id || el.className || el.getAttribute('role') || el.localName, color, rects }
+      return { name: el.id || el.getAttribute('role') || el.className || el.localName, color, rects }
     })
     // Now only what is behind the words is left.
     for (const el of found) for (const e of [el, ...el.querySelectorAll<HTMLElement>('*')]) { e.style.color = 'transparent'; if (e.localName === 'img') e.style.opacity = '0' }
     return out
   })
   const png = await page.screenshot({ scale: 'css', fullPage: true })
-  const behind = await page.evaluate(async ({ png, parts }) => {
+  const behind = await reader.evaluate(async ({ png, parts }) => {
     const image = new Image()
     image.src = `data:image/png;base64,${png}`
     await image.decode()
@@ -202,35 +203,54 @@ for (const theme of ['dark', 'light'] as const) {
   test.describe(`the words on the scene (${theme})`, () => {
     // The northern light stands still at its full light.
     test.use({ colorScheme: theme, contextOptions: { reducedMotion: 'reduce' } })
-    const STATES: Record<string, (page: Page) => Promise<void>> = {
-      empty: async () => {},
-      'no JavaScript': async (page) => {
-        await page.locator('caribou-signin-form .no-script').evaluate((el) => { (el as HTMLElement).style.display = 'block' })
-      },
-      typed: (page) => page.getByLabel(FIELD).fill('@alice@example.social'),
-      error: async (page) => {
+    const ALWAYS = ['brand', 'h1', 'lead', 'label']
+    // Each state, and the part under the field that it shows.
+    const STATES: Record<string, [string, (page: Page) => Promise<void>]> = {
+      empty: ['p', async () => {}],
+      typed: ['p', (page) => page.getByLabel(FIELD).fill('@alice@example.social')],
+      error: ['alert', async (page) => {
         await page.getByRole('button', { name: 'Continue' }).click()
         await expect(page.getByRole('alert')).toBeVisible()
-      },
-      question: async (page) => {
+      }],
+      question: ['ask', async (page) => {
         await page.route('**/api/signin/check', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
         await page.getByLabel(FIELD).fill('a-long-name-for-a-server.example.social')
         await page.getByLabel(FIELD).press('Enter')
         await expect(page.getByRole('group')).toBeVisible()
-      },
+      }],
     }
-    for (const [state, act] of Object.entries(STATES)) {
+    /** Under 4.5, or not a number: every part must be there, with colors behind it. */
+    function tooLow(found: Record<string, number>, under: string, at: string): string[] {
+      expect(Object.keys(found).sort(), at).toEqual([...ALWAYS, under].sort())
+      return Object.entries(found).filter(([, n]) => !(Number.isFinite(n) && n >= 4.5)).map(([part, n]) => `${at} ${part}: ${n.toFixed(2)}`)
+    }
+    const WIDTHS = [320, 390, 600, 870, 1280, 1920]
+    test('reach 4.5:1 at every width and text size: no JavaScript', async ({ page, browser }) => {
+      const context = await browser.newContext({ javaScriptEnabled: false, colorScheme: theme, reducedMotion: 'reduce' })
+      const plain = await context.newPage()
+      const low: string[] = []
+      for (const width of WIDTHS) {
+        await plain.setViewportSize({ width, height: 1000 })
+        for (const size of ['', 'xl']) {
+          await plain.goto(new URL('/', test.info().project.use.baseURL).href)
+          await plain.evaluate(([t, s]) => { document.documentElement.dataset.theme = t; document.documentElement.dataset.textSize = s }, [theme, size])
+          await expect(plain.getByText('To sign in, turn on JavaScript.')).toBeVisible()
+          low.push(...tooLow(await lowestContrast(plain, page), 'no-script', `${width} ${size || 'normal'}`))
+        }
+      }
+      await context.close()
+      expect(low).toEqual([])
+    })
+    for (const [state, [under, act]] of Object.entries(STATES)) {
       test(`reach 4.5:1 at every width and text size: ${state}`, async ({ page }) => {
         const low: string[] = []
-        for (const width of [320, 390, 600, 870, 1280, 1920]) {
+        for (const width of WIDTHS) {
           await page.setViewportSize({ width, height: 1000 })
           for (const size of ['', 'xl']) {
             await gotoSettled(page, '/')
             await page.evaluate((s) => { document.documentElement.dataset.textSize = s }, size)
             await act(page)
-            for (const [part, n] of Object.entries(await lowestContrast(page))) {
-              if (n < 4.5) low.push(`${width} ${size || 'normal'} ${part}: ${n.toFixed(2)}`)
-            }
+            low.push(...tooLow(await lowestContrast(page), under, `${width} ${size || 'normal'}`))
           }
         }
         expect(low).toEqual([])
@@ -269,6 +289,8 @@ test('the arrow lights up as the reader types, and is never out of use', async (
   const rgb = `rgb(${[1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)).join(', ')})`
   for (const [text, lit] of [['', false], ['a', true], ['', false], ['alice.bsky.social', true]] as const) {
     await field.fill(text)
+    // At once: on a slow way the arrow and its fill would meet in one color.
+    expect(await arrow.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe('box-shadow')
     if (lit) await expect(arrow).toHaveCSS('background-color', rgb)
     else await expect(arrow).not.toHaveCSS('background-color', rgb)
     await expect(arrow).toHaveCSS('opacity', '1')

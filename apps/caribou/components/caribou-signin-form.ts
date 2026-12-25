@@ -193,14 +193,16 @@ export class CaribouSigninForm extends LitElement {
     /* Quiet with no text, but never out of use: a press says what to type. */
     #go { flex: none; --caribou-button-size: 44px; }
     #go[variant="secondary"] { --caribou-button-bg: var(--bg-2); }
-    #go::part(button) { inline-size: 44px; padding: 0; transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+    /* Only the glow is slow: the arrow and its fill would have the same color on the way. */
+    #go::part(button) { inline-size: 44px; padding: 0; transition: box-shadow 0.2s; }
     #go[variant="secondary"]::part(button) { border-color: var(--input-border); }
     #go[variant="primary"]::part(button) { opacity: 1; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent); }
     #go::part(spinner) { inline-size: 20px; block-size: 20px; }
     #go svg { inline-size: 22px; block-size: 22px; pointer-events: none; }
     @media (prefers-reduced-motion: reduce) { #go::part(button) { transition: none; } }
-    /* Room for two lines, the longest usual answer. The field is above it, so
-       a longer one (the question, an error) moves nothing the reader uses. */
+    /* Room for two lines, the usual answer. The field and the arrow are above
+       it and never move. A longer one (a long name, the question, an error)
+       pushes down what is under the form. */
     .next { min-block-size: 2.8em; font-size: 0.9375rem; line-height: 1.4; color: var(--fg-0); overflow-wrap: anywhere; }
     .next p { margin: 0; }
     .choice { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
@@ -365,7 +367,9 @@ export class CaribouSigninForm extends LitElement {
       case 'mastodon':
         return html`<p>You sign in at <b>${target.server}</b>. Caribou does not see your password.</p>`
       case 'bluesky':
-        return html`<p>You sign in on <b>Bluesky</b>. Caribou does not see your password.</p>`
+        return target.account.startsWith('https://')
+          ? html`<p>You sign in at <b>${target.account.slice(8)}</b>, your Bluesky server. Caribou does not see your password.</p>`
+          : html`<p>You sign in as <b>${target.account}</b> on Bluesky. Caribou does not see your password.</p>`
       case 'unclear':
         if (!asking) return html`<p>Caribou checks what <b>${target.host}</b> is when you continue.</p>`
         return [alert, this.renderQuestion(target.host, target.url)]

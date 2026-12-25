@@ -25,6 +25,8 @@ const input = (el: CaribouSigninForm) => $<HTMLInputElement>(el, 'input')!
 const go = (el: CaribouSigninForm) => $<HTMLElement & { label: string; variant: string; loading: boolean }>(el, '#go')!
 /** The arrow's name: it shows no words. */
 const button = (el: CaribouSigninForm) => go(el).label
+/** What the page says under the field, and what a screen reader hears. */
+const words = (el: CaribouSigninForm) => ['.next .needs-script', '[role="status"]'].map((s) => $(el, s)!.textContent!.trim())
 const alertText = (el: CaribouSigninForm) => $(el, '[role="alert"]')?.textContent ?? null
 function type(el: CaribouSigninForm, text: string) {
   input(el).value = text
@@ -108,6 +110,7 @@ describe('caribou-signin-form', () => {
     $(el, '#is-bluesky')!.click()
     await settle(el)
     expect(button(el)).toBe('Continue to Bluesky')
+    expect(words(el)).toEqual(Array(2).fill('You sign in as example.social on Bluesky. Caribou does not see your password.'))
     submit(el)
     await settle(el)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
@@ -252,6 +255,7 @@ describe('caribou-signin-form', () => {
     await vi.waitFor(() => expect($(el, '#is-server')).not.toBeNull())
     $(el, '#is-server')!.click()
     await settle(el)
+    expect(words(el)).toEqual(Array(2).fill('You sign in at pds.example.com, your Bluesky server. Caribou does not see your password.'))
     submit(el)
     await vi.waitFor(() => expect(start).toHaveBeenLastCalledWith('https://pds.example.com', expect.anything()))
   })

@@ -36,7 +36,7 @@ test('one field takes both networks, and says where the reader goes', async ({ p
   await expect(page.locator('caribou-signin-form').getByRole('status'))
     .toHaveText('You sign in at example.social. Caribou does not see your password.')
   await field.fill('alice.bsky.social')
-  await expect(page.getByText('You sign in on Bluesky.')).toBeVisible()
+  await expect(page.getByText('You sign in as alice.bsky.social on Bluesky.')).toBeVisible()
   await expect(button).toHaveAccessibleName('Continue to Bluesky')
   expect((await button.boundingBox())!.y).toBe(top)
   expect(asked).toEqual([])
