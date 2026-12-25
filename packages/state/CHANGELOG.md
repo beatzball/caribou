@@ -1,5 +1,34 @@
 # @beatzball/caribou-state
 
+## 0.6.0
+
+### Minor Changes
+
+- [#467](https://github.com/beatzball/caribou/pull/467) [`8e858cb`](https://github.com/beatzball/caribou/commit/8e858cb90c24808351fe6eb91d6804d5a7740435) Thanks [@beatzball](https://github.com/beatzball)! - Each account write changes only its own entry, so one tab no longer undoes what another tab stored. New: `followOtherTabs`, `keptData` and `deleteKeptData`. `removeActiveUser` and `saveToStorage` are gone.
+
+- [#437](https://github.com/beatzball/caribou/pull/437) [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8) Thanks [@beatzball](https://github.com/beatzball)! - The profile store has `pinned`, and leaves those posts out of `statuses` on every page.
+
+### Patch Changes
+
+- [#460](https://github.com/beatzball/caribou/pull/460) [`0c887c5`](https://github.com/beatzball/caribou/commit/0c887c5cd882e61f5155fa8d0ad99bc9be142d47) Thanks [@beatzball](https://github.com/beatzball)! - A damaged entry in the stored accounts is skipped. Before, one bad entry dropped every account.
+
+- [#448](https://github.com/beatzball/caribou/pull/448) [`f50e543`](https://github.com/beatzball/caribou/commit/f50e5438cd3268900f3563113485f1045f03ee22) Thanks [@beatzball](https://github.com/beatzball)! - Newer version of the signals package.
+
+- [#431](https://github.com/beatzball/caribou/pull/431) [`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6) Thanks [@beatzball](https://github.com/beatzball)! - The fake client in the timeline store's tests has the new `fetchFollows` method.
+
+- [#444](https://github.com/beatzball/caribou/pull/444) [`d9624c2`](https://github.com/beatzball/caribou/commit/d9624c21c2b3f961af1b1f13f7f33789f00e951d) Thanks [@beatzball](https://github.com/beatzball)! - A Mastodon post whose answer comes after the account changed is not cached or announced. `caribou:posted` now carries `userKey`, the account that sent the post, and `ThreadStore.addOwn(reply, by)` takes only a reply from its own account.
+
+- [#414](https://github.com/beatzball/caribou/pull/414) [`1c2f43c`](https://github.com/beatzball/caribou/commit/1c2f43cc5ec74a658a0880799a6d68bca0b8f395) Thanks [@beatzball](https://github.com/beatzball)! - The profile store clears its last error when it starts to load an older page.
+
+- [#444](https://github.com/beatzball/caribou/pull/444) [`d9624c2`](https://github.com/beatzball/caribou/commit/d9624c21c2b3f961af1b1f13f7f33789f00e951d) Thanks [@beatzball](https://github.com/beatzball)! - `ThreadStore.addOwn(reply)` adds a reply the reader just sent to the end of its thread, once, and keeps it when an older answer without it comes later.
+
+- [#435](https://github.com/beatzball/caribou/pull/435) [`7fb3d0b`](https://github.com/beatzball/caribou/commit/7fb3d0b9de156410b7fbfbe51ea20d53f4311210) Thanks [@beatzball](https://github.com/beatzball)! - `ThreadStore.readAgain()` reads the post and its replies again for a kept thread that has no page data. A post that is gone ends as `not_found`; any other failure keeps it.
+
+- [#458](https://github.com/beatzball/caribou/pull/458) [`1bd253c`](https://github.com/beatzball/caribou/commit/1bd253c634b4cda581632ac91c996e80166bee64) Thanks [@beatzball](https://github.com/beatzball)! - The check for new posts loses none on a server that ignores `min_id` or reads it as `since_id`: posts it left out make a gap. A page that the server emptied no longer stops the checks. `createTimelineStore` takes `elsewhere`, for a feed page from a server that is not the reader's: its posts stay in the store and out of the shared cache.
+
+- Updated dependencies [[`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6), [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8), [`bca1d1b`](https://github.com/beatzball/caribou/commit/bca1d1bacd8196979b6626744a8de800b3e7ca37)]:
+  - @beatzball/caribou-mastodon-client@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

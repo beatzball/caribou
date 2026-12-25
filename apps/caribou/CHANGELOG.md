@@ -1,5 +1,59 @@
 # caribou-app
 
+## 0.19.0
+
+### Minor Changes
+
+- [#431](https://github.com/beatzball/caribou/pull/431) [`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6) Thanks [@beatzball](https://github.com/beatzball)! - The follower and following counts on a profile open lists of those accounts, on Mastodon and Bluesky, signed in or not.
+
+- [#449](https://github.com/beatzball/caribou/pull/449) [`c348da7`](https://github.com/beatzball/caribou/commit/c348da703cdcb1692ea0562747689a9501177211) Thanks [@beatzball](https://github.com/beatzball)! - A shared link shows the page's own title, text and picture. Hidden, covered and private content stays out. Pages have a canonical link, and there is a `robots.txt`.
+
+- [#467](https://github.com/beatzball/caribou/pull/467) [`8e858cb`](https://github.com/beatzball/caribou/commit/8e858cb90c24808351fe6eb91d6804d5a7740435) Thanks [@beatzball](https://github.com/beatzball)! - When you sign out in one tab, the other tabs that show that account leave it too. Settings lists the drafts and settings of accounts whose sign-in ended by itself, and you can delete them.
+
+- [#437](https://github.com/beatzball/caribou/pull/437) [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8) Thanks [@beatzball](https://github.com/beatzball)! - A profile shows its pinned posts first on the Posts tab, marked "Pinned", on Mastodon and Bluesky.
+
+- [#463](https://github.com/beatzball/caribou/pull/463) [`bca1d1b`](https://github.com/beatzball/caribou/commit/bca1d1bacd8196979b6626744a8de800b3e7ca37) Thanks [@beatzball](https://github.com/beatzball)! - Report a post or an account, from the More menu. The dialog says where the report goes before you send it.
+
+- [#450](https://github.com/beatzball/caribou/pull/450) [`3c3209c`](https://github.com/beatzball/caribou/commit/3c3209c79132d656cab6d0c0d6d225c327783a49) Thanks [@beatzball](https://github.com/beatzball)! - A tap or a click on the text of a post opens its thread. Ctrl, Cmd or the middle button opens it in a new tab. Links, buttons, media, polls and selected text keep their own meaning.
+
+### Patch Changes
+
+- [#426](https://github.com/beatzball/caribou/pull/426) [`9ad026c`](https://github.com/beatzball/caribou/commit/9ad026cc90f1157ad29f1e079065e9f5df960b8e) Thanks [@beatzball](https://github.com/beatzball)! - Load the compose dialog only when it is needed. Signed-out readers no longer download it. For signed-in readers it loads when the page is idle, and an early press on New post or Reply still opens it.
+
+- [#460](https://github.com/beatzball/caribou/pull/460) [`0c887c5`](https://github.com/beatzball/caribou/commit/0c887c5cd882e61f5155fa8d0ad99bc9be142d47) Thanks [@beatzball](https://github.com/beatzball)! - The Home icon, the theme and the start page agree with the app when a stored account entry is damaged, so they do not change after the page loads. The sign-in error banner is easier to read in the light theme.
+
+- [#448](https://github.com/beatzball/caribou/pull/448) [`f50e543`](https://github.com/beatzball/caribou/commit/f50e5438cd3268900f3563113485f1045f03ee22) Thanks [@beatzball](https://github.com/beatzball)! - Newer versions of the package that cleans posts and profiles from other servers (DOMPurify), of Lit, and of the build tools.
+
+- [#458](https://github.com/beatzball/caribou/pull/458) [`1bd253c`](https://github.com/beatzball/caribou/commit/1bd253c634b4cda581632ac91c996e80166bee64) Thanks [@beatzball](https://github.com/beatzball)! - A Local, Public or tag page from a server that is not yours no longer shares its posts with your own timelines. "Older posts" on such a page opens the next page from the same server.
+
+- [#419](https://github.com/beatzball/caribou/pull/419) [`5aa1997`](https://github.com/beatzball/caribou/commit/5aa1997caa279e660e20f484630c0bf5a5caa949) Thanks [@beatzball](https://github.com/beatzball)! - Update Litro to 0.18.1. Litro now gives the app script its versioned address, so Caribou's own code for that is gone.
+
+- [#468](https://github.com/beatzball/caribou/pull/468) [`940148c`](https://github.com/beatzball/caribou/commit/940148cfafaf8cde36c548930b1de8c5f8c7b110) Thanks [@beatzball](https://github.com/beatzball)! - A wrong address now shows a "Page not found" page with the navigation and a link to Home, also on a phone. Profiles and posts that do not exist answer with a 404 status, and a server that cannot be read gives a 502. An address with a slash at its end works.
+
+- [#454](https://github.com/beatzball/caribou/pull/454) [`27be6d4`](https://github.com/beatzball/caribou/commit/27be6d46824b6efd3d76385eb3c50974bc836d62) Thanks [@beatzball](https://github.com/beatzball)! - When a page cannot load, for example offline, Caribou now says so and shows a Retry button. Before, the old page stayed on screen under the new address and title.
+
+- [#444](https://github.com/beatzball/caribou/pull/444) [`d9624c2`](https://github.com/beatzball/caribou/commit/d9624c21c2b3f961af1b1f13f7f33789f00e951d) Thanks [@beatzball](https://github.com/beatzball)! - A reply you send from a thread page now shows in the thread, after the last reply.
+
+- [#441](https://github.com/beatzball/caribou/pull/441) [`9c14933`](https://github.com/beatzball/caribou/commit/9c14933c8df5a601eee79d3f169edd00f734d4b4) Thanks [@beatzball](https://github.com/beatzball)! - A tap or a click is no longer lost when the next page appears between the press and the release. This now covers every page change, and Space on a button.
+
+- [#414](https://github.com/beatzball/caribou/pull/414) [`1c2f43c`](https://github.com/beatzball/caribou/commit/1c2f43cc5ec74a658a0880799a6d68bca0b8f395) Thanks [@beatzball](https://github.com/beatzball)! - A profile with no posts says so, and a page of posts that fails to load shows the error and a Retry button.
+
+- [#452](https://github.com/beatzball/caribou/pull/452) [`1e5e212`](https://github.com/beatzball/caribou/commit/1e5e212ff598a4fe1d3cd28dbcaf1f20cdf86219) Thanks [@beatzball](https://github.com/beatzball)! - A feed that a server refuses: the loading screen stays until your own timeline has loaded. When the server gives no reason (a 401 or a 403), the page no longer says that the feed is only for people who are signed in, and the server log gets a line.
+
+- [#430](https://github.com/beatzball/caribou/pull/430) [`390f8d2`](https://github.com/beatzball/caribou/commit/390f8d251657b4ee4a6c6dad483d31920c891780) Thanks [@beatzball](https://github.com/beatzball)! - Caribou sends security headers. Other sites cannot show Caribou inside a frame, and a shared cache never keeps a page. A stricter content policy runs in report-only mode, so it blocks nothing yet.
+
+- [#421](https://github.com/beatzball/caribou/pull/421) [`4bc5287`](https://github.com/beatzball/caribou/commit/4bc5287304720b29ca8bd147755a620cdea3f721) Thanks [@beatzball](https://github.com/beatzball)! - The server is steadier. When a server has several addresses and the first one does not answer, the next one is tried after 1.5 seconds. The cache of answers from other servers has a size limit, and old answers leave the memory. Sign-ins that nobody finished are removed from the disk, and one address can start at most 30 sign-ins per minute.
+
+- [#440](https://github.com/beatzball/caribou/pull/440) [`2f3b983`](https://github.com/beatzball/caribou/commit/2f3b9834fc651e1be7b8148c089deecdb454c60b) Thanks [@beatzball](https://github.com/beatzball)! - A post opens sooner when your home server is slow or down: after 1 second Caribou also asks the author's server for the public copy.
+
+- [#435](https://github.com/beatzball/caribou/pull/435) [`7fb3d0b`](https://github.com/beatzball/caribou/commit/7fb3d0b9de156410b7fbfbe51ea20d53f4311210) Thanks [@beatzball](https://github.com/beatzball)! - Thread page: Retry now ends as soon as the part that failed has answered, even when the other part is slow. Going back to a private post reads it again, so a deleted post says that it is not available. The tab title of a Bluesky thread follows a change of your moderation settings.
+
+- Updated dependencies [[`1c2f43c`](https://github.com/beatzball/caribou/commit/1c2f43cc5ec74a658a0880799a6d68bca0b8f395), [`0c887c5`](https://github.com/beatzball/caribou/commit/0c887c5cd882e61f5155fa8d0ad99bc9be142d47), [`0c887c5`](https://github.com/beatzball/caribou/commit/0c887c5cd882e61f5155fa8d0ad99bc9be142d47), [`f50e543`](https://github.com/beatzball/caribou/commit/f50e5438cd3268900f3563113485f1045f03ee22), [`f50e543`](https://github.com/beatzball/caribou/commit/f50e5438cd3268900f3563113485f1045f03ee22), [`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6), [`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6), [`c2651a7`](https://github.com/beatzball/caribou/commit/c2651a7635c7fd3ad863dadb8c645f251b4aaaa6), [`8e858cb`](https://github.com/beatzball/caribou/commit/8e858cb90c24808351fe6eb91d6804d5a7740435), [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8), [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8), [`3340609`](https://github.com/beatzball/caribou/commit/33406095540001b9d5eaa3f4e5b6ec8080729af8), [`d9624c2`](https://github.com/beatzball/caribou/commit/d9624c21c2b3f961af1b1f13f7f33789f00e951d), [`1c2f43c`](https://github.com/beatzball/caribou/commit/1c2f43cc5ec74a658a0880799a6d68bca0b8f395), [`bca1d1b`](https://github.com/beatzball/caribou/commit/bca1d1bacd8196979b6626744a8de800b3e7ca37), [`bca1d1b`](https://github.com/beatzball/caribou/commit/bca1d1bacd8196979b6626744a8de800b3e7ca37), [`d9624c2`](https://github.com/beatzball/caribou/commit/d9624c21c2b3f961af1b1f13f7f33789f00e951d), [`940148c`](https://github.com/beatzball/caribou/commit/940148cfafaf8cde36c548930b1de8c5f8c7b110), [`7fb3d0b`](https://github.com/beatzball/caribou/commit/7fb3d0b9de156410b7fbfbe51ea20d53f4311210), [`1bd253c`](https://github.com/beatzball/caribou/commit/1bd253c634b4cda581632ac91c996e80166bee64)]:
+  - @beatzball/caribou-bluesky-client@0.3.0
+  - @beatzball/caribou-state@0.6.0
+  - @beatzball/caribou-design-tokens@0.4.1
+  - @beatzball/caribou-mastodon-client@0.6.0
+
 ## 0.18.0
 
 ### Minor Changes
