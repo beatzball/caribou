@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  activeUserKey, clearKeptAlive, homePlace, moveHomePlace, noteFirstHomeVisit, statusCache, updatePrefs, users, type TimelineStore,
+  activeClient, activeUserKey, clearKeptAlive, homePlace, moveHomePlace, noteFirstHomeVisit, statusCache, updatePrefs, users, type TimelineStore,
 } from '@beatzball/caribou-state'
 import { mastodonTimelineOrder } from '@beatzball/caribou-mastodon-client'
 import '../caribou-timeline.js'
@@ -205,6 +205,27 @@ describe('Home ends', () => {
       const tl = await mount(page([mk(6, 0), mk(5, 300)]), kind)
       expect(rows(tl)).toEqual(quiet ? ['6', 'No posts here for 5 hours', '5'] : ['6', '5'])
     })
+
+  it('does not end before the posts that were read ahead showed, when no page is left to ask for', async () => {
+    readTo(5)
+    vi.spyOn(activeClient.value!, 'fetchTimeline').mockImplementation(async (_kind, params) =>
+      Object.assign(params?.cursor ? [6, 5, 4, 3].map((id) => mk(id)) : [], { nextCursor: null }) as never)
+    const tl = await mount(page([mk(9), mk(8), mk(7)], '7'))
+    expect(sizeOf(tl)).toContain('4 posts since you last caught up')
+    expect(rows(tl)).toEqual(['9', '8', '7'])
+    expect(tl.shadowRoot!.querySelector('a[data-sentinel]')!.getAttribute('href')).toBe('?')
+    FakeIo.see('[data-end]')
+    expect(homePlace(alice)?.id).toBe('5')
+    FakeIo.see('a[data-sentinel]')
+    await settle(tl)
+    expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end'])
+    FakeIo.see('[data-end]')
+    expect(homePlace(alice)?.id).toBe('9')
+    button(tl, 'caribou-feed-end', 'show-older')!.click()
+    await settle(tl)
+    expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end', '5', '4', '3'])
+    expect(tl.shadowRoot!.querySelector('a[data-sentinel]')).toBeNull()
+  })
 
   it('other timelines have no end', async () => {
     readTo(3)
