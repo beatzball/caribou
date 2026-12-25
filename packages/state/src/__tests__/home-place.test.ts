@@ -97,17 +97,24 @@ describe('the place on Home', () => {
     const above = [post('a', 30), post('late', 5), post('tie', 10)]
     expect(placeIndex([...above, ...older(39)], place('10'), null, false)).toBe(-1)
     expect(placeIndex([...above, ...older(40)], place('10'), null, false)).toBe(3)
-    // What loads later does not move it.
-    expect(placeIndex([...above, ...older(40), post('b', 99), post('10')], place('10'), null, false)).toBe(3)
+    // The post itself wins, wherever it is.
+    expect(placeIndex([...above, ...older(40), post('b', 99), post('10')], place('10'), null, false)).toBe(44)
+    // A newer post that loads later is above the end too.
+    expect(placeIndex([...above, ...older(40), post('b', 99), ...older(3, 40)], place('10'), null, false)).toBe(44)
+    expect(placeIndex([...above, ...older(40), post('b', 99)], place('10'), null, false)).toBe(44)
     // The timeline is over: nothing more can come.
     expect(placeIndex([...above, ...older(2)], place('10'), null, true)).toBe(3)
-    expect(placeIndex(above, place('10'), null, true)).toBe(-1)
+    expect(placeIndex([post('a', 30)], place('10'), null, true)).toBe(-1)
   })
 
   it('midnight itself is today', () => {
     const today = startHomeFromToday(alice, T0)
     const at = (id: string, ms: number) => ({ id, createdAt: new Date(Date.parse(today.time) + ms).toISOString() }) as unknown as Status
     expect(placeIndex([at('5', 0), at('4', 0), at('3', -1)], today, order, false)).toBe(2)
+    // A post from today is above the end, wherever it is in the list.
+    expect(placeIndex([at('5', 9), at('4', -9), at('3', 5), at('2', -9)], today, order, false)).toBe(3)
+    const yesterday = Array.from({ length: 40 }, (_, i) => at(`y${i}`, -9 - i))
+    expect(placeIndex([at('5', 9), ...yesterday, at('3', 5), at('2', -9)], today, null, false)).toBe(42)
   })
 
   it('in feed order the place moves to a top post with an older time', () => {

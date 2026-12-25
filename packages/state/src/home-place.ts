@@ -113,19 +113,30 @@ export function startHomeFromToday(userKey: UserKey, now = Date.now()): HomePlac
 /**
  * The index of the first post under the end, or -1 while `list` does not show
  * where that is. When in doubt, a post is above it. `complete`: the timeline
- * has no more posts. Posts added at the bottom never change an answer.
+ * has no more posts.
  */
 export function placeIndex(list: readonly Status[], place: HomePlace, order: TimelineOrder, complete: boolean): number {
   const { id } = place
-  const time = Date.parse(place.time)
-  if (order) return list.findIndex((s) => id !== null ? order(s.id, id) >= 0 : Date.parse(s.createdAt) < time)
-  // Feed order: times are mixed (a late post, a repost), so look for the
-  // post itself. When it is gone, a long run of older posts is under the end.
-  let run = 0
-  for (const [i, s] of list.entries()) {
-    if (s.id === id) return i
-    run = Date.parse(s.createdAt) < time ? run + 1 : 0
-    if (run === GONE_AFTER) return i - run + 1
+  if (id !== null) {
+    if (order) return list.findIndex((s) => order(s.id, id) >= 0)
+    const at = list.findIndex((s) => s.id === id)
+    if (at !== -1) return at
   }
-  return complete && run > 0 ? list.length - run : -1
+  // Only the time is left. In feed order times are mixed (a late post, a
+  // repost), so it takes a long run of older posts to say that the place is
+  // passed. The end is then under the last post that is not older.
+  const time = Date.parse(place.time)
+  const enough = order || complete ? 1 : GONE_AFTER
+  let run = 0
+  let passed = false
+  let end = 0
+  for (const [i, s] of list.entries()) {
+    if (Date.parse(s.createdAt) < time) run++
+    else {
+      run = 0
+      end = i + 1
+    }
+    passed ||= run >= enough
+  }
+  return passed ? end : -1
 }

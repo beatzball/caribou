@@ -278,8 +278,11 @@ removes it and a 401 keeps it (rules 4 and 6).
   or -1 while the list does not show it. A sorted timeline compares ids, so a
   deleted post does no harm. In feed order times are mixed, so it looks for
   the post itself. Only 40 older posts in a row, or the end of the timeline,
-  mean that the post is gone. "Start from today" has a time and no post; a
-  post made at that very time is above it.
+  mean that the post is gone; the end is then under the last post that is not
+  older. Known limit: when the post is on a page that is not loaded yet, behind
+  40 late posts, Home ends too early, and "Show older posts" shows them all.
+  "Start from today" has a time and no post; a post made at that very time is
+  above it.
 
 **Glue**
 
