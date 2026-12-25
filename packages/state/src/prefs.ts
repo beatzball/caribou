@@ -66,6 +66,11 @@ export function homeEndsOf(prefs: Record<string, unknown>): boolean {
   return prefs.homeEnds !== false
 }
 
+/** Whether Home starts at the oldest new post. Off is the default. */
+export function homeOldestOf(prefs: Record<string, unknown>): boolean {
+  return prefs.homeOldest === true
+}
+
 /**
  * Whether this browser lets the app write to localStorage. False when
  * storage is blocked (a setting, some private windows) or full: then no

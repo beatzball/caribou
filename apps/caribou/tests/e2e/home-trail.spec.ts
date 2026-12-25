@@ -180,3 +180,21 @@ test('the times are few and do not touch the prints', async ({ page }) => {
     expect(Math.min(...near)).toBeGreaterThanOrEqual(39.5)
   }
 })
+
+test('a jump to a post that was only read ahead brings it to the reading line', async ({ page }) => {
+  // Post 39 is the last of a step of 20: without more rows under it the page could not scroll that far.
+  await start(page, 45)
+  const trail = page.getByRole('slider', { name: 'Your place in Home' })
+  await expect(trail).toHaveAttribute('aria-valuemax', /^\d+$/)
+  await trail.focus()
+  const max = Number(await trail.getAttribute('aria-valuemax'))
+  test.skip(max !== 45, 'the window has room for one print per post')
+  await page.keyboard.press('PageDown')
+  await page.keyboard.press('PageDown')
+  await expect(trail).toHaveAttribute('aria-valuenow', '21')
+  for (let i = 0; i < 19; i++) {
+    await page.keyboard.press('ArrowDown')
+    await expect(trail).toHaveAttribute('aria-valuenow', String(22 + i))
+  }
+  expect(Math.round((await card(page, 39).boundingBox())!.y)).toBeCloseTo(225, -1)
+})

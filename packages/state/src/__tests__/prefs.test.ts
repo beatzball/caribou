@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toUserKey } from '@beatzball/caribou-auth'
 import {
-  defaultTimelineOf, homeEndsOf, readPrefs, shortcutsOf, storageWorks, themeOf, updatePrefs,
+  defaultTimelineOf, homeEndsOf, homeOldestOf, readPrefs, shortcutsOf, storageWorks, themeOf, updatePrefs,
 } from '../prefs.js'
 
 const key = toUserKey('alice', 'example.social')
@@ -61,6 +61,14 @@ describe('defaultTimelineOf', () => {
 
   it('is home for a value that is not a string', () => {
     expect(defaultTimelineOf({ defaultTimeline: ['local'] })).toBe('home')
+  })
+})
+
+describe('homeOldestOf', () => {
+  it('is off unless it is really on', () => {
+    expect(homeOldestOf({})).toBe(false)
+    expect(homeOldestOf({ homeOldest: 'true' })).toBe(false)
+    expect(homeOldestOf({ homeOldest: true })).toBe(true)
   })
 })
 

@@ -16,11 +16,14 @@ export interface Print {
 }
 
 /**
- * The prints of `posts` (newest first), at most `max`. A post out of its time
+ * The prints of `posts` (newest first, or `oldest` first), at most `max`. A post out of its time
  * (it came late, or it is a repost) counts at the time of the next newer post
  * under it, so the line only goes back in time.
  */
-export function trailPrints(posts: readonly Status[], max: number): Print[] {
+export function trailPrints(posts: readonly Status[], max: number, oldest = false): Print[] {
+  if (oldest) {
+    return trailPrints([...posts].reverse(), max).reverse().map((p) => ({ ...p, index: posts.length - p.index - p.count }))
+  }
   const times = posts.map((s) => Date.parse(s.createdAt))
   for (let i = times.length - 2; i >= 0; i--) times[i] = Math.max(times[i]!, times[i + 1]!)
   if (posts.length <= max) return times.map((at, index) => ({ index, count: 1, at, named: at }))
