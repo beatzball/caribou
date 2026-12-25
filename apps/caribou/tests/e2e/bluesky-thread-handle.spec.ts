@@ -24,6 +24,15 @@ function postView(uri: string) {
   }
 }
 
+const MY_REPLY = {
+  ...postView(`at://${ALICE}/app.bsky.feed.post/3lmyreply`),
+  author: { did: ALICE, handle: 'alice.example.com', displayName: 'Alice', labels: [] },
+  record: {
+    $type: 'app.bsky.feed.post', createdAt: '2026-11-05T09:40:00.000Z', text: 'my own reply',
+    reply: { root: { uri: POST, cid: CID }, parent: { uri: POST, cid: CID } },
+  },
+}
+
 interface Pds { getPosts: string[][]; answer: XrpcAnswer }
 
 function fixturePds(): Pds {
@@ -43,7 +52,7 @@ function fixturePds(): Pds {
           return { body: { posts: uris.map(postView) }, headers: COVERED }
         }
         case 'app.bsky.feed.getPostThread':
-          return { body: { thread: { $type: 'app.bsky.feed.defs#threadViewPost', post: postView(POST), replies: [] } }, headers: COVERED }
+          return { body: { thread: { $type: 'app.bsky.feed.defs#threadViewPost', post: postView(POST), replies: [{ $type: 'app.bsky.feed.defs#threadViewPost', post: MY_REPLY, replies: [] }] } }, headers: COVERED }
         case 'app.bsky.actor.getProfile': {
           const actor = url.searchParams.get('actor')
           if (actor !== 'bob.example.com' && actor !== BOB) return undefined
@@ -116,6 +125,11 @@ test.describe('a Bluesky post opened by its handle address, signed in (#271)', (
     await expect(thread).toHaveAttribute('statusid', POST)
     await expect(thread.locator('caribou-status-card').filter({ hasText: 'a post by handle' })).toBeVisible()
     await expect(alert).toHaveCount(0)
+    // The side bar's list of people; the reader is "You".
+    const people = page.locator('page-handle-statusid caribou-conversation').getByRole('listitem')
+    await expect(people).toHaveCount(2)
+    await expect(people.nth(0).getByRole('button', { name: 'Bob @bob.example.com, Started it, 1 post' })).toBeVisible()
+    await expect(people.nth(1).getByRole('button', { name: 'You @alice.example.com, 1 post' })).toBeVisible()
     expect(pds.getPosts.length).toBeGreaterThan(0)
     expect(pds.getPosts.flat().every((u) => u.startsWith('at://did:'))).toBe(true)
   })

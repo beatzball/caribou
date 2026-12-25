@@ -112,7 +112,7 @@ export function renderLinkCardPreview(card: BlueskyDraftCard, busy: boolean, onR
 
 export const linkCardStyles = css`
   .link-card { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); min-width: 0; }
-  .link-card img { inline-size: 5rem; block-size: 5rem; flex: none; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-2); }
+  .link-card img { inline-size: 5rem; block-size: 5rem; flex: none; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-2); opacity: var(--caribou-picture, 1); }
   .link-card-text { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
   .link-card-host { color: var(--fg-muted); font-size: 0.875em; overflow-wrap: anywhere; }
   .link-card-title { overflow-wrap: anywhere; }

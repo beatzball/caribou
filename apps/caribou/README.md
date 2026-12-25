@@ -119,6 +119,33 @@ tab. A new control in the post's body that is not a link or a button goes in
 `OWN_MEANING` there. A component with a popover calls `watchPopovers`
 (`components/_open-popovers.ts`), so that a press knows one is open.
 
+## In this conversation
+
+`<caribou-conversation>` in the side bar of a thread (1024 px and wider)
+lists the people in it. The page puts it in the shell's `aside` slot.
+
+1. It uses the thread that is already loaded. It makes no request.
+2. It lists the authors of the posts on screen. A post that is hidden,
+   covered or waits for a check names nobody: each card says whose post it
+   shows (`shownAuthor`), and the thread tells the list. Before that the
+   server's list shows, behind the same veil as the posts.
+3. The list changes only when the reader chooses, or when the thread itself
+   changes. It never follows the scroll. It stays in reach, so a choice can
+   be ended from anywhere. One person alone makes no list. A long thread
+   shows eight people first.
+4. Choosing a person dims the posts of the others. Dimmed text takes `--fg-muted`,
+   so it stays at 4.5:1; links in a post's text keep their color. Only
+   pictures fade (`--caribou-picture`). Never dim with `opacity` on text. The chosen
+   posts have a line at their edge, so color is not the only sign. Nothing
+   moves.
+5. Choosing the person again, or Escape, ends it. Escape does nothing here
+   while the reader types, or while a menu or a dialog is open. The start and
+   the end of a choice are announced.
+6. It says when replies can be missing: the thread started on another server,
+   or the post counts more replies than there are.
+7. The choice lives in `_conversation.ts`, one for each app shell. It ends
+   when the reader leaves the thread, and is never stored.
+
 ## Conventions
 
 **Keyboard focus rules (#289), for Mastodon and Bluesky in both themes.**

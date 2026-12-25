@@ -48,9 +48,10 @@ describe('caribou-app-shell', () => {
     el.appendChild(page)
     expect(el.querySelector('article')).toBe(page)
     expect(el.shadowRoot!.querySelector('article')).toBeNull()
-    // One unnamed slot, so every light-DOM child lands in <main>.
-    expect(el.shadowRoot!.querySelectorAll('slot').length).toBe(1)
-    expect(el.shadowRoot!.querySelector('slot')!.hasAttribute('name')).toBe(false)
+    // One unnamed slot, so every child lands in <main>, except one that asks
+    // for the side bar.
+    const slots = [...el.shadowRoot!.querySelectorAll('slot')]
+    expect(slots.map((s) => [s.getAttribute('name'), s.parentElement!.localName])).toEqual([[null, 'main'], ['aside', 'caribou-right-rail']])
   })
 
   it('mounts one toaster outside the grid', async () => {

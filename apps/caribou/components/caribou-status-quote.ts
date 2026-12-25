@@ -127,7 +127,7 @@ export class CaribouStatusQuote extends LitElement {
     /* As in the post card (#357). */
     .author strong, .acct { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .author:hover strong { text-decoration: underline; }
-    .author img { border-radius: var(--radius-sm); }
+    .author img { border-radius: var(--radius-sm); opacity: var(--caribou-picture, 1); }
     .author img.round { border-radius: 50%; }
     .author strong { color: var(--fg-0); }
     .acct { color: var(--fg-muted); overflow-wrap: anywhere; }

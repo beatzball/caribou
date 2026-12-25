@@ -81,6 +81,7 @@ export class CaribouRightRail extends LitElement {
             <div class="session browsing">Browsing <strong>${inst}</strong></div>
           </div></aside>`
         : nothing}</div>
+      <slot></slot>
     `
   }
 }
