@@ -1795,7 +1795,10 @@ exchange, uses the state up either way, and clears the cookie
 goes to `/?error=state_mismatch`; a callback with no `caribou.signin` cookie
 at all (cookies blocked, or finished in another browser) goes to
 `/?error=no_cookie`. One sign-in at a time per browser: starting a second one
-replaces the cookie, so the first one's callback fails.
+replaces the cookie, so the first one's callback fails. A client IP can start
+30 sign-ins per minute (then `429`). The state files of sign-ins that nobody
+finished are removed at start and every hour
+(`server/plugins/state-sweep.ts`).
 
 **Completing a sign-in.** On success the callback does not redirect. It
 answers `200` with the completion page itself
@@ -2177,7 +2180,10 @@ The rules, in order. Each one has a test in
    answers a public address to the check and a private one to the connect
    (DNS rebinding) cannot reach the private one. When the connection to one
    vetted address fails (refused, unreachable, timed out), the next vetted
-   address is tried. An HTTP answer or a TLS failure is final.
+   address is tried. An HTTP answer or a TLS failure is final. An address
+   that does not answer at all gets 1.5 s while another one is left. Its
+   connection is closed before anything is sent, and it is tried once more
+   if no other address connects.
 7. **Redirects are checked like the first hop.** At most 3. Each target must
    be `https:` on port 443 with no credentials. Its host name must pass all
    of rule 1 (syntax, no reserved TLD); an IP literal goes straight to the
@@ -2231,7 +2237,10 @@ So every request goes through `server/lib/upstream-fetch.ts`; never call
    answer text) and gives the page a fixed message. Sign-in answers a plain
    502. A 401 or a 403 keeps its own path ("A refused remote profile"), and
    so does a feed's 422 ("A feed that needs a sign-in").
-6. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
+6. **The cache of answers** (`server/lib/upstream-cache.ts`) keeps at most
+   5,000 answers and 32 M characters of JSON text. The least used go first,
+   and each one leaves the memory when its time is over.
+7. **The AppView** is the operator's choice (`BLUESKY_PUBLIC_APPVIEW`), so
    `fetchFixedHost` has no address check. It has the same limits and takes a
    redirect as an error. Use it for nothing else.
 
