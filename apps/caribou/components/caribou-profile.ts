@@ -8,7 +8,7 @@ import {
   type ProfileStore, type ProfileTab,
 } from '@beatzball/caribou-state'
 import { createIntersectionObserver, type CaribouIntersectionObserver } from '@beatzball/caribou-ui-headless'
-import { loadReaderViewFrom } from './_shell.js'
+import { isElsewhere, loadReaderViewFrom } from './_shell.js'
 import './caribou-button.js'
 import './caribou-profile-header.js'
 import './caribou-profile-tabs.js'
@@ -144,6 +144,7 @@ export class CaribouProfile extends LitElement {
       store = createProfileStore(account.id, this.tab, {
         clientSource,
         initial: { statuses: this.initial.statuses, nextCursor: this.initial.nextCursor },
+        elsewhere: !account.bluesky && isElsewhere(this.instance),
       })
       // The server fetched them without the reader's token: no filters.
       loadReaderViewFrom(this.instance, this.initial.statuses)
@@ -216,6 +217,8 @@ export class CaribouProfile extends LitElement {
 
   // Untyped: `accountServer` is private, so it is not a key of `this`.
   protected override willUpdate(changed: PropertyValues) {
+    // The page got the profile again in the background (`enterWithCache`).
+    if (changed.has('initial') && this.initial) this.store?.offer(this.initial.statuses)
     // The effect in bind() recomputes `canFetch` when a signal changes, but
     // `instance` and `accountServer` are Lit fields, not signals. A new host
     // must have the same effect without waiting for the next sign-in or

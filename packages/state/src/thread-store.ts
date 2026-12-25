@@ -56,6 +56,8 @@ export interface ThreadPageCopy extends ThreadContext {
   focused: Status
   /** The server could not read the context: both lists are empty. */
   contextFailed?: boolean
+  /** Set when a client with a token read this copy, not the server: that read. */
+  source?: CopySource
 }
 
 /** A full page load mounts a thread twice; the second one does not ask again. */
@@ -65,6 +67,12 @@ export interface CreateThreadStoreOpts {
   initial?: ThreadPageCopy
   /** False for a post that is not the one asked for: the read then ends as `not_found`. */
   accept?: (post: Status) => boolean
+  /**
+   * True for a thread from a server that is not the reader's. Its posts stay
+   * in this store: the shared cache is keyed by id, and there the same id is
+   * another post.
+   */
+  elsewhere?: boolean
 }
 
 export function createThreadStore(
@@ -75,12 +83,14 @@ export function createThreadStore(
   const focused = signal<AsyncState<Status>>({ status: 'idle' })
   const context = signal<AsyncState<ThreadContext>>({ status: 'idle' })
 
+  const merged = (s: Status, source?: CopySource) => opts.elsewhere ? s : mergeStatus(s, source)
+  const cached = (s: Status, source: CopySource) => { if (!opts.elsewhere) cacheStatus(s, source) }
+
   if (opts.initial) {
     // A merge, not a plain write: the server's copy has no reader state,
     // and a copy cached earlier with the reader's token keeps its own.
-    mergeStatus(opts.initial.focused)
-    for (const s of opts.initial.ancestors) mergeStatus(s)
-    for (const s of opts.initial.descendants) mergeStatus(s)
+    const { focused: post, ancestors, descendants, source } = opts.initial
+    for (const s of [post, ...ancestors, ...descendants]) merged(s, source)
     focused.value = { status: 'ready', data: opts.initial.focused }
     context.value = opts.initial.contextFailed
       ? { status: 'error', error: new CaribouError('unknown', 'the server could not read the context') }
@@ -131,12 +141,12 @@ export function createThreadStore(
     const post = await client.fetchStatus(statusId)
     if (opts.accept && !opts.accept(post)) throw new CaribouError('not_found', 'another author\'s post')
     return post
-  }, (s, source) => { cacheStatus(s, source) })
+  }, cached)
   // Whether the context on screen was read by the client, and when.
-  let ownContext = false
+  let ownContext = opts.initial?.source !== undefined
   let askedAt = -Infinity
   function cacheContext({ ancestors, descendants }: ThreadContext, source: CopySource) {
-    for (const s of [...ancestors, ...descendants]) cacheStatus(s, source)
+    for (const s of [...ancestors, ...descendants]) cached(s, source)
     ownContext = true
   }
   const loadContext = partLoader(context, () => {
@@ -178,7 +188,7 @@ export function createThreadStore(
   // not added: both would move the posts above the reader.
   function offerNow(fresh: ThreadPageCopy) {
     const byId = new Map<string, Status>()
-    for (const s of [fresh.focused, ...fresh.ancestors, ...fresh.descendants]) byId.set(s.id, mergeStatus(s))
+    for (const s of [fresh.focused, ...fresh.ancestors, ...fresh.descendants]) byId.set(s.id, merged(s, fresh.source))
     focused.value = { status: 'ready', data: byId.get(fresh.focused.id)! }
     if (!fresh.contextFailed) addReplies(fresh, byId)
   }

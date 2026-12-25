@@ -11,8 +11,8 @@ import {
 import './caribou-button.js'
 import './caribou-status-card.js'
 import { isCachedSnapshot } from './_page-cache.js'
-import { findShell, loadReaderViewFrom, readerClientFor } from './_shell.js'
-import { isAuthor } from './_post-route.js'
+import { findShell, isElsewhere, loadReaderViewFrom, readerClientFor } from './_shell.js'
+import { isPostBy } from './_post-route.js'
 import { currentBlueskyReader } from './_bluesky-moderation.js'
 
 const MAX_DEPTH = 3
@@ -163,7 +163,9 @@ export class CaribouThread extends LitElement {
     // element reads itself is for the active reader.
     const instance = this.instance
     // A Mastodon id is one server's own; an AT URI is global.
-    const id = this.statusId.startsWith('at://') || !instance ? this.statusId : `${instance}/${this.statusId}`
+    const global = this.statusId.startsWith('at://')
+    const elsewhere = !global && isElsewhere(instance)
+    const id = global || !instance ? this.statusId : `${instance}/${this.statusId}`
     const key = threadStoreKey(id, this.initial ? seedReader(this.initial) : currentBlueskyReader(client))
     const kept = stores.get(key)
     if (kept && !hasFailed(kept)) {
@@ -180,11 +182,11 @@ export class CaribouThread extends LitElement {
     } else if (this.initial) {
       // A store seeded with the thread never touches the client, so a
       // signed-out reader gets a working thread too.
-      this.store = createThreadStore(client!, this.statusId, { initial: this.initial })
+      this.store = createThreadStore(client!, this.statusId, { initial: this.initial, elsewhere })
       this.readForReader(this.initial)
     } else if (client) {
       this.store = createThreadStore(client, this.statusId, this.author
-        ? { accept: (post) => isAuthor(this.author, post.account.acct, instance) } : {})
+        ? { accept: (post) => isPostBy(this.author, post, instance), elsewhere } : { elsewhere })
       void this.store.load()
     } else {
       return
@@ -201,7 +203,9 @@ export class CaribouThread extends LitElement {
   // The server fetched the thread without the reader's token, so it has none
   // of the reader's filters, and misses the replies only the reader may see.
   // Ask again for the reader's copy, when their account is on that server.
-  private readForReader({ focused, ancestors, descendants }: ThreadInitial) {
+  private readForReader({ focused, ancestors, descendants, source, contextFailed }: ThreadInitial) {
+    // The reader's client read this copy itself.
+    if (source !== undefined && !contextFailed) return
     loadReaderViewFrom(this.instance, [...ancestors, focused, ...descendants])
     if (!focused.bluesky && readerClientFor(this.instance)) void this.store!.readAsReader()
   }
@@ -271,7 +275,9 @@ export class CaribouThread extends LitElement {
       ? { status: 'ready', data: this.initial } : this.context
     const later = this.context.status === 'idle' && this.initial?.contextFailed === true
     if (post.status !== 'ready') {
-      return html`<div><h1 class="reading-heading">Thread</h1>${this.renderPending(post, 'Loading…', postErrorText)}</div>`
+      return html`<div><h1 class="reading-heading">Thread</h1>${this.renderPending(post, 'Loading…', postErrorText)}${
+        // The page's words for a post nobody could read: where else it may be.
+        post.status === 'error' ? html`<slot name="failed"></slot>` : nothing}</div>`
     }
     const { ancestors, descendants } = context.status === 'ready' ? context.data : { ancestors: [], descendants: [] }
     const thread: ThreadInitial = { focused: post.data, ancestors, descendants }

@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import { handleParts } from '../../components/_post-route.js'
 import { normalizeHost } from './upstream-fetch.js'
 import { getInstance, type InstanceDeps } from './instance-cookie.js'
 
@@ -13,9 +14,11 @@ export async function resolveInstanceForRoute(
   deps: InstanceDeps,
 ): Promise<ResolvedInstance> {
   const handle = params.handle ?? ''
-  const m = /^@?[^@]+@([^@/?#]+)$/.exec(handle)
-  if (m) {
-    const host = normalizeHost(m[1]!)
+  const parts = handleParts(handle)
+  // A second `@` names a server, so a handle that is not one is an error; it
+  // never falls to the cookie's server.
+  if (parts ? parts.host : handle.replace(/^@/, '').includes('@')) {
+    const host = parts && normalizeHost(parts.host)
     return host ? { instance: host, source: 'path' } : { instance: null, badHost: true }
   }
   const cookieHost = await getInstance(event, deps)

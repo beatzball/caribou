@@ -256,3 +256,18 @@ describe('trackUpdate', () => {
     expect(updating.value).toBe(1)
   })
 })
+
+it.each([
+  ['thread', { focused: status('1', { content: 'theirs' }), ancestors: [], descendants: [status('2', { content: 'theirs' })] }],
+  ['profile', { account: { id: 'a' }, statuses: [status('1', { content: 'theirs' })] }],
+])('a %s from another server: a revisit neither reads nor writes the status cache', async (_, data) => {
+  const shell = { instance: 'other.example', source: 'path' }
+  await visit('/@c@other.example/1', { kind: 'ok', shell, ...data })
+  cacheStatus(status('1', { content: 'mine' }))
+  const { page: again, resolve, onFresh } = await heldRevisit('/@c@other.example/1')
+  expect(isCachedSnapshot(again.serverData as object)).toBe(true)
+  expect(JSON.stringify(again.serverData)).not.toContain('mine')
+  resolve({ kind: 'ok', shell, ...data })
+  await vi.waitFor(() => expect(onFresh).toHaveBeenCalled())
+  expect([...statusCache.value.values()].map((s) => s.content)).toEqual(['mine'])
+})

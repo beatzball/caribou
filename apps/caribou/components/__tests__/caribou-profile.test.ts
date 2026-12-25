@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { batch, type Signal } from '@preact/signals-core'
 import type { Account, Status, TimelinePage } from '@beatzball/caribou-mastodon-client'
 import {
-  activeClient, activeUserKey, addUserSession, cacheStatus, users,
+  activeClient, activeUserKey, addUserSession, cacheStatus, statusCache, users,
   type ProfileStore, type UserSession,
 } from '@beatzball/caribou-state'
 import '../caribou-profile.js'
@@ -566,4 +566,17 @@ describe('<caribou-profile> — pagination', () => {
     expect(clickIsPrevented(next)).toBe(false)
     expect(sentinelOf(el)).toBe(next)
   })
+})
+
+it('a profile from another server keeps its posts out of the shared cache, and shows their fresh copies', async () => {
+  signIn()
+  cacheStatus({ ...status('210'), content: '<p>mine</p>' })
+  const el = await mount({ instance: 'other.example', initial: initialOf([status('210')], '210') })
+  expect(cards(el)[0]!.status!.content).toBe('<p>post 210</p>')
+  expect(statusCache.value.get('210')!.content).toBe('<p>mine</p>')
+  el.initial = initialOf([{ ...status('210'), content: '<p>newer</p>' }], '210')
+  await flush()
+  await el.updateComplete
+  expect(cards(el)[0]!.status!.content).toBe('<p>newer</p>')
+  expect(statusCache.value.get('210')!.content).toBe('<p>mine</p>')
 })

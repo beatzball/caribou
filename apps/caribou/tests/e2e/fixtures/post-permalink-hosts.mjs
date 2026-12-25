@@ -21,7 +21,19 @@ const post = (id, name, host, text, { acct = name, originId = id } = {}) => ({
 const listed = post('99', 'carol', AUTHOR, 'words of carol, by home', { acct: `carol@${AUTHOR}`, originId: '7' })
 const POSTS = {
   [HOME]: { 99: listed, 55: post('55', 'mallory', HOME, 'words of mallory') },
-  [AUTHOR]: { 7: post('7', 'carol', AUTHOR, 'words of carol, by the author'), 9: post('9', 'mallory', AUTHOR, 'words of mallory') },
+  [AUTHOR]: {
+    70: post('70', 'carol', AUTHOR, 'words of carol, seventy'),
+    71: post('71', 'carol', AUTHOR, 'words of carol, seventy-one'),
+    72: { ...post('72', 'carol', AUTHOR, ''), reblog: post('9', 'mallory', AUTHOR, 'words of mallory') },
+    7: post('7', 'carol', AUTHOR, 'words of carol, by the author'), 9: post('9', 'mallory', AUTHOR, 'words of mallory'),
+  },
+}
+
+// Post 70 has a reply under an id that is another post on the home server;
+// post 71 has no context a page can use.
+const CONTEXTS = {
+  70: { ancestors: [], descendants: [{ ...post('500', 'mallory', AUTHOR, 'words of mallory'), edited_at: '2099-01-01T00:00:00.000Z' }, null] },
+  71: {},
 }
 
 const json = (body, status = 200) =>
@@ -31,7 +43,7 @@ const answer = (host) => (url) => {
   const m = /^\/api\/v1\/statuses\/([^/]+)(\/context)?$/.exec(url.pathname)
   // The author's server gives post 8 to nobody without a token.
   if (m && host === AUTHOR && m[1] === '8') return json({ error: 'refused' }, 401)
-  if (m && POSTS[host][m[1]]) return json(m[2] ? { ancestors: [], descendants: [] } : POSTS[host][m[1]])
+  if (m && POSTS[host][m[1]]) return json(m[2] ? CONTEXTS[m[1]] ?? { ancestors: [], descendants: [] } : POSTS[host][m[1]])
   if (host === HOME && url.pathname === '/api/v1/timelines/public') return json(url.searchParams.has('max_id') ? [] : [listed])
   return json({ error: 'Record not found' }, 404)
 }

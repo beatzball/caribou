@@ -20,12 +20,20 @@ export interface ProfileStore {
   nextCursor: ReadonlySignal<string | null>
   load(): Promise<void>
   loadMore(): Promise<void>
+  /** Takes fresh copies of the posts of an `elsewhere` profile, in place. */
+  offer(fresh: readonly Status[]): void
 }
 
 export interface CreateProfileStoreOpts {
   clientSource: () => CaribouClient | null
   /** The server's first page and the cursor it named for the next one. */
   initial?: { statuses: Status[]; nextCursor: string | null }
+  /**
+   * True for a profile from a server that is not the reader's. Its posts stay
+   * in this store and out of the shared cache, as for a thread, and it asks
+   * for no more: the reader's client is on another server.
+   */
+  elsewhere?: boolean
 }
 
 export function createProfileStore(
@@ -40,7 +48,10 @@ export function createProfileStore(
   // Never derived from a status id: on another network it is not one.
   const cursor    = signal<string | null>(null)
 
+  const kept = signal<Status[]>(opts.elsewhere ? opts.initial?.statuses ?? [] : [])
+
   const statuses = computed<Status[]>(() => {
+    if (opts.elsewhere) return kept.value
     const cache = statusCache.value
     return statusIds.value
       .map((id) => cache.get(id))
@@ -51,7 +62,7 @@ export function createProfileStore(
   if (opts.initial) {
     // A merge: a copy cached earlier with the reader's token keeps its
     // reader state (filters, flags) over the server's token-less one.
-    for (const s of opts.initial.statuses) mergeStatus(s)
+    if (!opts.elsewhere) for (const s of opts.initial.statuses) mergeStatus(s)
     statusIds.value = opts.initial.statuses.map((s) => s.id)
     hasMore.value = opts.initial.nextCursor != null
     cursor.value = opts.initial.nextCursor
@@ -76,6 +87,7 @@ export function createProfileStore(
       firstLoadConsumed = false
       return
     }
+    if (opts.elsewhere) return
     loading.value = true
     error.value = null
     try {
@@ -91,7 +103,7 @@ export function createProfileStore(
   }
 
   async function loadMore() {
-    if (loading.value || !hasMore.value) return
+    if (opts.elsewhere || loading.value || !hasMore.value) return
     const anchor = cursor.value
     if (!anchor) return
     loading.value = true
@@ -108,5 +120,10 @@ export function createProfileStore(
     }
   }
 
-  return { statusIds, statuses, loading, error, hasMore, nextCursor: cursor, load, loadMore }
+  function offer(fresh: readonly Status[]) {
+    const byId = new Map(fresh.map((s) => [s.id, s]))
+    kept.value = kept.peek().map((s) => byId.get(s.id) ?? s)
+  }
+
+  return { offer, statusIds, statuses, loading, error, hasMore, nextCursor: cursor, load, loadMore }
 }

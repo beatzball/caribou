@@ -248,7 +248,7 @@ export class CaribouStatusQuote extends LitElement {
       const deleted = same && !!q && deletedStatusIds.value.has(q.id)
       if (deleted !== this.deleted) this.deleted = deleted
       const own = same && !!q && user?.account?.id === q.account.id
-      const filtered = q ? readerFiltered(q.id) : undefined
+      const filtered = q && (same || q.bluesky) ? readerFiltered(q.id) : undefined
       const source = q && filtered ? { ...q, filtered: filtered as Status['filtered'] } : q
       const verdict = source && !own ? filterVerdict(source, this.filterContext || null) : null
       if (!sameVerdict(verdict, this.liveVerdict)) this.liveVerdict = verdict

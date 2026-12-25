@@ -45,6 +45,12 @@ describe('resolveInstanceForRoute', () => {
       expect(await resolveInstanceForRoute(e, { handle: `@alice@${host}` }, deps)).toEqual({ instance: null, badHost: true })
     })
 
+  it.each(['@alice@a.example.com@b.example.com', '@alice@b.example.com/@a.example.com', '@alice@b.example.com%2F', '@alice@'])(
+    'a handle that is not one never falls to the cookie\'s server: %s', async (handle) => {
+      const e = mkEvent({ 'caribou.instance': 'mastodon.social' })
+      expect(await resolveInstanceForRoute(e, { handle }, deps)).toEqual({ instance: null, badHost: true })
+    })
+
   it('bare handle uses cookie when registered', async () => {
     const e = mkEvent({ 'caribou.instance': 'mastodon.social' })
     const r = await resolveInstanceForRoute(e, { handle: '@alice' }, deps)

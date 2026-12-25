@@ -4,7 +4,7 @@ import {
 } from '@beatzball/caribou-mastodon-client'
 import { toUserKey } from '@beatzball/caribou-auth'
 import {
-  _testOnlyResetMutations, activeClient, activeUserKey, addUserSession, cacheStatus, statusCache, users,
+  _testOnlyResetMutations, activeClient, activeUserKey, addUserSession, cacheStatus, deletedStatusIds, statusCache, users,
 } from '@beatzball/caribou-state'
 import '../caribou-status-card.js'
 import { _testOnlyResetBlueskyVeil, _testOnlyVeilLoaded, setBlueskyReader } from '../_bluesky-moderation.js'
@@ -215,5 +215,34 @@ describe('signed out', () => {
       expect(button(el, 'favourite').title).toBe('Sign in to favourite')
       el.remove()
     }
+  })
+})
+
+describe('a post from another server, whose id is also a post of the reader\'s server', () => {
+  const mine = () => mastodonPost({
+    favourited: true, favouritesCount: 90, editedAt: '2099-01-01T00:00:00Z', content: '<p>mine</p>',
+    filtered: [{ filter: { id: 'f', title: 'spoilers', context: ['home'], filterAction: 'hide' }, keywordMatches: ['x'], statusMatches: null }],
+  })
+  it('takes no count, edit, filter or delete from it', async () => {
+    signIn()
+    cacheStatus(mine())
+    deletedStatusIds.value = new Set(['7'])
+    const card = document.createElement('caribou-status-card') as CaribouStatusCard
+    card.setAttribute('filter-context', 'home')
+    card.instance = 'other.example'
+    card.status = mastodonPost()
+    document.body.appendChild(card)
+    await settle(card)
+    expect(card.hidden).toBe(false)
+    expect(button(card, 'favourite').textContent?.trim()).toBe('3')
+    expect(card.shadowRoot!.textContent).toContain('hello')
+    deletedStatusIds.value = new Set()
+  })
+  it('the same post on the reader\'s server takes them all', async () => {
+    signIn()
+    cacheStatus({ ...mine(), filtered: [] } as Status)
+    const card = await mount(mastodonPost(), 'example.social')
+    expect(button(card, 'favourite').textContent?.trim()).toBe('90')
+    expect(card.shadowRoot!.textContent).toContain('mine')
   })
 })

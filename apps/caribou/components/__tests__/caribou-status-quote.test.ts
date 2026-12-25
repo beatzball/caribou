@@ -442,3 +442,18 @@ describe('a quoted post Caribou cannot place (postPath, #187 review)', () => {
     expect($(el, 'span.permalink time')).not.toBeNull()
   })
 })
+
+it('a quoted post from another server takes no filter from the reader\'s post with its id', async () => {
+  signIn()
+  mergeStatus(post('9', { filtered: [{ filter: { id: 'f', title: 'spoilers', context: ['home'], filterAction: 'hide' }, keywordMatches: ['x'], statusMatches: null }] }))
+  const el = document.createElement('caribou-status-quote') as CaribouStatusQuote
+  el.instance = 'other.example'
+  el.setAttribute('filter-context', 'home')
+  el.quote = accepted(post('9'))
+  document.body.appendChild(el)
+  await settle(el)
+  expect(text(el)).toContain('quoted 9')
+  el.instance = 'example.social'
+  await settle(el)
+  expect(text(el)).toContain('hidden by a filter')
+})

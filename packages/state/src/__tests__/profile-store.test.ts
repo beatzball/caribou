@@ -25,6 +25,23 @@ describe('createProfileStore', () => {
     expect(store.statuses.value.map((s) => s.id)).toEqual(['210', '209'])
   })
 
+  it('a profile from elsewhere keeps its posts to itself and asks for nothing', async () => {
+    const fetchAccountStatuses = vi.fn()
+    const client = { fetchAccountStatuses } as unknown as CaribouClient
+    statusCache.value = new Map([['210', { ...FIXTURE[0]!, content: 'mine' }]])
+    const store = createProfileStore('42', 'posts', {
+      clientSource: () => client, initial: { statuses: FIXTURE, nextCursor: '209' }, elsewhere: true,
+    })
+    expect(store.statuses.value.map((s) => s.content)).toEqual(['p1', 'p0'])
+    store.offer([{ ...FIXTURE[1]!, content: 'p0 edited' }])
+    expect(store.statuses.value.map((s) => s.content)).toEqual(['p1', 'p0 edited'])
+    await store.load()
+    await store.load()
+    await store.loadMore()
+    expect(fetchAccountStatuses).not.toHaveBeenCalled()
+    expect([...statusCache.value.values()].map((s) => s.content)).toEqual(['mine'])
+  })
+
   it('threads tab into fetchAccountStatuses', async () => {
     const fetchAccountStatuses = vi.fn(async () => FIXTURE)
     const client = { fetchAccountStatuses } as unknown as CaribouClient

@@ -263,19 +263,31 @@ matter: `/@<name>@<host>/<id>?origin=<id on host>`.
    `<id>`, then the handle's server for `origin` (`<id>` when there is none).
    The first post by the right author wins. `origin` counts only when it is
    all digits.
-3. **The right author** (`isAuthor` in `components/_post-route.ts`) is the
-   whole account, name and host. An id from another server can name some
-   other post.
-4. **The page belongs to the server that gave the post.** From the handle's
+3. **One rule for a handle** (`handleParts` in `components/_post-route.ts`),
+   for a post and for a profile: a name, then at most one `@` and a host name.
+   Anything else is a 404 page, and no server is asked.
+4. **The right post** (`isPostBy`, same file) is by the whole account, name
+   and host, and is not a boost. An id from another server can name some
+   other post. A post must also have what a card needs (`isWholePost`). A
+   reply that has not is left out. A context that is not two lists is
+   `contextFailed`.
+5. **The page belongs to the server that gave the post.** From the handle's
    server the shell has `source: 'path'`, so the cookie is not changed and the
    cards turn off actions for a reader whose account is elsewhere.
-5. **The reader's own copy wins.** When the cookie's server gave no post (or
+6. **Posts from another server stay in their page.** The shared status cache
+   is keyed by id and holds the posts of the reader's server. A thread or a
+   profile from another server (`isElsewhere` in `components/_shell.ts`; any
+   server, for a signed-out reader) keeps its posts in its own store
+   (`elsewhere`), the page cache does not merge them, and their cards read no
+   count, edit, filter or delete from the shared cache.
+7. **The reader's own copy wins.** When the cookie's server gave no post (or
    there is no cookie), a signed-in reader's client asks their server for
    `<id>` with their token. The public copy, or "Loading…", shows until then.
-6. **No copy.** The message links to the post on the author's server when
+   A server that answered with some other post is not asked again.
+8. **No copy.** The message, for a signed-in reader too, links to the post on the author's server when
    there is an `origin`, else to the author's page there. The link is made
    from the handle and the digits only.
-7. A bare `/@<name>/<id>` is local to the cookie's server, as before. With no
+9. A bare `/@<name>/<id>` is local to the cookie's server, as before. With no
    cookie it asks for a sign-in.
 
 **A feed that needs a sign-in.** Some servers give `/local`, `/public` and tag

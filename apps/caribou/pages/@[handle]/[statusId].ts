@@ -1,7 +1,6 @@
-import { html, css } from 'lit'
+import { html, css, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
-import { activeClient, activeUser, ownerGeneration } from '@beatzball/caribou-state'
-import type { Status } from '@beatzball/caribou-mastodon-client'
+import { activeClient, activeUser, ownerGeneration, readSource, type ThreadPageCopy } from '@beatzball/caribou-state'
 import { LitroPage, pageReset, type LitroLocation } from '@beatzball/litro/runtime'
 import { definePageData } from '@beatzball/litro'
 import { getQuery, getRouterParams, setResponseStatus } from 'h3'
@@ -21,7 +20,7 @@ import { enterWithCache } from '../../components/_page-cache.js'
 import {
   blueskyActor, blueskyPostUri, postRouteOf, decodeSegment, rendersBluesky, replaceDidRoute, routeKey, routePostId, routeSegment, stillOn,
 } from '../../components/_bluesky-route.js'
-import { handleParts, isAuthor, originParam, postIdOn } from '../../components/_post-route.js'
+import { handleParts, isPostBy, isWholePost, originParam, postIdOn } from '../../components/_post-route.js'
 import { noScriptText } from '../../components/_shared-styles.js'
 import { readerClientFor } from '../../components/_shell.js'
 import { asksNoUnauthenticated } from '../../components/_bluesky-moderation.js'
@@ -38,11 +37,14 @@ export type StatusPageData = (ThreadPageData | { kind: 'not-found' } | { kind: '
   /** The post's id on the handle's server, from the address (`originParam`). */
   origin?: string | null
   /**
-   * The cookie's server could not give the post, and the copy here is the
-   * public one of the author's server. The reader's own copy is there, under
-   * this id, if their token can read it.
+   * Where the reader's own copy may be, if their token can read it, when it
+   * is not on `shell.instance`: the cookie's server, which did not give the
+   * post. `instance` is null when there is no cookie: the reader's server,
+   * whichever it is.
    */
-  own?: { instance: string; statusId: string }
+  own?: { instance: string | null; statusId: string }
+  /** An error page: `shell.instance` gave no post, but may give it to the reader's token. */
+  retry?: true
 }
 
 export const pageData = definePageData<StatusPageData>(async (event) => {
@@ -81,9 +83,9 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
     }
   }
   const named = handleParts(handle)
-  // Not in a bare handle; null for a name that cannot be a public server.
-  const handleHost = handle.replace(/^@/, '').includes('@') ? normalizeHost(named.host) : undefined
-  if (!cookieHost && handleHost === null) {
+  // Undefined in a bare handle; null for one that cannot name a server.
+  const handleHost = named && (named.host ? normalizeHost(named.host) : undefined)
+  if (handleHost === null) {
     setResponseStatus(event, 404)
     return { kind: 'error', message: 'Not a server name.', shell, statusId, handle } as StatusPageData
   }
@@ -94,9 +96,10 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
   const servers: ShellInfo[] = cookieHost ? [shell] : []
   if (handleHost && handleHost !== cookieHost?.toLowerCase()) servers.push({ instance: handleHost, source: 'path' })
   let failed: { server: string; err: unknown } | null = null
-  // The cookie's server when it did not give the post. It may give it to the
-  // reader's token.
-  let own: StatusPageData['own']
+  let own: StatusPageData['own'] = cookieHost ? undefined : { instance: null, statusId }
+  // A server that answered with another post has answered: its token read
+  // would give the same.
+  let retry = false
   for (const from of servers) {
     const server = from.instance!
     const id = postIdOn(server, address)
@@ -107,28 +110,36 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
     if (focusedR.status === 'rejected') {
       failed = { server, err: focusedR.reason }
       if (from.source === 'cookie') own = { instance: server, statusId: id }
+      if (from === servers[0]) retry = true
       continue
     }
-    // Any server can be asked here, so its answer can have any shape.
-    const author = (focusedR.value as { account?: { acct?: unknown } } | null)?.account?.acct
-    if (typeof author !== 'string' || !isAuthor(handle, author, server)) {
-      failed = { server, err: new Error('the id names a post by another account') }
+    // Any server can be asked here, so its answers can have any shape.
+    const post: unknown = focusedR.value
+    if (!isWholePost(post) || !isPostBy(handle, post, server)) {
+      failed = { server, err: new Error('the answer is not the post in the address') }
       continue
     }
     // The page says so, or the browser reads it with the reader's token.
-    if (contextR.status === 'rejected') pageError('/@:handle/:statusId (context)', server, contextR.reason)
-    const ancestors = contextR.status === 'fulfilled' ? contextR.value.ancestors : []
-    const descendants = contextR.status === 'fulfilled' ? contextR.value.descendants : []
+    const context: unknown = contextR.status === 'fulfilled' ? contextR.value : null
+    const lists = context as { ancestors?: unknown; descendants?: unknown } | null
+    const contextFailed = !Array.isArray(lists?.ancestors) || !Array.isArray(lists?.descendants)
+    if (contextFailed) {
+      pageError('/@:handle/:statusId (context)', server,
+        contextR.status === 'rejected' ? contextR.reason : new Error('the answer is not a context'))
+    }
+    // One bad reply does not take the others with it.
+    const ancestors = contextFailed ? [] : (lists!.ancestors as unknown[]).filter(isWholePost)
+    const descendants = contextFailed ? [] : (lists!.descendants as unknown[]).filter(isWholePost)
     // The server renders every card of the thread, so every status is cleaned
     // here. The fetcher never runs on the client; the dynamic import keeps the
     // jsdom-backed sanitizer out of the client bundle.
     const { sanitizeStatus } = await import('../../server/lib/sanitize.js')
     return {
       kind: 'ok',
-      focused: sanitizeStatus(focusedR.value),
+      focused: sanitizeStatus(post),
       ancestors: ancestors.map(sanitizeStatus),
       descendants: descendants.map(sanitizeStatus),
-      ...(contextR.status === 'rejected' ? { contextFailed: true } : {}),
+      ...(contextFailed ? { contextFailed: true } : {}),
       ...(own ? { own } : {}),
       shell: from, statusId: id, handle,
     } as StatusPageData
@@ -138,6 +149,7 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
   return {
     ...pageError('/@:handle/:statusId', failed!.server, failed!.err),
     shell: first, statusId: postIdOn(first.instance!, address), handle, origin: address.origin,
+    ...(retry ? { retry } : {}), ...(cookieHost ? {} : { own }),
   } as StatusPageData
 })
 
@@ -146,6 +158,7 @@ export class HandleStatusPage extends LitroPage {
   static override styles = [pageReset, noScriptText, css`
     article { padding: 1rem; color: var(--fg-muted); overflow-wrap: anywhere; }
     a { color: var(--accent); }
+    [slot="failed"] { margin: 0; padding: 0 1rem 1rem; color: var(--fg-muted); overflow-wrap: anywhere; }
   `]
 
   // A Bluesky thread, rendered on the client (phase 2b; README, "Bluesky
@@ -163,7 +176,7 @@ export class HandleStatusPage extends LitroPage {
   // server cannot read".
   @state() private unread: 'own' | 'out' | null = null
   // The reader's own copy of a post the server read from the author's server.
-  @state() private ownCopy: Extract<StatusPageData, { kind: 'ok' }> | null = null
+  @state() private ownCopy: { instance: string; statusId: string; initial: ThreadPageCopy } | null = null
 
   protected override firstUpdated() {
     const data = this.serverData as StatusPageData | null
@@ -189,15 +202,10 @@ export class HandleStatusPage extends LitroPage {
     }
     if (data?.kind === 'ok' || data?.kind === 'error') {
       const canRead = readerClientFor(data.shell.instance ?? '') !== null
-      if (data.kind === 'error' && canRead) this.unread = 'own'
-      // With no cookie, the server did not know the reader's server: the id
-      // in the path may be its id.
-      const server = activeUser.value?.server
-      const own = data.kind === 'ok' && data.own
-        || (!canRead && server && data.shell.source === 'path'
-          ? { instance: server, statusId: routePostId(window.location.pathname) } : null)
-      if (own && readerClientFor(own.instance)) void this.loadOwn(data, own)
-      else if (data.kind === 'error' && !canRead) this.unread = 'out'
+      const server = data.own && (data.own.instance ?? activeUser.value?.server)
+      if (data.kind === 'error' && canRead && data.retry) this.unread = 'own'
+      else if (!canRead && server && readerClientFor(server)) void this.loadOwn(data, server, data.own!.statusId)
+      else if (data.kind === 'error') this.unread = 'out'
     }
     if (actor && statusId && data?.kind === 'deferred') void this.loadFallback(data, actor, statusId)
   }
@@ -225,26 +233,26 @@ export class HandleStatusPage extends LitroPage {
   // The public copy, or "Loading…" when there is none, stays on screen until
   // the reader's own is here. If their server has none for them, the public
   // copy stays, and "Loading…" becomes the message.
-  private async loadOwn({ kind, handle }: StatusPageData, { instance, statusId }: NonNullable<StatusPageData['own']>) {
+  private async loadOwn({ kind, handle }: StatusPageData, instance: string, statusId: string) {
     const client = readerClientFor(instance)!
     const key = routeKey(window)
     const generation = ownerGeneration()
+    const source = readSource(client.userKey)
     const [post, context] = await Promise.allSettled([client.fetchStatus(statusId), client.fetchThread(statusId)])
     // A late answer is dropped once the reader has left this page or account.
     if (!stillOn(this, window, key) || generation !== ownerGeneration()) return
-    if (post.status === 'rejected' || !isAuthor(handle, post.value.account.acct, instance)) {
+    if (post.status === 'rejected' || !isPostBy(handle, post.value, instance)) {
       if (kind === 'error') this.unread = 'out'
       return
     }
-    const replies: { ancestors: Status[]; descendants: Status[]; contextFailed?: boolean } =
-      context.status === 'fulfilled' ? context.value : { ancestors: [], descendants: [], contextFailed: true }
-    this.ownCopy = { kind: 'ok', focused: post.value, ...replies, shell: { instance, source: 'cookie' }, statusId, handle }
+    const replies = context.status === 'fulfilled' ? context.value : { ancestors: [], descendants: [], contextFailed: true }
+    this.ownCopy = { instance, statusId, initial: { focused: post.value, ...replies, source } }
   }
 
   // The post cannot be shown. The author's own server may still show it: the
   // link is made of the handle and digits, never of an address in the query.
   private renderMissing(data: StatusPageData) {
-    const { name, host } = handleParts(data.handle)
+    const { name = '', host = '' } = handleParts(data.handle) ?? {}
     if (!host) return html`<span>Couldn't load status ${data.statusId}.</span>`
     const profile = `https://${host}/@${encodeURIComponent(name)}`
     return html`<span>Caribou could not read this post from ${host}.
@@ -299,8 +307,8 @@ export class HandleStatusPage extends LitroPage {
     // store and every card, are another server's.
     if (this.ownCopy) {
       return html`
-        <caribou-app-shell instance=${this.ownCopy.shell.instance ?? ''}>
-          <caribou-thread statusid=${this.ownCopy.statusId} .initial=${this.ownCopy}></caribou-thread>
+        <caribou-app-shell instance=${this.ownCopy.instance}>
+          <caribou-thread statusid=${this.ownCopy.statusId} .initial=${this.ownCopy.initial}></caribou-thread>
         </caribou-app-shell>
       `
     }
@@ -328,7 +336,9 @@ export class HandleStatusPage extends LitroPage {
       return html`
         <caribou-app-shell instance=${inst}>
           ${this.unread === 'own'
-            ? html`<caribou-thread statusid=${data.statusId} author=${data.handle}></caribou-thread>`
+            ? html`<caribou-thread statusid=${data.statusId} author=${data.handle}>${
+              handleParts(data.handle)?.host ? html`<p slot="failed">${this.renderMissing(data)}</p>` : nothing
+            }</caribou-thread>`
             : html`<article class="needs-script" role="status" aria-busy="true">Loading…</article>
               <article class="no-script">${this.renderMissing(data)}</article>`}
         </caribou-app-shell>

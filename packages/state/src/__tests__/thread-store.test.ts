@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CaribouError, type CaribouClient, type Status } from '@beatzball/caribou-mastodon-client'
-import { statusCache } from '../caches.js'
+import { accountCache, cacheStatus, readSource, statusCache } from '../caches.js'
 import { createThreadStore, READER_READ_MS } from '../thread-store.js'
 import { activeUserKey } from '../users.js'
 
@@ -52,6 +52,34 @@ describe('createThreadStore', () => {
     expect(store.focused.value.data.id).toBe('300')
     if (store.context.value.status !== 'ready') throw new Error('expected ready')
     expect(store.context.value.data.descendants[0]?.id).toBe('301')
+  })
+
+  it('a thread from elsewhere writes nothing to the shared cache, now or later', async () => {
+    statusCache.value = new Map()
+    accountCache.value = new Map()
+    const copy = (id: string, over: object = {}) =>
+      ({ id, content: 'theirs', editedAt: '2099-01-01T00:00:00Z', account: { id: '42' }, ...over }) as unknown as Status
+    const store = createThreadStore({} as CaribouClient, '300', {
+      initial: { focused: copy('300'), ancestors: [copy('299')], descendants: [copy('301')] }, elsewhere: true,
+    })
+    store.offer({ focused: copy('300', { content: 'newer' }), ancestors: [copy('299')], descendants: [copy('301'), copy('302')] })
+    expect(statusCache.value.size).toBe(0)
+    expect(accountCache.value.has('42')).toBe(false)
+    if (store.focused.value.status !== 'ready' || store.context.value.status !== 'ready') throw new Error('expected ready')
+    expect(store.focused.value.data.content).toBe('newer')
+    expect(store.context.value.data.descendants.map((s) => s.id)).toEqual(['301', '302'])
+    // A post of the reader's own server with the same id is as it was sent.
+    cacheStatus({ ...DESC[0]!, content: 'mine' } as Status)
+    expect(statusCache.value.get('301')?.content).toBe('mine')
+    expect(statusCache.value.get('301')?.editedAt).toBeUndefined()
+  })
+
+  it('a copy the reader\'s client read keeps its reader state in the cache', () => {
+    activeUserKey.value = 'me@example.social' as never
+    createThreadStore({} as CaribouClient, '300', {
+      initial: { focused: { ...FOCUSED, favourited: true, filtered: [] } as Status, ancestors: [], descendants: [], source: readSource(activeUserKey.value) },
+    })
+    expect(statusCache.value.get('300')?.favourited).toBe(true)
   })
 
   it('a post that `accept` refuses ends as not_found, and is never cached', async () => {
