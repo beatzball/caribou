@@ -327,6 +327,18 @@ export class CaribouProfileHeader extends LitElement {
     this.renderRoot.querySelector<HTMLElement>('caribou-menu.more')?.focus()
   }
 
+  // The dialog loads on first use: a report is rare.
+  private onReport = async () => {
+    const account = this.target
+    const userKey = activeUserKey.peek()
+    if (!account) return
+    const { openReport } = await import('./caribou-report-dialog.js')
+    // The target's id belongs to the server of the account that asked.
+    if (activeUserKey.peek() !== userKey || this.target !== account) return
+    await openReport({ account })
+    this.renderRoot.querySelector<HTMLElement>('caribou-menu.more')?.focus()
+  }
+
   private renderMenu(rel: Relationship) {
     const acct = this.target!.acct
     // Native buttons: items in a <caribou-menu>.
@@ -336,6 +348,7 @@ export class CaribouProfileHeader extends LitElement {
         @click=${this.onMute}>${rel.muting ? 'Unmute' : 'Mute'} @${acct}</button>
       <button type="button" class=${rel.blocking ? 'menu-item' : 'menu-item danger'} data-action="block"
         @click=${this.onBlock}>${rel.blocking ? 'Unblock' : 'Block'} @${acct}</button>
+      <button type="button" class="menu-item danger" data-action="report" @click=${this.onReport}>Report @${acct}…</button>
     </caribou-menu>`
   }
 

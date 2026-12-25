@@ -596,6 +596,24 @@ export interface StatusRef {
   bluesky?: Pick<StatusBluesky, 'uri' | 'cid' | 'likeUri' | 'repostUri'>
 }
 
+/** Why a reader reports. Mastodon knows three kinds; `create-client.ts` maps the rest to "other". */
+export type ReportReason = 'spam' | 'rules' | 'misleading' | 'sexual' | 'rude' | 'other'
+
+/** A report of an account, or of one post by it, to the moderators. */
+export interface ReportInput {
+  accountId: string
+  /** The post, or absent for the account itself. */
+  status?: StatusRef
+  reason: ReportReason
+  /** The reader's own words; can be empty. */
+  comment: string
+  /**
+   * Mastodon only: also send a copy, without the reader's name, to the
+   * moderators of the account's own server.
+   */
+  forward?: boolean
+}
+
 /** What a follow, mute or block needs to name the account. */
 export interface AccountRef {
   id: string

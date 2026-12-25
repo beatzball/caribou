@@ -49,7 +49,7 @@ own files; ask in your report for a change in another's.
 | `src/syntax.ts` | `isValidHandle`, `isValidDid`, `isValidRecordKey` from `@atproto/syntax`, for the server's route check | #185 |
 | `src/compose.ts` | `countPost`, `postFits`, `nextRkey`, `detectFacets`, `cardLink` over the SDK's `RichText` and `TID` (browser only, through `./browser`) | #189, #200 |
 | `src/link-card.ts` | `fetchLinkCard`, `fetchCardImage`: a link's card data from Bluesky's `cardyb` service (no SDK; `./browser` exports it) | #200 |
-| `src/actions.ts` | `createActions`: like, repost, bookmark, follow, mute, block and their undos (the client spreads them in) | #188 |
+| `src/actions.ts` | `createActions`: like, repost, bookmark, follow, mute, block and their undos, and `report` (the client spreads them in) | #188, #374 |
 | `src/lists.ts` | `createLists`: the reader's curate lists, their members and the list feed's URI (the client spreads them in) | #195 |
 | `src/index.ts` | the server-safe surface: everything above but `moderation` and `browser` | shared |
 
