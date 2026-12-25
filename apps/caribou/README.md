@@ -1915,12 +1915,18 @@ account's server, it posts once (`healInstanceCookie`).
    Continue the form asks `POST /api/signin/check` once. It is same-origin
    only, counts with the sign-in starts, and asks the name for Mastodon's
    instance data through `upstream-fetch.ts` and the handle resolver for a
-   DID. When exactly one says yes, the sign-in goes on. When both or none do,
-   the page asks the reader; it never guesses.
+   DID. When one says yes and the other a sure no, the sign-in goes on.
+   Anything else asks the reader: both, none, or a check that could not tell
+   (no answer in time, a 401, 403 or 429, a 5xx). When a start for such a name
+   fails, the page asks too.
 3. The text, the answer, a sign-in in flight and the focus are shared by the
    two mounts of a full page load, so they survive the router's swap.
-4. Sign-in needs JavaScript: a script keeps the session in the browser.
-   Without it, the form says so.
+4. New text, Cancel, leaving the page and Back from the page cache end a
+   sign-in on its way. Its late answer moves nobody. A second start waits for
+   the end of the first, because each sets the one sign-in cookie.
+5. Sign-in needs JavaScript: a script keeps the session in the browser.
+   Without it, the form says so. The field has no `name`, so Enter does not
+   put the text into the address.
 
 **Sign-in is bound to the browser that started it.** `POST /api/signin/start`
 is same-origin only (else `403`). It sets a random nonce in a `caribou.signin`

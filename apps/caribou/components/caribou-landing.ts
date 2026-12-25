@@ -5,7 +5,7 @@ import { activeUser, userName, type UserSession } from '@beatzball/caribou-state
 import { boxReset } from './_shared-styles.js'
 import { spaClick } from './_spa-link.js'
 import './caribou-error-banner.js'
-import './caribou-signin-form.js'
+import { signinLeaving } from './caribou-signin-form.js'
 
 /**
  * "You are signed in as @bob@two.example." Only the active account; the
@@ -78,6 +78,10 @@ export class CaribouLanding extends LitElement {
     this.signedOut = active === null
   }
 
+  // A full page load takes the place of the other server's page, when that
+  // one is on its way already.
+  private onCancel = (e: MouseEvent) => { if (!signinLeaving()) spaClick(e) }
+
   override render() {
     if (!this.add || this.signedOut) {
       return html`
@@ -96,7 +100,7 @@ export class CaribouLanding extends LitElement {
         <p class="who" title=${this.who || nothing}>${this.who || nothing}</p>
         <caribou-error-banner></caribou-error-banner>
         <caribou-signin-form add></caribou-signin-form>
-        <p class="cancel"><a href="/home" @click=${spaClick}>Cancel</a></p>
+        <p class="cancel"><a href="/home" @click=${this.onCancel}>Cancel</a></p>
       </main>
     `
   }
