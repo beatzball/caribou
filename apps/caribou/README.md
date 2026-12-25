@@ -230,9 +230,10 @@ direct post is a 404 there, and private replies are missing.
    either, it says so with a Retry. Anyone else gets "Couldn't load status".
    With no scripting, CSS (`noScriptText`) shows that message instead of
    "Loading…".
-3. **The post loaded.** The same reader's client reads the context once
-   (`ThreadStore.readAsReader`), and private replies join in their place. If
-   that read fails, the public thread stays.
+3. **The post loaded.** The same reader's client reads the context again
+   (`ThreadStore.readAsReader`), and private replies join in their place. That
+   is one request per page load; a revisit asks when the last read is older
+   than `READER_READ_MS` or failed. If the read fails, the public thread stays.
 4. **Only the context failed.** The page data has `contextFailed`. The reader's
    client reads it; anyone else gets "Could not load the rest of this thread."
    with a Retry that reloads the page. The page cache does not keep such a page.

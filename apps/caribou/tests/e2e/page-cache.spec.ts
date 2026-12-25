@@ -261,6 +261,9 @@ test('back to a thread shows it at once, then adds the new reply at the end', as
   })
   await serveHome(page)
   let answer: Promise<Json> | Json = thread([reply('1001')])
+  // The replies as the reader's own server gives them, with the token (#350).
+  await page.route(`https://${INSTANCE}/api/v1/statuses/1000/context`, (route) =>
+    route.fulfill({ json: { ancestors: [], descendants: [reply('1001')] } }))
   await servePageData(page, path, () => answer)
   await gotoSettled(page, '/home')
   await spaGo(page, path)
