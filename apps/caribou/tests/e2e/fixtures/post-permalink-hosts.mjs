@@ -32,7 +32,7 @@ const POSTS = {
 // Post 70 has a reply under an id that is another post on the home server;
 // post 71 has no context a page can use.
 const CONTEXTS = {
-  70: { ancestors: [], descendants: [{ ...post('500', 'mallory', AUTHOR, 'words of mallory'), edited_at: '2099-01-01T00:00:00.000Z' }, null] },
+  70: { ancestors: [], descendants: [{ ...post('500', 'mallory', AUTHOR, 'words of mallory'), edited_at: '2099-01-01T00:00:00.000Z' }] },
   71: {},
 }
 
