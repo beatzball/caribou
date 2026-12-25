@@ -86,7 +86,7 @@ describe('<page-public> render', () => {
     const el = await mount({ kind: 'error', message: 'upstream 503', shell: { instance: 'example.social' } })
     const alert = el.shadowRoot!.querySelector('article[role="alert"]')!
     expect(alert.textContent).toContain("Couldn't load /public.")
-    expect(alert.querySelector('litro-link')!.getAttribute('href')).toBe('/public')
+    expect(alert.querySelector('a')!.getAttribute('href')).toBe('/public')
   })
 
   it('renders a public timeline seeded with the server data', async () => {

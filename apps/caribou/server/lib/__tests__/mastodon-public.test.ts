@@ -39,6 +39,19 @@ describe('mastodon-public', () => {
     expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('max_id=110')
   })
 
+  // #352: a feed's 422 asks for a token; a 422 to any other read does not.
+  it('marks a 422 as a refusal for the feeds only', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 422 }))
+    const { isFeedRefusal } = await import('../upstream-cache.js')
+    const instance = 'example.social'
+    const refused = (read: Promise<unknown>) => read.then(() => null, isFeedRefusal)
+    expect(await refused(mod.fetchPublicTimeline({ instance, kind: 'local' }))).toBe(true)
+    expect(await refused(mod.fetchPublicTimeline({ instance, kind: 'public' }))).toBe(true)
+    expect(await refused(mod.fetchTagTimeline({ instance, tag: 'cats' }))).toBe(true)
+    expect(await refused(mod.fetchStatus('1', { instance }))).toBe(false)
+    expect(await refused(mod.fetchAccountByHandle('alice', { instance }))).toBe(false)
+  })
+
   it('encodes statusId in fetchStatus', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }),

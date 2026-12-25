@@ -226,7 +226,7 @@ describe('<page-tags-tag> render', () => {
     const el = await mount({ kind: 'error', message: 'x', shell, tag: 'café' })
     const alert = el.shadowRoot!.querySelector('article[role="alert"]')!
     expect(alert.textContent).toContain("Couldn't load #café.")
-    expect(alert.querySelector('litro-link')!.getAttribute('href')).toBe(`/tags/${encodeURIComponent('café')}`)
+    expect(alert.querySelector('a')!.getAttribute('href')).toBe(`/tags/${encodeURIComponent('café')}`)
   })
 
   it('renders the auth-required placeholder', async () => {
