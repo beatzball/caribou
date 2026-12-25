@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   '@beatzball/litro@0.17.4':
-    hash: 652eebe671fd7d44725ef0bc335c335bbc5e41cc28eda0ebb64bdfbb1580dd2f
+    hash: 4a0427b0393d522de45ee6abe6ee1613f6e80452f235fae803a2c06b6f871f98
     path: patches/@beatzball__litro@0.17.4.patch
 
 importers:
@@ -48,7 +48,7 @@ importers:
         version: link:../../packages/caribou-ui-headless
       '@beatzball/litro':
         specifier: 0.17.4
-        version: 0.17.4(patch_hash=652eebe671fd7d44725ef0bc335c335bbc5e41cc28eda0ebb64bdfbb1580dd2f)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.12)(terser@5.46.1)(typescript@5.9.3)
+        version: 0.17.4(patch_hash=4a0427b0393d522de45ee6abe6ee1613f6e80452f235fae803a2c06b6f871f98)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.12)(terser@5.46.1)(typescript@5.9.3)
       '@beatzball/litro-router':
         specifier: 0.3.1
         version: 0.3.1
@@ -4588,7 +4588,7 @@ snapshots:
 
   '@beatzball/litro-router@0.3.1': {}
 
-  '@beatzball/litro@0.17.4(patch_hash=652eebe671fd7d44725ef0bc335c335bbc5e41cc28eda0ebb64bdfbb1580dd2f)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.12)(terser@5.46.1)(typescript@5.9.3)':
+  '@beatzball/litro@0.17.4(patch_hash=4a0427b0393d522de45ee6abe6ee1613f6e80452f235fae803a2c06b6f871f98)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.12)(terser@5.46.1)(typescript@5.9.3)':
     dependencies:
       '@beatzball/litro-router': 0.3.1
       '@lit-labs/ssr': 3.3.1
