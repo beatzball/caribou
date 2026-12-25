@@ -60,3 +60,32 @@ test('About the writer in the More menu does the same, says so, and gives focus 
   await expect(page.locator('litro-outlet > :not([hidden]) caribou-right-rail').getByText('About Odd Lien: in the side bar.')).toBeAttached()
   await expect(more).toBeFocused()
 })
+
+test('the private note: shows, saves on leaving the box, and a failure keeps the text', async ({ page }) => {
+  const asked = await writerHome(page)
+  const logs: string[] = []
+  page.on('console', (m) => logs.push(m.text()))
+  const elsewhere: string[] = []
+  page.on('request', (r) => { if (`${r.url()} ${r.postData() ?? ''}`.includes('umbrella')) elsewhere.push(new URL(r.url()).host + new URL(r.url()).pathname) })
+  await edge(page, 0)
+  const box = writer(page).getByRole('textbox', { name: 'Your note on Maren Aas' })
+  await expect(box).toHaveValue('Night ferry. Has the winter log.')
+  await box.fill('Has my blue umbrella.')
+  // Choosing another post leaves the box, so it saves for the right person.
+  await edge(page, 1)
+  await expect(writer(page).getByRole('textbox', { name: 'Your note on Odd Lien' })).toHaveValue('')
+  await expect.poll(() => asked.notes).toEqual(['maren: Has my blue umbrella.'])
+  await edge(page, 0)
+  await expect(box).toHaveValue('Has my blue umbrella.')
+  asked.failNote = true
+  await box.fill('Has my red umbrella.')
+  await box.press('ControlOrMeta+Enter')
+  await expect(writer(page).getByRole('status')).toHaveText('Could not save your note. The text is still here.')
+  await expect(box).toHaveValue('Has my red umbrella.')
+  asked.failNote = false
+  await writer(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(writer(page).getByRole('status')).toHaveText('Saved.')
+  expect(asked.notes.at(-1)).toBe('maren: Has my red umbrella.')
+  expect(new Set(elsewhere)).toEqual(new Set(['example.social/api/v1/accounts/maren/note']))
+  expect(logs.join(' ')).not.toContain('umbrella')
+})

@@ -25,7 +25,8 @@ const POSTS = [
 
 /** Signs in and answers the reader's server. Returns the ids asked for in the side bar. */
 export async function writerHome(page: Page, theme = 'dark') {
-  const asked = { rel: [] as string[], known: [] as string[] }
+  const asked = { rel: [] as string[], known: [] as string[], notes: [] as string[], failNote: false }
+  const notes: Record<string, string> = { maren: 'Night ferry. Has the winter log.' }
   await page.addInitScript(([s, t]) => {
     const key = `alice@${s}`
     localStorage.setItem('caribou.users', JSON.stringify([[key, { userKey: key, server: s, token: 'T', vapidKey: '', account: null, createdAt: 1 }]]))
@@ -38,12 +39,20 @@ export async function writerHome(page: Page, theme = 'dark') {
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
     if (u.pathname === '/api/v2/notifications') return json({}, 404)
     if (u.pathname.endsWith('/verify_credentials')) return json(ALICE)
+    const relationship = (id: string) => ({
+      id, following: id !== 'odd', followed_by: true, showing_reblogs: true, notifying: false, languages: [], blocking: false, blocked_by: false,
+      muting: false, muting_notifications: false, requested: false, requested_by: false, domain_blocking: false, endorsed: false, note: notes[id] ?? '',
+    })
+    const about = /accounts\/([^/]+)\/note$/.exec(u.pathname)?.[1]
+    if (about) {
+      if (asked.failNote) return json({ error: 'down' }, 500)
+      notes[about] = (route.request().postDataJSON() as { comment: string }).comment
+      asked.notes.push(`${about}: ${notes[about]}`)
+      return json(relationship(about))
+    }
     if (u.pathname.endsWith('/relationships')) {
       asked.rel.push(...ids)
-      return json(ids.map((id) => ({
-        id, following: id !== 'odd', followed_by: true, showing_reblogs: true, notifying: false, languages: [], blocking: false, blocked_by: false,
-        muting: false, muting_notifications: false, requested: false, requested_by: false, domain_blocking: false, endorsed: false, note: '',
-      })))
+      return json(ids.map(relationship))
     }
     if (u.pathname.endsWith('/familiar_followers')) {
       asked.known.push(...ids)

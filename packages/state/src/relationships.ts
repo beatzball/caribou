@@ -59,7 +59,7 @@ const defaultSource = () => activeClient.value
 // still set, on purpose: the next write builds its ref from
 // `queue.confirmed`.
 type RelationshipFlags = Partial<Pick<Relationship,
-  'muting' | 'mutingNotifications' | 'blocking' | 'following' | 'requested'>>
+  'muting' | 'mutingNotifications' | 'blocking' | 'following' | 'requested' | 'note'>>
 
 // The field groups a write names (README, "Viewer state", relationships).
 // A read is judged one group at a time.
@@ -247,7 +247,8 @@ function enqueue(
       ok = false
       // The reader moved to another account meanwhile: this account's
       // failure is not theirs to read. The cache still rolls back.
-      if (ownerGeneration() === generation) toast(userMessage(err) ?? failure)
+      const message = userMessage(err) ?? failure
+      if (message && ownerGeneration() === generation) toast(message)
     }
     queue.pending.splice(queue.pending.indexOf(entry), 1)
     put(key, shown(queue, accountId))
@@ -372,6 +373,16 @@ export async function toggleFollow(
   } finally {
     following.delete(key)
   }
+}
+
+/**
+ * Saves the reader's private note about an account on the reader's own server
+ * (Mastodon). '' removes it. False when it was not saved: the cache has the
+ * old note again, and the caller keeps the text and says so. No toast.
+ */
+export function saveServerNote(client: CaribouClient, accountId: string, note: string): Promise<boolean> {
+  if (!client.setNote) return Promise.resolve(false)
+  return enqueue(client, accountId, { note }, [], (c) => c.setNote!(accountId, note), '')
 }
 
 type AccountHandle = Pick<Account, 'id' | 'acct'>

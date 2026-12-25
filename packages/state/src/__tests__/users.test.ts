@@ -897,13 +897,20 @@ describe('kept data (#215)', () => {
     localStorage.setItem(`caribou.drafts.${key}`, '{"new":{"text":"mine"}}')
     localStorage.setItem(`caribou.drafts.${alice}`, '{"new":{"text":"a"},"reply:1":{"text":"b"}}')
     localStorage.setItem(`caribou.prefs.${alice}`, '{"theme":"light"}')
+    localStorage.setItem(`caribou.notes.${alice}`, '{"did:plc:bob":"met at the quay"}')
     localStorage.setItem('caribou.prefs.nonsense', '{}')
-    expect(keptData()).toEqual([{ userKey: alice, drafts: 2 }])
+    expect(keptData()).toEqual([{ userKey: alice, drafts: 2, notes: 1 }])
     expect(deleteKeptData(key)).toBe(false)
     removeSession(key, 'G1')
     expect(keptData().map((k) => k.userKey)).toEqual([alice, key])
     expect(deleteKeptData(alice)).toBe(true)
-    expect(keptData()).toEqual([{ userKey: key, drafts: 1 }])
+    expect(localStorage.getItem(`caribou.notes.${alice}`)).toBeNull()
+    expect(keptData()).toEqual([{ userKey: key, drafts: 1, notes: 0 }])
+  })
+
+  it('lists an account that has only notes', () => {
+    localStorage.setItem(`caribou.notes.${alice}`, '{"did:plc:bob":"met at the quay"}')
+    expect(keptData()).toEqual([{ userKey: alice, drafts: 0, notes: 1 }])
   })
 
   it('an account signed in again in another tab is not deleted', () => {

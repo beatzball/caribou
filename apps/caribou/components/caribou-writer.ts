@@ -4,6 +4,7 @@
 // the first choice.
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { keyed } from 'lit/directives/keyed.js'
 import { unsafeHTML } from 'lit/directives/unsafe-html.js'
 import { effect } from '@preact/signals-core'
 import DOMPurify from 'dompurify'
@@ -19,6 +20,7 @@ import type { ShownAuthor } from './_conversation.js'
 import { avatarShape } from './_network.js'
 import { accountPath } from './_profile-path.js'
 import { readerClientFor } from './_shell.js'
+import './caribou-note.js'
 import { boxReset, mastodonLinkText } from './_shared-styles.js'
 import { spaClick } from './_spa-link.js'
 
@@ -191,6 +193,8 @@ export class CaribouWriter extends LitElement {
     const bio = open ? account.note : ''
     const acct = bluesky || account.acct.includes('@') || !instance ? account.acct : `${account.acct}@${instance}`
     const known = about && !own && open ? knownText(about.known) : null
+    // Only once the relationship is known: it has the note that is there now.
+    const noted = !own && relationshipKnown(rel) ? client : null
     return html`<section aria-labelledby="title">
       <h2 id="title">The writer</h2>
       <a class="who" href=${accountPath(account, instance)} @click=${spaClick}>
@@ -202,6 +206,7 @@ export class CaribouWriter extends LitElement {
         : relationshipKnown(rel) ? html`<p class="line follow">${followText(rel)}</p>`
         : this.failed ? html`<p class="line follow">Caribou could not read if you follow them.</p>` : nothing}
       ${known ? html`<p class="line known">${known}</p>` : nothing}
+      ${noted ? keyed(`${noted.userKey} ${account.id}`, html`<caribou-note .client=${noted} accountid=${account.id} name=${name}></caribou-note>`) : nothing}
     </section>`
   }
 }

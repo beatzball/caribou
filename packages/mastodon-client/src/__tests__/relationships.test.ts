@@ -63,6 +63,19 @@ describe('CaribouClient relationships', () => {
     expect(about.known.accounts[0]!.displayName).toBe('Bob')
   })
 
+  it('setNote posts the text to the account\'s note on the reader\'s server, and an empty one removes it', async () => {
+    const sent: unknown[] = []
+    server.use(http.post('https://fosstodon.org/api/v1/accounts/:id/note', async ({ params, request }) => {
+      const body = await request.json() as { comment: string }
+      sent.push([params.id, body, request.headers.get('authorization')])
+      return HttpResponse.json(relationship(String(params.id), { note: body.comment }))
+    }))
+    const c = createCaribouClient(userKey, sessionSource())
+    expect((await c.setNote!('42', 'met at the quay')).note).toBe('met at the quay')
+    expect((await c.setNote!('42', '')).note).toBe('')
+    expect(sent).toEqual([['42', { comment: 'met at the quay' }, 'Bearer TOKEN-1'], ['42', { comment: '' }, 'Bearer TOKEN-1']])
+  })
+
   it('follow posts to the account and returns the new relationship', async () => {
     const calls: string[] = []
     server.use(http.post('https://fosstodon.org/api/v1/accounts/:id/follow', ({ params }) => {

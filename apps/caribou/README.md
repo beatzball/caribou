@@ -204,6 +204,28 @@ the follow in both directions, and people the reader follows who follow them.
    counted but not named.
 7. The code loads on the first choice.
 
+## Your private note
+
+`<caribou-note>` in the writer panel is the reader's own note about that
+person.
+
+1. **Mastodon** has private notes: the note comes with the relationship and
+   goes to `POST accounts/:id/note` on the reader's own server. The box shows
+   only once the relationship is read, so a save never covers a note the
+   reader did not see. It reads the note again when the box gets focus.
+2. **Bluesky** has none. The note stays in this browser, in
+   `caribou.notes.<userKey>`, and the panel says so. A sign-out deletes the
+   notes with the drafts and settings; after a 401 they are in the kept data
+   ("Kept data").
+3. A note goes to no other server, and never into a log, a toast, an address
+   or the page data.
+4. It saves when the reader leaves the box, on Ctrl or Cmd and Enter, and when
+   the panel goes away. A save that fails keeps the text, says so and offers
+   Try again; the text is still there when the reader comes back to that
+   person, until the page loads again.
+5. After an account change, text that was not saved is dropped: it is never
+   sent as another account.
+
 ## Conventions
 
 **Keyboard focus rules (#289), for Mastodon and Bluesky in both themes.**
@@ -2107,7 +2129,7 @@ Bluesky has no such button: each sign-in there is its own session, and an app
 cannot end the others. A line links to the account page of the reader's
 server (https://atproto.com/guides/account-management).
 
-**Kept data** (#215). A 401 keeps the account's drafts and settings.
+**Kept data** (#215). A 401 keeps the account's drafts, private notes and settings.
 /settings lists such accounts, also with no account left, with a delete
 button that asks first (`caribou-settings-kept.ts`).
 

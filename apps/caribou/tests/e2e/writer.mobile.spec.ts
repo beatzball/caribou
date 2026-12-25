@@ -12,7 +12,10 @@ test('on a phone, About the writer opens a sheet; Close gives focus back', async
   await expect(sheet).toContainText('You follow each other.')
   await expect(sheet).toContainText('Followed by Odd Lien and Ines Duarte, who you follow.')
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  // Close saves what was typed.
+  await sheet.getByRole('textbox', { name: 'Your note on Maren Aas' }).fill('Has my umbrella.')
   await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect.poll(() => asked.notes).toEqual(['maren: Has my umbrella.'])
   await expect(sheet).toHaveCount(0)
   await expect(more).toBeFocused()
   // The hidden side bar asked for nothing.
