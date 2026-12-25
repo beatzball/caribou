@@ -206,6 +206,52 @@ describe('Home ends', () => {
       expect(rows(tl)).toEqual(quiet ? ['6', 'No posts here for 5 hours', '5'] : ['6', '5'])
     })
 
+  it('does not end before the posts that were read ahead showed, when no page is left to ask for', async () => {
+    readTo(5)
+    const fetched = vi.spyOn(activeClient.value!, 'fetchTimeline').mockImplementation(async (_kind, params) =>
+      Object.assign(params?.cursor ? [6, 5, 4, 3].map((id) => mk(id)) : [], { nextCursor: null }) as never)
+    const older = () => fetched.mock.calls.map(([, params]) => params?.cursor).filter((c) => c !== undefined)
+    const tl = await mount(page([mk(9), mk(8), mk(7)], '7'))
+    expect(sizeOf(tl)).toContain('4 posts since you last caught up')
+    expect(rows(tl)).toEqual(['9', '8', '7'])
+    expect(tl.shadowRoot!.querySelector('a[data-sentinel]')!.getAttribute('href')).toBe('?')
+    FakeIo.see('[data-end]')
+    expect(homePlace(alice)?.id).toBe('5')
+    FakeIo.see('a[data-sentinel]')
+    await settle(tl)
+    expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end'])
+    FakeIo.see('[data-end]')
+    expect(homePlace(alice)?.id).toBe('9')
+    button(tl, 'caribou-feed-end', 'show-older')!.click()
+    await settle(tl)
+    expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end', '5', '4', '3'])
+    expect(tl.shadowRoot!.querySelector('a[data-sentinel]')).toBeNull()
+    expect(older()).toEqual(['7'])
+  })
+
+  it('more than one step of posts was read ahead: every step shows before the end', async () => {
+    readTo(5)
+    const down = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, i) => from - i)
+    const fetched = vi.spyOn(activeClient.value!, 'fetchTimeline').mockImplementation(async (_kind, params) =>
+      Object.assign(params?.cursor ? down(37, 3).map((id) => mk(id)) : [], { nextCursor: null }) as never)
+    const tl = await mount(page([mk(40), mk(39), mk(38)], '38'))
+    const ids = (from: number, to: number) => down(from, to).map(String)
+    expect(rows(tl)).toEqual(ids(40, 38))
+    const watched = vi.spyOn(FakeIo.prototype, 'observe')
+    FakeIo.see('a[data-sentinel]')
+    await settle(tl)
+    // The link can still be on the screen: it must be watched again.
+    expect(watched).toHaveBeenCalledWith(tl.shadowRoot!.querySelector('a[data-sentinel]'))
+    // The first 20 of the 35: the end is still further down.
+    expect(rows(tl)).toEqual(ids(40, 18))
+    FakeIo.see('[data-end]')
+    expect(homePlace(alice)?.id).toBe('5')
+    FakeIo.see('a[data-sentinel]')
+    await settle(tl)
+    expect(rows(tl)).toEqual([...ids(40, 6), 'end'])
+    expect(fetched.mock.calls.filter(([, params]) => params?.cursor !== undefined)).toHaveLength(1)
+  })
+
   it('oldest first turns the list, and the end stays last', async () => {
     readTo(3)
     const h = 60

@@ -139,6 +139,8 @@ export class CaribouTimeline extends LitElement {
   @state() private hasMore = true
   // The store's cursor for the next page, which the no-JS link carries.
   @state() private nextCursor: string | null = null
+  // Posts that were read ahead wait in the store, also after the last page.
+  @state() private buffered = false
   @state() private newPostsCount = 0
   // The new posts are a gap: "Many new posts", and applying replaces.
   @state() private newPostsGap = false
@@ -302,6 +304,7 @@ export class CaribouTimeline extends LitElement {
       this.failedOlder = store.failedOp.value === 'loadMore'
       this.hasMore = store.hasMore.value
       this.nextCursor = store.nextCursor.value
+      this.buffered = store.ahead.value.length > 0
       this.newPostsCount = store.newPostsCount.value
       this.newPostsGap = store.gap.value
       if (visit) {
@@ -628,7 +631,8 @@ export class CaribouTimeline extends LitElement {
     // The cursor is opaque: the link carries it as the page named it, never
     // the last post's id.
     const nextCursor = this.store ? this.nextCursor : (this.initial?.nextCursor ?? null)
-    const hasMore = nextCursor != null && (this.store ? this.hasMore : true)
+    const hasMore = this.buffered || (nextCursor != null && (this.store ? this.hasMore : true))
+    const query = [this.net && `net=${encodeURIComponent(this.net)}`, nextCursor != null && `max_id=${encodeURIComponent(nextCursor)}`]
     // A failed background check must not hide the list the reader has; it
     // shows above it until a later check works.
     const failed = this.errorMsg !== null || this.retrying !== null
@@ -717,7 +721,7 @@ export class CaribouTimeline extends LitElement {
         ${closed ? nothing : failed && failedOlder
           ? this.renderFailed()
           : hasMore
-          ? html`<a href="?${this.net ? `net=${encodeURIComponent(this.net)}&` : ''}max_id=${encodeURIComponent(nextCursor!)}" rel="next" data-sentinel
+          ? html`<a href="?${query.filter(Boolean).join('&')}" rel="next" data-sentinel
                     @click=${this.onSentinelClick}>Older posts →</a>`
           : nothing}
       </div>
