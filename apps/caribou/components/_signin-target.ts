@@ -1,7 +1,8 @@
 // What a reader typed in the one sign-in field, and where it leads. Text
 // that can mean two things is `unclear`: the page asks, it does not guess.
 
-export type SigninNetwork = 'mastodon' | 'bluesky'
+/** `bluesky-server`: the reader says that the address is their Bluesky server, not their handle. */
+export type SigninNetwork = 'mastodon' | 'bluesky' | 'bluesky-server'
 
 export type SigninTarget =
   | { kind: 'empty' }
@@ -25,7 +26,8 @@ export function readSigninTarget(raw: string): SigninTarget {
   if (/^did:(plc|web):\S+$/i.test(text)) return { kind: 'bluesky', account: text }
 
   const url = /^https?:\/\/(.*)$/i.exec(text)
-  const [first = '', ...path] = (url ? url[1]! : text).split('/')
+  // What follows ? or # in an address says nothing about the account.
+  const [first = '', ...path] = (url ? url[1]!.replace(/[?#].*$/, '') : text).split('/')
   const name = first.toLowerCase().replace(/\.$/, '')
   if (url && HOST.test(name)) {
     // The address of a profile page names the account.
@@ -33,6 +35,9 @@ export function readSigninTarget(raw: string): SigninTarget {
     if (path[0]?.startsWith('@')) return { kind: 'mastodon', server: name }
     return { kind: 'unclear', host: name, url: true }
   }
+  // Only a Bluesky server can be named with a port.
+  const [host = '', port] = name.split(':')
+  if (url && port && /^\d+$/.test(port) && HOST.test(host)) return { kind: 'bluesky', account: `https://${name}` }
   if (path.some(Boolean)) return { kind: 'incomplete' }
 
   const account = /^@?([^\s@]+)@([^@]+)$/.exec(name)
@@ -48,5 +53,5 @@ export function readSigninTarget(raw: string): SigninTarget {
 export function settleTarget(target: SigninTarget, network: SigninNetwork | null): SigninTarget {
   if (target.kind !== 'unclear' || !network) return target
   if (network === 'mastodon') return { kind: 'mastodon', server: target.host }
-  return { kind: 'bluesky', account: target.url ? `https://${target.host}` : target.host }
+  return { kind: 'bluesky', account: network === 'bluesky-server' ? `https://${target.host}` : target.host }
 }

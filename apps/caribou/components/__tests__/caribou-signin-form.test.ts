@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import '../caribou-signin-form.js'
 import * as session from '../_bluesky-session.js'
-import { resetSignin, type CaribouSigninForm } from '../caribou-signin-form.js'
+import { resetSignin, signinLeaving, type CaribouSigninForm } from '../caribou-signin-form.js'
 
 const create = (parent: ParentNode = document.body, add = false): CaribouSigninForm => {
   const el = document.createElement('caribou-signin-form')
@@ -68,7 +68,7 @@ describe('caribou-signin-form', () => {
     type(el, ' @alice.example.com ')
     submit(el)
     await settle(el)
-    expect(start).toHaveBeenCalledWith('alice.example.com')
+    expect(start).toHaveBeenCalledWith('alice.example.com', expect.anything())
     expect(alertText(el)).toBe('Bluesky sign-in needs site storage.')
     expect(button(el)).toBe('Continue to Bluesky')
   })
@@ -85,13 +85,15 @@ describe('caribou-signin-form', () => {
     await settle(el)
     expect(sent()[0]).toEqual(['/api/signin/check', { name: 'example.social' }])
     if (server) expect(sent()[1]).toEqual(['/api/signin/start', { server }])
-    else expect(start).toHaveBeenCalledWith('example.social')
+    else expect(start).toHaveBeenCalledWith('example.social', expect.anything())
   })
 
   it.each([
     ['both', () => answer({ mastodon: true, bluesky: true })],
     ['none', () => answer({ mastodon: false, bluesky: false })],
     ['a refusal', () => answer({}, 429)],
+    ['Mastodon only, but Bluesky could not tell', () => answer({ mastodon: true, bluesky: null })],
+    ['Bluesky only, but Mastodon could not tell', () => answer({ mastodon: null, bluesky: true })],
   ])('%s: asks, and does what the reader says', async (_name, check) => {
     const start = vi.spyOn(session, 'startBlueskySignIn').mockReturnValue(never())
     fetchSpy.mockResolvedValueOnce(check())
@@ -107,7 +109,7 @@ describe('caribou-signin-form', () => {
     submit(el)
     await settle(el)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
-    expect(start).toHaveBeenCalledWith('example.social')
+    expect(start).toHaveBeenCalledWith('example.social', expect.anything())
   })
 
   it('new text drops the answer on its way for the old text', async () => {
@@ -123,6 +125,133 @@ describe('caribou-signin-form', () => {
     await settle(el)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     expect(button(el)).toBe('Continue')
+  })
+
+  describe('a start that the reader left behind', () => {
+    const GO = answer({ authorizeUrl: 'https://one.example/oauth/authorize' })
+    let signals: AbortSignal[], late: ((r: Response) => void)[]
+    beforeEach(() => {
+      signals = []; late = []
+      fetchSpy.mockImplementation((_url, init) => {
+        signals.push(init!.signal!)
+        return new Promise((r) => { late.push(r) })
+      })
+    })
+
+    it.each([
+      ['new text', (el: CaribouSigninForm) => type(el, '@alice@two.example')],
+      ['leaving the page', (el: CaribouSigninForm) => el.remove()],
+      ['Back from the page cache', () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))],
+    ])('%s: a late Mastodon answer moves nobody', async (_name, leave) => {
+      const el = await mount()
+      type(el, '@alice@one.example')
+      submit(el)
+      await settle(el)
+      leave(el)
+      expect(signals[0]!.aborted).toBe(true)
+      late[0]!(GO.clone())
+      await settle(el)
+      expect(fakeLocation.href).toBe('http://localhost/')
+      expect(alertText(el)).toBeNull()
+    })
+
+    it('a second start waits for the end of the first, and only it moves the reader', async () => {
+      let running = 0, most = 0
+      fetchSpy.mockImplementation((_url, init) => new Promise((resolve, reject) => {
+        most = Math.max(most, ++running)
+        const { server } = JSON.parse(init!.body as string) as { server: string }
+        // The end of an aborted request comes a little later.
+        init!.signal!.addEventListener('abort', () => setTimeout(() => { running--; reject(new Error('aborted')) }, 5))
+        if (server === 'two.example') { running--; resolve(answer({ authorizeUrl: 'https://two.example/a' })) }
+      }))
+      const el = await mount()
+      type(el, '@alice@one.example')
+      submit(el)
+      await settle(el)
+      type(el, '@alice@two.example')
+      submit(el)
+      await vi.waitFor(() => expect(fakeLocation.href).toBe('https://two.example/a'))
+      expect(most).toBe(1)
+      // It stays busy: the other page is on its way.
+      expect(button(el)).toBe('Connecting…')
+    })
+
+    it('new text while the other page loads stops that load', async () => {
+      const stop = vi.spyOn(window, 'stop').mockImplementation(() => {})
+      const el = await mount()
+      type(el, '@alice@one.example')
+      submit(el)
+      await settle(el)
+      late[0]!(GO.clone())
+      await settle(el)
+      expect(signinLeaving()).toBe(true)
+      type(el, '@alice@two.example')
+      expect(stop).toHaveBeenCalledTimes(1)
+      expect(signinLeaving()).toBe(false)
+    })
+
+    it('leaving during the check starts nothing', async () => {
+      const el = await mount()
+      type(el, 'one.example')
+      submit(el)
+      await settle(el)
+      el.remove()
+      late[0]!(answer({ mastodon: true, bluesky: false }))
+      await settle(el)
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('Bluesky: a start that ends as cancelled leaves no page on its way', async () => {
+      vi.spyOn(session, 'startBlueskySignIn').mockImplementation(async (_who, opts) => {
+        opts!.navigate!('https://auth.example.com/')
+        return 'Sign-in was cancelled.'
+      })
+      const el = await mount()
+      type(el, 'a.bsky.social')
+      submit(el)
+      await settle(el)
+      expect(fakeLocation.href).toBe('https://auth.example.com/')
+      expect(alertText(el)).toBe('Sign-in was cancelled.')
+      expect(signinLeaving()).toBe(false)
+    })
+
+    it('Bluesky: new text and leaving end the start', async () => {
+      const start = vi.spyOn(session, 'startBlueskySignIn').mockReturnValue(never())
+      const el = await mount()
+      type(el, 'a.bsky.social')
+      submit(el)
+      await settle(el)
+      type(el, 'b.bsky.social')
+      expect(start.mock.calls[0]![1]!.signal!.aborted).toBe(true)
+    })
+  })
+
+  it('a failed start after a check shows the choice again, with the error', async () => {
+    fetchSpy.mockResolvedValueOnce(answer({ mastodon: true, bluesky: false })).mockResolvedValueOnce(answer({}, 502))
+    const el = await mount()
+    type(el, 'example.social')
+    submit(el)
+    await settle(el)
+    expect(alertText(el)).toBe('Could not reach example.social. Check the spelling and try again.')
+    expect($(el, '#is-bluesky')).not.toBeNull()
+    expect(button(el)).toBe('Continue')
+  })
+
+  it('an address whose name is a handle: the check sends the handle, the reader can say server', async () => {
+    const start = vi.spyOn(session, 'startBlueskySignIn').mockReturnValue(never())
+    fetchSpy.mockResolvedValueOnce(answer({ mastodon: false, bluesky: true })).mockResolvedValueOnce(answer({ mastodon: false, bluesky: false }))
+    const el = await mount()
+    type(el, 'https://alice.example.com')
+    submit(el)
+    await settle(el)
+    expect(start).toHaveBeenLastCalledWith('alice.example.com', expect.anything())
+    type(el, 'https://pds.example.com')
+    submit(el)
+    await vi.waitFor(() => expect($(el, '#is-server')).not.toBeNull())
+    $(el, '#is-server')!.click()
+    await settle(el)
+    submit(el)
+    await vi.waitFor(() => expect(start).toHaveBeenLastCalledWith('https://pds.example.com', expect.anything()))
   })
 
   it.each(['', 'alice'])('%j sends nothing and says what to type', async (text) => {
@@ -142,7 +271,7 @@ describe('caribou-signin-form', () => {
     const el = await mount()
     type(el, '@alice@example.social')
     for (const [reply, words] of [
-      [() => Promise.resolve(answer({}, 502)), 'Could not reach example.social.'],
+      [() => Promise.resolve(answer({}, 502)), 'Could not reach example.social. Check the spelling, or type the name of your server.'],
       [() => Promise.resolve(answer({}, 429)), 'Too many tries.'],
       [() => Promise.reject(new TypeError('x')), 'Network error'],
     ] as const) {
@@ -165,7 +294,18 @@ describe('caribou-signin-form', () => {
       await vi.advanceTimersByTimeAsync(500)
       expect(status()).toBe('')
       await vi.advanceTimersByTimeAsync(300)
-      expect(status()).toContain('example.social opens')
+      const words = 'example.social opens, and you sign in there. Caribou does not see your password.'
+      expect(status()).toBe(words)
+      type(el, 'home.example')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(status()).toBe('')
+      fetchSpy.mockResolvedValueOnce(answer({ mastodon: false, bluesky: false }))
+      submit(el)
+      await vi.advanceTimersByTimeAsync(800)
+      expect(status()).toBe('')
+      $(el, '#is-mastodon')!.click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(status()).toBe(words.replace('example.social', 'home.example'))
     } finally { vi.useRealTimers() }
   })
 })

@@ -107,7 +107,7 @@ const field = (page: Page) => page.getByLabel('Your handle, or your server')
 async function addAccount(page: Page, server: string): Promise<Record<string, unknown>> {
   const start = page.waitForRequest((req) => new URL(req.url()).pathname === '/api/signin/start')
   await field(page).fill(`@me@${server}`)
-  await page.getByRole('button', { name: /sign in/i }).click()
+  await page.getByRole('button', { name: `Continue to ${server}` }).click()
   return (await start).postDataJSON() as Record<string, unknown>
 }
 

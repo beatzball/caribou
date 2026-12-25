@@ -18,6 +18,9 @@ describe('readSigninTarget', () => {
     ['\u202a@alice.example.com\u202c', bluesky('alice.example.com')],
     ['did:plc:aliceaaaaaaaaaaaaaaaaaaa', bluesky('did:plc:aliceaaaaaaaaaaaaaaaaaaa')],
     ['https://bsky.app/profile/alice.example.com', bluesky('alice.example.com')],
+    ['https://bsky.app/profile/alice.example.com?ref=x#y', bluesky('alice.example.com')],
+    ['https://pds.example.com:8443', bluesky('https://pds.example.com:8443')],
+    ['https://PDS.example.com:8443/', bluesky('https://pds.example.com:8443')],
     ['https://bsky.app/profile/did:plc:abc', bluesky('did:plc:abc')],
   ])('%j is clear', (text, target) => expect(readSigninTarget(text)).toEqual(target))
 
@@ -38,7 +41,8 @@ describe('settleTarget', () => {
     expect(settleTarget(readSigninTarget('example.social'), null)).toEqual(unclear('example.social'))
     expect(settleTarget(readSigninTarget('example.social'), 'mastodon')).toEqual(mastodon('example.social'))
     expect(settleTarget(readSigninTarget('example.social'), 'bluesky')).toEqual(bluesky('example.social'))
-    expect(settleTarget(readSigninTarget('https://pds.example.com'), 'bluesky')).toEqual(bluesky('https://pds.example.com'))
+    expect(settleTarget(readSigninTarget('https://pds.example.com'), 'bluesky')).toEqual(bluesky('pds.example.com'))
+    expect(settleTarget(readSigninTarget('https://pds.example.com'), 'bluesky-server')).toEqual(bluesky('https://pds.example.com'))
     expect(settleTarget(readSigninTarget('@alice@example.social'), 'bluesky')).toEqual(mastodon('example.social'))
   })
 })

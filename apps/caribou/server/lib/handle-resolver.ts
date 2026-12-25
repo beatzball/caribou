@@ -55,9 +55,11 @@ export const ANSWER_TTL_MS = 5 * 60_000
 export const MISS_TTL_MS = 30_000
 
 // `miss`: a definite "no DID" (cached briefly). `transient`: the deadline or
-// a passing failure (not cached).
-type Outcome = { did: string } | { kind: 'miss' } | { kind: 'transient' }
+// a passing failure (not cached). `unsure`: a miss because the host did not
+// want to answer (a 403, a 5xx), so `find` does not call it a "no".
+type Outcome = { did: string } | { kind: 'miss'; unsure?: true } | { kind: 'transient' }
 const MISS: Outcome = { kind: 'miss' }
+const REFUSED: Outcome = { kind: 'miss', unsure: true }
 const TRANSIENT: Outcome = { kind: 'transient' }
 
 async function fromDns(handle: string, deps: HandleResolverDeps, signal: AbortSignal): Promise<Outcome> {
@@ -75,6 +77,9 @@ async function fromDns(handle: string, deps: HandleResolverDeps, signal: AbortSi
   return isAtprotoDid(did!) ? { did: did! } : MISS
 }
 
+/** A status that says nothing about what is there: a refusal, a limit, a failure. */
+export const cannotTell = (status: number): boolean => [401, 403, 408, 429].includes(status) || status >= 500
+
 async function fromHttps(handle: string, deps: HandleResolverDeps, signal: AbortSignal): Promise<Outcome> {
   if (signal.aborted) return TRANSIENT
   try {
@@ -83,7 +88,7 @@ async function fromHttps(handle: string, deps: HandleResolverDeps, signal: Abort
       transport: deps.transport,
       signal,
     })
-    if (res.status !== 200) return MISS
+    if (res.status !== 200) return cannotTell(res.status) ? REFUSED : MISS
     const did = res.body.trim()
     return isAtprotoDid(did) ? { did } : MISS
   } catch (err) {
@@ -92,13 +97,16 @@ async function fromHttps(handle: string, deps: HandleResolverDeps, signal: Abort
   }
 }
 
+/** The DID, null for a sure "no DID", undefined when the lookup could not tell. */
+type Found = string | null | undefined
+
 export function createHandleResolver(deps: HandleResolverDeps) {
   const now = deps.now ?? Date.now
-  const cache = new LRUCache<string, { did: string | null; expiresAt: number }>({ max: 5_000 })
-  const inflight = new Map<string, Promise<string | null>>()
+  const cache = new LRUCache<string, { did: Found; expiresAt: number }>({ max: 5_000 })
+  const inflight = new Map<string, Promise<Found>>()
   let running = 0
 
-  async function lookup(handle: string): Promise<string | null> {
+  async function lookup(handle: string): Promise<Found> {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(new Error('timeout')), deps.timeoutMs)
     running += 1
@@ -107,7 +115,7 @@ export function createHandleResolver(deps: HandleResolverDeps) {
       if ('did' in dnsAnswer) return dnsAnswer
       const httpsAnswer = await fromHttps(handle, deps, ctrl.signal)
       if ('did' in httpsAnswer) return httpsAnswer
-      return dnsAnswer.kind === 'miss' && httpsAnswer.kind === 'miss' ? MISS : TRANSIENT
+      return dnsAnswer.kind === 'miss' ? httpsAnswer : TRANSIENT
     })()
     // The slot is held until the work itself settles, not until we answer.
     void work.catch(() => TRANSIENT).finally(() => {
@@ -123,24 +131,32 @@ export function createHandleResolver(deps: HandleResolverDeps) {
       cache.set(handle, { did: outcome.did, expiresAt: now() + ANSWER_TTL_MS })
       return outcome.did
     }
-    if (outcome.kind === 'miss') cache.set(handle, { did: null, expiresAt: now() + MISS_TTL_MS })
-    return null
+    if (outcome.kind === 'transient') return undefined
+    const did = outcome.unsure ? undefined : null
+    cache.set(handle, { did, expiresAt: now() + MISS_TTL_MS })
+    return did
+  }
+
+  async function find(handle: string): Promise<Found> {
+    const hit = cache.get(handle)
+    if (hit && hit.expiresAt > now()) return hit.did
+    const joined = inflight.get(handle)
+    if (joined) return joined
+    if (running >= deps.maxConcurrent) throw new ResolverBusy('every lookup slot is taken')
+    const p = lookup(handle).finally(() => inflight.delete(handle))
+    inflight.set(handle, p)
+    return p
   }
 
   return {
+    /** As `resolve`, but tells a sure "no DID" (null) from "could not tell" (undefined). */
+    find,
     /**
      * The DID for an already-normalized handle, or null. Never throws for a
      * lookup failure; throws `ResolverBusy` when every slot is taken.
      */
     async resolve(handle: string): Promise<string | null> {
-      const hit = cache.get(handle)
-      if (hit && hit.expiresAt > now()) return hit.did
-      const joined = inflight.get(handle)
-      if (joined) return joined
-      if (running >= deps.maxConcurrent) throw new ResolverBusy('every lookup slot is taken')
-      const p = lookup(handle).finally(() => inflight.delete(handle))
-      inflight.set(handle, p)
-      return p
+      return await find(handle) ?? null
     },
   }
 }
