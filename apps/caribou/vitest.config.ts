@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'happy-dom',
+    setupFiles: ['./tests/setup-dompurify.ts'],
     // Match both `tests/unit/**` and `tests/integration/**` (existing
     // convention for tests with no colocated home) plus `**/__tests__/`
     // (colocated-with-impl — used for server/lib helpers and pages/components
