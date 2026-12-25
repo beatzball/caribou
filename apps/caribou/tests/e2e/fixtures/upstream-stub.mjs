@@ -75,6 +75,8 @@ const STATUSES = {
   'quoting-cw': post('quoting-cw', account, {
     quote: { state: 'accepted', quoted_status: post('quoted-cw', bob, { spoiler_text: 'Spoilers ahead', sensitive: true, content: '<p>hidden words</p>' }) },
   }),
+  'context-down': post('context-down', bob),
+  'has-private-reply': post('has-private-reply', bob),
   // A display name that reads as markup, for page-data-ssr.spec.ts.
   'markup-name': post('markup-name', { ...bob, display_name: 'Bob <!--<script> & </script>' }),
   'quoting-pending': post('quoting-pending', account, { quote: { state: 'pending', quoted_status: null } }),
@@ -90,6 +92,8 @@ function answer(url) {
   const m = /^\/api\/v1\/timelines\/tag\/([^/]+)$/.exec(url.pathname)
   if (m) return ok(tagTimeline(decodeURIComponent(m[1]), url.searchParams.get('max_id')))
   const s = /^\/api\/v1\/statuses\/([^/]+)(\/context)?$/.exec(url.pathname)
+  // For thread-token.spec.ts: a post whose context the server cannot read.
+  if (s && s[1] === 'context-down' && s[2]) return new Response('{"error":"down"}', { status: 500 })
   const found = s && STATUSES[decodeURIComponent(s[1])]
   if (found) return ok(s[2] ? { ancestors: [], descendants: [] } : found)
   return new Response('{"error":"not stubbed"}', { status: 404 })

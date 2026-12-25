@@ -19,6 +19,8 @@ import { enterWithCache } from '../../components/_page-cache.js'
 import {
   blueskyActor, blueskyPostUri, postRouteOf, decodeSegment, rendersBluesky, replaceDidRoute, routeKey, routePostId, routeSegment, stillOn,
 } from '../../components/_bluesky-route.js'
+import { noScriptText } from '../../components/_shared-styles.js'
+import { readerClientFor } from '../../components/_shell.js'
 import { asksNoUnauthenticated } from '../../components/_bluesky-moderation.js'
 
 // `not-found`: a Bluesky route whose DID, handle or record key is not well
@@ -86,6 +88,8 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
   if (focusedR.status === 'rejected') {
     return { ...pageError('/@:handle/:statusId', cookieHost, focusedR.reason), shell, statusId, handle } as StatusPageData
   }
+  // The page says so, or the browser reads it with the reader's token.
+  if (contextR.status === 'rejected') pageError('/@:handle/:statusId (context)', cookieHost, contextR.reason)
   const ancestors = contextR.status === 'fulfilled' ? contextR.value.ancestors : []
   const descendants = contextR.status === 'fulfilled' ? contextR.value.descendants : []
   // The server renders every card of the thread, so every status is cleaned
@@ -97,13 +101,14 @@ export const pageData = definePageData<StatusPageData>(async (event) => {
     focused: sanitizeStatus(focusedR.value),
     ancestors: ancestors.map(sanitizeStatus),
     descendants: descendants.map(sanitizeStatus),
+    ...(contextR.status === 'rejected' ? { contextFailed: true } : {}),
     shell, statusId, handle,
   } as StatusPageData
 })
 
 @customElement('page-handle-statusid')
 export class HandleStatusPage extends LitroPage {
-  static override styles = [pageReset, css`
+  static override styles = [pageReset, noScriptText, css`
     article { padding: 1rem; color: var(--fg-muted); }
   `]
 
@@ -116,6 +121,11 @@ export class HandleStatusPage extends LitroPage {
   // A handle route, signed in, while the DID lookup runs (#271): the page
   // shows the loading shell, never the server's error or auth message.
   @state() private resolving = false
+  // A Mastodon post the server could not read, after the first render: a
+  // reader whose account is on that server reads it with their own token
+  // (`own`); anyone else gets the message (`out`). See README, "A post the
+  // server cannot read".
+  @state() private unread: 'own' | 'out' | null = null
 
   protected override firstUpdated() {
     const data = this.serverData as StatusPageData | null
@@ -139,6 +149,7 @@ export class HandleStatusPage extends LitroPage {
       }
       return
     }
+    if (data?.kind === 'error') this.unread = readerClientFor(data.shell.instance ?? '') ? 'own' : 'out'
     if (actor && statusId && data?.kind === 'deferred') void this.loadFallback(data, actor, statusId)
   }
 
@@ -218,6 +229,20 @@ export class HandleStatusPage extends LitroPage {
           <caribou-auth-required
             label="Threads by bare handle need to know which instance to query."
           ></caribou-auth-required>
+        </caribou-app-shell>
+      `
+    }
+    // The AppView's errors are final: no reader's Mastodon server has the post.
+    if (data.kind === 'error' && postRouteOf(data.handle, data.statusId).network === 'mastodon' && this.unread !== 'out') {
+      // No `initial`: the thread loads through the reader's client, which
+      // holds the token the server never sees. Until the browser knows the
+      // reader, "Loading…": the post may well be theirs to read.
+      return html`
+        <caribou-app-shell instance=${inst}>
+          ${this.unread === 'own'
+            ? html`<caribou-thread statusid=${data.statusId}></caribou-thread>`
+            : html`<article class="needs-script" role="status" aria-busy="true">Loading…</article>
+              <article class="no-script">Couldn't load status ${data.statusId}.</article>`}
         </caribou-app-shell>
       `
     }

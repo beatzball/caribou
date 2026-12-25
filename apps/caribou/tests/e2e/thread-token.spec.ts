@@ -1,0 +1,246 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { createServer } from 'node:net'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type BrowserContext, type Page } from './_fixtures.js'
+
+// Mastodon threads the server cannot read in full, because it has no token
+// (#350): a private post, a private reply, a failed context. The server's own
+// requests to example.social go to `fixtures/upstream-stub.mjs`, which has
+// none of the private posts; the browser's go to `homeServer` below, which
+// gives them only to the reader's token.
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const SERVER = resolve(__dirname, '../../dist/server/server/index.mjs')
+const STUB = resolve(__dirname, 'fixtures/upstream-stub.mjs')
+
+test.describe.configure({ mode: 'default' })
+
+let server: ChildProcess | undefined
+let storage = ''
+let base = ''
+
+function freePort(): Promise<number> {
+  return new Promise((res, rej) => {
+    const srv = createServer()
+    srv.on('error', rej)
+    srv.listen(0, () => {
+      const addr = srv.address()
+      const port = addr && typeof addr === 'object' ? addr.port : 0
+      srv.close(() => (port ? res(port) : rej(new Error('no port'))))
+    })
+  })
+}
+
+test.beforeAll(async () => {
+  if (!existsSync(SERVER)) throw new Error(`No build at ${SERVER}. Run \`pnpm --filter caribou-app build\` first.`)
+  storage = mkdtempSync(join(tmpdir(), 'caribou-thread-token-'))
+  // Any key under `apps:example.social:` opens the cookie gate.
+  mkdirSync(join(storage, 'apps/example.social'), { recursive: true })
+  writeFileSync(join(storage, 'apps/example.social/e2e-seed'),
+    JSON.stringify({ client_id: 'e2e', client_secret: 'e2e', vapid_key: 'e2e', registered_at: 1 }))
+  const port = await freePort()
+  base = `http://localhost:${port}`
+  server = spawn(process.execPath, ['--import', STUB, SERVER], {
+    env: { ...process.env, PORT: String(port), STORAGE_DIR: storage },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  })
+  const start = Date.now()
+  for (;;) {
+    try { if ((await fetch(`${base}/api/health`)).ok) break } catch { /* not up yet */ }
+    if (Date.now() - start > 15_000) throw new Error('test server did not start')
+    await new Promise((r) => setTimeout(r, 200))
+  }
+})
+
+test.afterAll(() => {
+  server?.kill('SIGTERM')
+  if (storage) rmSync(storage, { recursive: true, force: true })
+})
+
+async function withInstance(context: BrowserContext) {
+  await context.addCookies([{
+    name: 'caribou.instance', value: 'example.social', domain: 'localhost', path: '/',
+    httpOnly: true, secure: false, sameSite: 'Lax',
+  }])
+}
+
+async function settled(page: Page) {
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+}
+
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+}
+const BOB = {
+  id: 'b1', username: 'bob', acct: 'bob', display_name: 'Bob Example', url: 'https://example.social/@bob',
+  avatar: '', avatar_static: '', header: '', header_static: '', note: '', fields: [], emojis: [],
+  followers_count: 0, following_count: 0, statuses_count: 1, locked: false, bot: false,
+  discoverable: true, created_at: '2024-01-01T00:00:00.000Z',
+}
+const status = (id: string, text: string, over: object = {}) => ({
+  id, uri: `https://example.social/@bob/${id}`, url: `https://example.social/@bob/${id}`,
+  created_at: '2024-01-01T00:00:00.000Z', account: BOB, content: `<p>${text}</p>`,
+  visibility: 'public', sensitive: false, spoiler_text: '', media_attachments: [], mentions: [], tags: [], emojis: [],
+  reblogs_count: 0, favourites_count: 0, replies_count: 0, language: 'en', in_reply_to_id: null,
+  favourited: false, reblogged: false, bookmarked: false, filtered: [], ...over,
+})
+const POSTS: Record<string, ReturnType<typeof status>> = {
+  'private-1': status('private-1', 'for followers only', { visibility: 'private' }),
+  'context-down': status('context-down', 'post context-down'),
+  'has-private-reply': status('has-private-reply', 'post has-private-reply'),
+}
+const reply = (to: string) => status('reply-1', 'a reply for you', { in_reply_to_id: to, visibility: 'private' })
+
+/** The reader's server as the browser sees it. Returns the ids it was asked for, with no token or with one. */
+async function homeServer(page: Page) {
+  const asked: { path: string; token: string | null }[] = []
+  await page.route('https://example.social/**', (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    const json = (code: number, body: unknown) =>
+      route.fulfill({ status: code, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const url = new URL(req.url())
+    const token = req.headers()['authorization'] ?? null
+    asked.push({ path: url.pathname, token })
+    if (token !== 'Bearer TOKEN') return json(404, { error: 'Record not found' })
+    if (url.pathname === '/api/v1/statuses') {
+      return json(200, url.searchParams.getAll('id[]').flatMap((id) => POSTS[id] ?? []))
+    }
+    const m = /^\/api\/v1\/statuses\/([^/]+)(\/context)?$/.exec(url.pathname)
+    if (m && POSTS[m[1]!]) return json(200, m[2] ? { ancestors: [], descendants: [reply(m[1]!)] } : POSTS[m[1]!])
+    return json(m ? 404 : 200, m ? { error: 'Record not found' } : [])
+  })
+  return asked
+}
+
+async function signIn(page: Page, server = 'example.social') {
+  await page.addInitScript(([account, host]) => {
+    const userKey = `bob@${host}`
+    localStorage.setItem('caribou.users', JSON.stringify([[userKey, {
+      userKey, server: host, token: 'TOKEN', vapidKey: '', account, createdAt: 1,
+    }]]))
+    localStorage.setItem('caribou.activeUserKey', JSON.stringify(userKey))
+  }, [BOB, server] as const)
+}
+
+// Records whether a text was ever on screen, from the first frame on.
+async function watchFor(page: Page, text: string) {
+  await page.addInitScript((wanted) => {
+    const seen = window as unknown as { sawText: boolean }
+    seen.sawText = false
+    const visible = (root: Document | ShadowRoot): boolean => [...root.querySelectorAll('*')].some((el) =>
+      (el.shadowRoot && visible(el.shadowRoot))
+      || (el.localName === 'article' && el.textContent!.includes(wanted) && (el as HTMLElement).checkVisibility()))
+    const look = () => { if (visible(document)) seen.sawText = true; requestAnimationFrame(look) }
+    requestAnimationFrame(look)
+  }, text)
+  return () => page.evaluate(() => (window as unknown as { sawText: boolean }).sawText)
+}
+
+const cards = (page: Page) => page.locator('caribou-thread caribou-status-card')
+
+test('signed in: a followers-only post opens with the reader\'s token, with no error first', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page)
+  const asked = await homeServer(page)
+  const sawError = await watchFor(page, "Couldn't load status")
+  const res = await page.goto(`${base}/@bob@example.social/private-1`)
+  const body = await res!.text()
+  expect(body).not.toContain('for followers only')
+  await settled(page)
+  await expect(cards(page)).toHaveCount(2)
+  await expect(cards(page).nth(0)).toContainText('for followers only')
+  await expect(cards(page).nth(1)).toContainText('a reply for you')
+  expect(await sawError()).toBe(false)
+  expect(asked.filter((a) => a.path.includes('private-1')).every((a) => a.token === 'Bearer TOKEN')).toBe(true)
+  // The server still has nothing of it, for this reader or the next one.
+  const again = await (await context.request.get(`${base}/@bob@example.social/private-1`)).text()
+  expect(again).not.toContain('for followers only')
+})
+
+test('signed in: a post that does not exist ends at a clear error', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page)
+  await homeServer(page)
+  await page.goto(`${base}/@bob@example.social/gone`)
+  await settled(page)
+  await expect(page.locator('caribou-thread').getByRole('alert')).toContainText('This post is not available.')
+  await expect(page.getByText('Loading…')).toHaveCount(0)
+})
+
+test('signed in: the replies only the reader may see join a thread that loads, read once', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page)
+  const asked = await homeServer(page)
+  await page.goto(`${base}/@bob@example.social/has-private-reply`)
+  await settled(page)
+  await expect(cards(page)).toHaveCount(2)
+  await expect(cards(page).nth(1)).toContainText('a reply for you')
+  expect(asked.filter((a) => a.path.endsWith('/context'))).toHaveLength(1)
+})
+
+test('signed in: a context the server could not read comes from the reader\'s own read', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page)
+  await homeServer(page)
+  await page.goto(`${base}/@bob@example.social/context-down`)
+  await settled(page)
+  await expect(cards(page)).toHaveCount(2)
+  await expect(page.locator('caribou-thread').getByRole('alert')).toHaveCount(0)
+})
+
+test('signed out: the message, and no request to the server from the browser', async ({ page, context }) => {
+  await withInstance(context)
+  const asked = await homeServer(page)
+  await page.goto(`${base}/@bob@example.social/private-1`)
+  await settled(page)
+  await expect(page.getByRole('alert')).toHaveText("Couldn't load status private-1.")
+  await expect(page.getByText('Loading…')).toHaveCount(0)
+  expect(asked).toEqual([])
+})
+
+test('signed out: a thread without its replies says so, and Retry asks again', async ({ page, context }) => {
+  await withInstance(context)
+  await page.goto(`${base}/@bob@example.social/context-down`)
+  await settled(page)
+  await expect(cards(page)).toHaveCount(1)
+  await expect(page.locator('caribou-thread').getByRole('alert')).toHaveText('Could not load the rest of this thread.')
+  const loaded = page.waitForEvent('load')
+  await page.locator('caribou-thread').getByRole('button', { name: 'Retry' }).click()
+  await loaded
+  await settled(page)
+  await expect(cards(page)).toHaveCount(1)
+})
+
+test('an account on another server: its token is never sent to the page\'s server', async ({ page, context }) => {
+  await withInstance(context)
+  await signIn(page, 'other.example')
+  const elsewhere: string[] = []
+  await page.route('https://other.example/**', (route) => {
+    elsewhere.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: '[]' })
+  })
+  const asked = await homeServer(page)
+  await page.goto(`${base}/@bob@example.social/private-1`)
+  await settled(page)
+  await expect(page.getByRole('alert')).toHaveText("Couldn't load status private-1.")
+  expect(asked).toEqual([])
+  expect(elsewhere.filter((p) => p.includes('/statuses'))).toEqual([])
+})
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
+  test('the error shows, not Loading…', async ({ page, context }) => {
+    await withInstance(context)
+    await page.goto(`${base}/@bob@example.social/private-1`)
+    await expect(page.getByText("Couldn't load status private-1.")).toBeVisible()
+    await expect(page.getByText('Loading…')).toBeHidden()
+  })
+})

@@ -215,6 +215,28 @@ answer a reader's own server.
    message are one live region; only its text changes.
 6. **Every error message names the handle.**
 
+**A post the server cannot read** (#350). The server reads a Mastodon thread
+from the instance cookie's server with no token, so a followers-only or
+direct post is a 404 there, and private replies are missing.
+
+1. **Whose token.** The browser reads with the reader's token only when their
+   active Mastodon account is on the server the page data came from
+   (`readerClientFor` in `components/_shell.ts`). A status id means nothing on
+   another server. The token and the private posts never reach Caribou's
+   server.
+2. **The post failed.** The server and the first client render show
+   "Loading…", never an error the reader's token may undo. Then such a reader
+   gets `<caribou-thread>` with no `initial`; when it cannot load the post
+   either, it says so with a Retry. Anyone else gets "Couldn't load status".
+   With no scripting, CSS (`noScriptText`) shows that message instead of
+   "Loading…".
+3. **The post loaded.** The same reader's client reads the context once
+   (`ThreadStore.readAsReader`), and private replies join in their place. If
+   that read fails, the public thread stays.
+4. **Only the context failed.** The page data has `contextFailed`. The reader's
+   client reads it; anyone else gets "Could not load the rest of this thread."
+   with a Retry that reloads the page. The page cache does not keep such a page.
+
 **Links inside a post body** are the author's server HTML; never rewrite them.
 `<caribou-status-card>` has one delegated click on `.status-content`: a plain
 click on a mention that matches `status.mentions` opens `/@acct@host` in

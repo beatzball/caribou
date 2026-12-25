@@ -97,6 +97,8 @@ const kindOf = (data: unknown) => (data as { kind?: unknown } | null)?.kind
 // prompt behind their back.
 function worthKeeping(next: unknown, kept: Snapshot | undefined): boolean {
   if (next == null || kindOf(next) === 'error' || kindOf(next) === 'deferred' || kindOf(next) === 'refused') return false
+  // A thread without its replies: the next visit should get them.
+  if ((next as { contextFailed?: boolean }).contextFailed) return false
   return !(kindOf(kept?.data) === 'ok' && kindOf(next) !== 'ok')
 }
 

@@ -193,6 +193,9 @@ both networks. These add to them:
   + descendants, fetched in parallel. Each half is published as soon as it
   is ready and fails on its own; `load()` after a failure asks only for the
   half that is not ready.
+  `readAsReader()` reads the context of a thread from page data again, with
+  the reader's client, for the replies only they may see. Call it only when
+  the client's server is the one the page data came from.
 - `createProfileStore(accountId, tab, opts)` — `posts` / `replies` / `media`
   with `loadMore` cursor.
 - `createAccountCache(clientSource)` — handle → Account memo with

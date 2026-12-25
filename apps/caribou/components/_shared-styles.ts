@@ -21,6 +21,16 @@ export const mastodonLinkText = css`
   .ellipsis::after { content: "…"; content: "…" / ""; }
 `
 
+// A page that waits for the browser's own read shows "Loading…". With no
+// scripting that read never comes: hide `.needs-script`, show `.no-script`.
+export const noScriptText = css`
+  .no-script { display: none; }
+  @media (scripting: none) {
+    .no-script { display: block; }
+    .needs-script { display: none; }
+  }
+`
+
 // A heading entry point that preserves the reading layout.
 export const readingHeading = css`
   h1.reading-heading {
