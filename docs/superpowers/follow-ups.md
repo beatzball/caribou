@@ -137,6 +137,14 @@ when the client goes away. Keep both until a Litro release does the same;
 The prefix-route hunk (`pages/@[handle].ts` → `/@:handle`) shipped
 upstream in Litro 0.17.4 and is gone from the patch.
 
+### litro-router: a hook right before the page swap
+
+`patches/@beatzball__litro-router@0.3.2.patch` adds one line: the router
+awaits `outlet.beforeSwap?.()` between its last frame and the swap.
+`components/_swap-hold.ts` uses it to keep the old page while the reader
+presses on it (#330, #333). Drop the patch when a litro-router release has
+such a hook; the router test in `_swap-hold.test.ts` fails without one.
+
 ## elena-app
 
 ### Stale avatars when timeline polling appends new posts

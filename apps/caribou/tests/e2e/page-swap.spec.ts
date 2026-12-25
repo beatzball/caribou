@@ -74,8 +74,8 @@ for (const route of ROUTES) {
 
 // A browser clicks only when the press and the release land on one element.
 // The swap removes the server's page, so a press on its link and a release
-// on the router's copy made no click (#270). Each swap of the
-// router now waits while a pointer or Space is down.
+// on the router's copy made no click (#270). Each swap of the router
+// now waits while a pointer or Space is down.
 const ABOUT_CHUNK = /\/_litro\/assets\/about-[\w-]+\.js$/
 
 // Opens /about with its page chunk held, so the router cannot build its page
