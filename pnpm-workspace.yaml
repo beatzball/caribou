@@ -3,7 +3,7 @@ packages:
   - packages/*
 
 patchedDependencies:
-  '@beatzball/litro@0.17.4': patches/@beatzball__litro@0.17.4.patch
+  '@beatzball/litro@0.18.1': patches/@beatzball__litro@0.18.1.patch
 
 peerDependencyRules:
   ignoreMissing:
