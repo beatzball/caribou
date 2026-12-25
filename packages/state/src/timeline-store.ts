@@ -59,6 +59,16 @@ export interface TimelineStore {
    * starts (null: there is none).
    */
   offer(page: Status[], nextCursor: string | null): void
+  /** Posts `readAhead` has read and the list does not show yet, in order. */
+  ahead:         ReadonlySignal<Status[]>
+  /**
+   * Reads older pages before the reader gets to them, until `enough()` says
+   * so, the list and `ahead` hold `max` posts, it has asked for
+   * `TIMELINE_AHEAD_MAX_PAGES` pages, or the timeline ends. The
+   * posts wait in `ahead`; `loadMore` takes them from there first, so none
+   * is asked for twice. A failure only stops it: `loadMore` asks again.
+   */
+  readAhead(enough: () => boolean, max: number): Promise<void>
   /** Runs the last fetch that failed again, if any. */
   retry(): Promise<void>
 
@@ -86,6 +96,12 @@ export const TIMELINE_POLL_LONG_PAGE = TIMELINE_POLL_PAGE / 2
  * limit is empty too, and would stop the checks there.
  */
 export const TIMELINE_POLL_EMPTY_LIMIT = 10
+
+/** How many posts `loadMore` takes at a time from the ones read ahead. */
+export const TIMELINE_AHEAD_STEP = 20
+
+/** The most pages one `readAhead` asks for: a page can be empty and name a next one. */
+export const TIMELINE_AHEAD_MAX_PAGES = 10
 
 export type TimelineOp = 'load' | 'loadMore' | 'poll'
 
@@ -118,6 +134,11 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   const gap        = signal(false)
   // Where the page after the gap answer starts, for when it becomes the list.
   let gapCursor: string | null = null
+  // The posts read ahead. `cursor` already names the page after them.
+  const aheadIds   = signal<string[]>([])
+  let readingAhead: Promise<void> | null = null
+  let aheadPage: Promise<boolean> | null = null
+  const reading = () => readingAhead !== null
   // The posts of an `elsewhere` store, by id.
   const own = opts.elsewhere ? signal<ReadonlyMap<string, Status>>(new Map()) : null
   const posts = own ?? statusCache
@@ -134,6 +155,10 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
     return newPostIds.value
       .map((id) => cache.get(id))
       .filter((s): s is Status => !!s)
+  })
+  const ahead = computed<Status[]>(() => {
+    const cache = posts.value
+    return aheadIds.value.map((id) => cache.get(id)).filter((s): s is Status => !!s)
   })
   const newPostsCount = computed(() => newPostIds.value.length)
 
@@ -197,7 +222,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   // empty page with a cursor is not the end (README, "SSR seeding").
   function setPaging(page: TimelinePage) {
     cursor.value = page.nextCursor ?? null
-    hasMore.value = cursor.value !== null
+    hasMore.value = cursor.value !== null || aheadIds.value.length > 0
   }
 
   // The operation `retry()` runs again: the last one that failed.
@@ -298,6 +323,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       const [page, source] = await runFetch(undefined)
       if (generation !== ownerGeneration()) return
       batch(() => {
+        aheadIds.value = []
         statusIds.value = ingest(page, source)
         setPaging(page)
         syncedAt.value = Date.now()
@@ -315,8 +341,63 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
     }
   }
 
+  function takeAhead(): boolean {
+    const ids = aheadIds.value
+    if (ids.length === 0) return false
+    batch(() => {
+      statusIds.value = [...statusIds.value, ...ids.slice(0, TIMELINE_AHEAD_STEP)]
+      aheadIds.value = ids.slice(TIMELINE_AHEAD_STEP)
+      hasMore.value = cursor.value !== null || aheadIds.value.length > 0
+      if (failedOp.value === 'loadMore') succeed()
+    })
+    return true
+  }
+
+  // One page, landed. False when it failed, or belongs to another account.
+  async function readAheadPage(limit: number): Promise<boolean> {
+    const generation = ownerGeneration()
+    const epoch = listEpoch
+    try {
+      const [page, source] = await runFetch({ cursor: cursor.value!, limit })
+      if (generation !== ownerGeneration()) return false
+      // The list started again meanwhile: go on from its own cursor.
+      if (epoch !== listEpoch) return true
+      batch(() => {
+        aheadIds.value = [...aheadIds.value, ...ingest(page, source)]
+        setPaging(page)
+      })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function readAhead(enough: () => boolean, max: number): Promise<void> {
+    readingAhead ??= (async () => {
+      // The caller can be an effect that the first page set off: `load` ends
+      // right after it.
+      await Promise.resolve()
+      const asked = new Set<string>()
+      while (!own && !loading.value && cursor.value && !enough() && asked.size < TIMELINE_AHEAD_MAX_PAGES) {
+        const room = max - statusIds.value.length - aheadIds.value.length
+        // A cursor that comes back would go round for ever.
+        if (room <= 0 || asked.has(cursor.value)) return
+        asked.add(cursor.value)
+        aheadPage = readAheadPage(Math.min(TIMELINE_POLL_PAGE, room))
+        if (!await aheadPage) return
+      }
+    })().finally(() => { readingAhead = null })
+    return readingAhead
+  }
+
   async function loadMore() {
-    if (own || loading.value || !hasMore.value) return
+    if (own || loading.value || !hasMore.value || takeAhead()) return
+    // The page that is on its way is the one to ask for.
+    if (reading()) {
+      const epoch = listEpoch
+      while (reading() && aheadIds.value.length === 0 && epoch === listEpoch) await aheadPage
+      if (epoch !== listEpoch || loading.value || !hasMore.value || takeAhead()) return
+    }
     const anchor = cursor.value
     if (!anchor) return
     const generation = ownerGeneration()
@@ -469,6 +550,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       if (statusIds.value.length === 0) {
         listEpoch += 1
         clearGap()
+        aheadIds.value = []
         statusIds.value = ids
         // The page names where the next one starts.
         hasMore.value = nextCursor != null
@@ -503,6 +585,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
       // Nothing joins the answer to the list, so it becomes the list.
       batch(() => {
         listEpoch += 1
+        aheadIds.value = []
         statusIds.value = newPostIds.value
         newPostIds.value = []
         cursor.value = gapCursor
@@ -526,7 +609,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
 
   return {
     statusIds, statuses, loading, error, failedOp, hasMore, nextCursor: cursor, refreshing, syncedAt,
-    newPosts, newPostsCount, gap,
+    newPosts, newPostsCount, gap, ahead, readAhead,
     load, loadMore, poll, applyNewPosts, refresh, retry, offer, _testOnlyPrepend,
   }
 }
