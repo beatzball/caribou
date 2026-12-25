@@ -268,8 +268,10 @@ matter: `/@<name>@<host>/<id>?origin=<id on host>`.
    local author gets its server in the address and needs no `origin`.
 2. **Reading one** (`pageData`). The server asks the cookie's server for
    `<id>`, then the handle's server for `origin` (`<id>` when there is none).
-   The first post by the right author wins. `origin` counts only when it is
-   all digits.
+   The first post by the right author wins. The second server is asked when
+   the first has failed, or has not given the post in 1 s (`readPost` in
+   `server/lib/read-post.ts`), so a home server that is down does not hold
+   back the public copy. `origin` counts only when it is all digits.
 3. **One rule for a handle** (`handleParts` in `components/_post-route.ts`),
    for a post and for a profile: a name, then at most one `@` and a host name.
    Anything else is a 404 page, and no server is asked.
