@@ -1980,7 +1980,7 @@ says it was not saved.
 
 **Theme**: dark (the default), light, or system. Before the first paint an
 inline script at the end of every page's head (`server/lib/theme-head.ts`;
-also the 404 page and both sign-in pages, whose CSP allows it by hash)
+also both sign-in pages, whose CSP allows it by hash)
 sets `data-theme` on `<html>` and the theme-color meta; blocked storage
 leaves dark. After that `startTheme` (`components/_theme.ts`, from
 `app-main.ts`) follows a change on /settings, an account switch, and the
@@ -2383,6 +2383,27 @@ No setting turns the check off. Unit tests replace the two network ends
 (`tests/unit/_guard-over-fetch.ts`). A spec's own server gets
 `tests/e2e/fixtures/_fake-hosts.mjs`, which replaces Node's DNS and HTTPS for
 named hosts.
+
+## Status codes
+
+`server/lib/page-status.ts` sets the status of a page from its page data, in
+one place.
+
+- **404**: no page has the address (`pages/[...notfound].ts`, in the app
+  shell with a link to Home), the address is not well formed, or every
+  server that was asked for the account or post says that it is not there. A
+  crawler may drop a page after a 404, so a timeout, a refusal, a malformed
+  answer or a failed later request (the posts of a profile) is not one.
+- **502**: the other server did not answer, or answered with an error.
+- **200**: all else. That includes a page that the browser can still fill
+  (`refused`, `deferred`, `auth-required`).
+- **JSON is always 200.** A client-side navigation asks for the page data
+  alone, and the router drops the body of a failed answer.
+
+A private post answers 404 to the server, which has no token. The page still
+loads, and the reader's browser then reads the post with their token.
+A missing address under `/_litro/`, `/api/` and the like gets a short text and
+no page.
 
 ## Tests
 

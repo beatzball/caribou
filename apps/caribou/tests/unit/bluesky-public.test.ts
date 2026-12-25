@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as fx from '../../../../packages/bluesky-client/src/__fixtures__/ssr-appview.js'
 import { blueskySsrStartupLine } from '../../server/lib/bluesky-flag.js'
 import {
-  blueskySsrEnabled, guardActor, fetchBlueskyProfilePage, fetchBlueskyThread, publicAppView,
+  blueskySsrEnabled, guardActor, isGone, fetchBlueskyProfilePage, fetchBlueskyThread, publicAppView,
   signedOutStatus, validActor, validRecordKey,
 } from '../../server/lib/bluesky-public.js'
 
@@ -13,12 +13,14 @@ let origin = ''
 let seq = 0
 let calls: string[] = []
 let failMethods = new Set<string>()
+let failStatus = 503
 
 beforeEach(() => {
   origin = `http://appview-${++seq}.test`
   process.env.BLUESKY_PUBLIC_APPVIEW = origin
   calls = []
   failMethods = new Set()
+  failStatus = 503
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     calls.push(input)
     // Every AppView fetch refuses a redirect: it never reaches another host.
@@ -26,7 +28,7 @@ beforeEach(() => {
     const url = new URL(input)
     const method = url.pathname.replace('/xrpc/', '')
     const { status, body } = failMethods.has(method)
-      ? { status: 503, body: {} }
+      ? { status: failStatus, body: {} }
       : fx.appviewAnswer(method, url.searchParams)
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   }))
@@ -255,6 +257,28 @@ describe('fetchBlueskyThread', () => {
 
   it('throws when the post is not there', async () => {
     await expect(fetchBlueskyThread('alice.example.com', '3knothere')).rejects.toThrow()
+  })
+})
+
+describe('isGone', () => {
+  const failure = (p: Promise<unknown>) => p.then(() => { throw new Error('expected a failure') }, (err: unknown) => err)
+
+  it('the profile or thread lookup says that it is not there', async () => {
+    expect(isGone(await failure(fetchBlueskyProfilePage('nobody.example.com', { tab: 'posts' })))).toBe(true)
+    expect(isGone(await failure(fetchBlueskyThread('alice.example.com', '3knothere')))).toBe(true)
+  })
+
+  it('a bad cursor for the posts of an account that is there does not', async () => {
+    failMethods.add('app.bsky.feed.getAuthorFeed')
+    for (const status of [400, 404]) {
+      failStatus = status
+      expect(isGone(await failure(fetchBlueskyProfilePage('alice.example.com', { tab: 'posts', cursor: `bad-${status}` })))).toBe(false)
+    }
+  })
+
+  it('a failed lookup does not', async () => {
+    failMethods.add('app.bsky.actor.getProfile')
+    expect(isGone(await failure(fetchBlueskyProfilePage('alice.example.com', { tab: 'posts' })))).toBe(false)
   })
 })
 

@@ -1,3 +1,4 @@
+import type { Failed } from './page-data-types.js'
 import { UpstreamError, isFeedRefusal } from './upstream-cache.js'
 
 /** An error for the server log, on one line: no query string, no answer text. */
@@ -6,6 +7,11 @@ export function describeError(err: unknown): string {
   if (!(err instanceof Error)) return 'unknown error'
   const { code, cause } = err as { code?: unknown; cause?: { code?: unknown } }
   return [err.name, code ?? cause?.code, JSON.stringify(err.message.slice(0, 200))].filter(Boolean).join(' ')
+}
+
+/** Whether a server said that what it was asked for does not exist, or not any more. */
+export function isMissing(err: unknown): boolean {
+  return err instanceof UpstreamError && (err.status === 404 || err.status === 410)
 }
 
 /**
@@ -24,8 +30,10 @@ export function feedRefusal(route: string, host: string, err: unknown): { kind: 
 /**
  * The page data of a page that could not load. The reason goes to the log:
  * the page data is public, and an error can say things about this server.
+ * `missing` only when every server that was asked said that the thing in the
+ * address is not there: a crawler may drop a page after a 404.
  */
-export function pageError(route: string, host: string, err: unknown): { kind: 'error'; message: string } {
+export function pageError(route: string, host: string, err: unknown, missing = false): Failed {
   console.warn(`[caribou] ${route}: could not read ${host}: ${describeError(err)}`)
-  return { kind: 'error', message: 'Could not load this page.' }
+  return { kind: 'error', message: 'Could not load this page.', ...(missing ? { missing: true } : {}) }
 }

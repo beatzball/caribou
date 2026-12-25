@@ -11,7 +11,7 @@ import {
   fetchAccountByHandle, fetchAccountStatuses, fetchPinnedStatuses,
 } from '../server/lib/mastodon-public.js'
 import { getStorage } from '../server/lib/storage.js'
-import { pageError } from '../server/lib/page-error.js'
+import { isMissing, pageError } from '../server/lib/page-error.js'
 import { isRefusal } from '../server/lib/upstream-cache.js'
 import { blueskySsrEnabled } from '../server/lib/bluesky-flag.js'
 import type { ProfilePageData, ShellInfo } from '../server/lib/page-data-types.js'
@@ -75,7 +75,7 @@ export const pageData = definePageData<HandlePageData>(async (event) => {
       return { ...page, tab, older: maxId !== undefined, shell, handle } as HandlePageData
     } catch (err) {
       if (bsky.isRateLimited(err)) return { kind: 'deferred', appview: bsky.publicAppView(), shell, handle: '' }
-      return { ...pageError('/@:handle', 'the AppView', err), shell, handle } as HandlePageData
+      return { ...pageError('/@:handle', 'the AppView', err, bsky.isGone(err)), shell, handle } as HandlePageData
     }
   }
   if ('badHost' in resolution) {
@@ -83,11 +83,13 @@ export const pageData = definePageData<HandlePageData>(async (event) => {
     return { kind: 'error', message: 'Not a server name.', shell, handle } as HandlePageData
   }
   if (!resolution.instance) return { kind: 'auth-required', shell, handle } as HandlePageData
+  let found = false
   try {
     // The path's server is asked by the name it was reached at.
     const acct = resolution.source === 'path'
       ? `${handle.slice(0, handle.lastIndexOf('@'))}@${resolution.instance}` : handle
     const account = await fetchAccountByHandle(acct, { instance: resolution.instance })
+    found = true
     const { instance } = resolution
     // Both at once. A failure is no pins, also when the list fails first.
     const pins = tab === 'posts' && maxId === undefined
@@ -109,7 +111,7 @@ export const pageData = definePageData<HandlePageData>(async (event) => {
     // Nothing from the refusing server reaches the page: the browser starts
     // from the same loading shell either way.
     if (isRefusal(err)) return { kind: 'refused', host: resolution.instance, shell, handle }
-    return { ...pageError('/@:handle', resolution.instance, err), shell, handle } as HandlePageData
+    return { ...pageError('/@:handle', resolution.instance, err, !found && isMissing(err)), shell, handle } as HandlePageData
   }
 })
 

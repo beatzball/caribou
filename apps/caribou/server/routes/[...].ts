@@ -1,11 +1,13 @@
 import { defineEventHandler, setResponseHeader, setResponseStatus, getRequestURL } from 'h3';
 import { createPageHandler } from '@beatzball/litro/runtime/create-page-handler.js';
+import { normalizePathname } from '@beatzball/litro-router/path';
 import { routes, pageModules } from '#litro/page-manifest';
 import { TOKENS_HEAD } from '../lib/tokens-head.js';
 import { BASE_HEAD } from '../lib/base-head.js';
 import { matchRoute } from '../lib/match-route.js';
 import { withModulePreloads } from '../lib/module-preload.js';
-import { BRAND_HEAD, ICONS_HEAD, PAGE_TITLE } from '../lib/brand-head.js';
+import { withPageStatus } from '../lib/page-status.js';
+import { BRAND_HEAD } from '../lib/brand-head.js';
 import { resolveOrigin } from '../lib/public-origin.js';
 import { ROOT_FORWARD_HEAD } from '../lib/root-forward-head.js';
 import { READER_VEIL_HEAD } from '../lib/reader-veil-head.js';
@@ -21,29 +23,26 @@ import { linkPreview, previewHead } from '../lib/link-preview.js';
 import { setPagePolicy } from '../lib/security-headers.js';
 import { SPLASH_TARGETS } from '../../components/_splash.js';
 
-// The path is echoed into the page. A URL pathname is percent-encoded, but
-// not every client encodes, so escape it rather than trust that.
-const escapeHtml = (text: string): string =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+// Addresses for a program, not for a person: a missing one gets no page.
+const NOT_A_PAGE = /^\/(?:_litro|__og|api|oauth|xrpc)\//;
 
 export default defineEventHandler(async (event) => {
   const url = getRequestURL(event);
   const pathname = url.pathname;
-  const result = matchRoute(routes, pathname);
-  setPagePolicy(event);
+  // The router reads `/about/` as `/about` (`normalizePathname`), so the
+  // server must too: the page would else change after it loaded.
+  // `pages/[...notfound].ts` matches whatever no other page does.
+  const result = NOT_A_PAGE.test(pathname) ? undefined : matchRoute(routes, normalizePathname(pathname));
 
   if (!result) {
-    // A page that says 404 must also answer 404: a crawler, a link checker
-    // or a fetch() reads the status, not the heading.
     setResponseStatus(event, 404);
-    setResponseHeader(event, 'content-type', 'text/html; charset=utf-8');
-    return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8" /><title>Not found · ${PAGE_TITLE}</title>${ICONS_HEAD}${TOKENS_HEAD}${THEME_HEAD}${TEXT_SIZE_HEAD}${ACCENT_HEAD}</head>
-<body><h1>404 — Not Found</h1><p>No page matched <code>${escapeHtml(pathname)}</code>.</p></body>
-</html>`;
+    setResponseHeader(event, 'content-type', 'text/plain; charset=utf-8');
+    return 'Not found';
   }
 
   const { route: matched, params } = result;
+
+  setPagePolicy(event);
 
   // The page varies by cookie, so only the reader's own browser may keep it.
   setResponseHeader(event, 'cache-control', 'private, no-cache');
@@ -64,7 +63,7 @@ export default defineEventHandler(async (event) => {
 
   const handler = createPageHandler({
     route: matched,
-    pageModule: withModulePreloads(withRouteTitle(pageModule, url, origin), matched.filePath),
+    pageModule: withModulePreloads(withPageStatus(withRouteTitle(pageModule, url, origin)), matched.filePath),
     // `routeMeta.head` is appended into every page's <head> by Litro's
     // shell builder. We inline two stylesheets here:
     //   • TOKENS_HEAD — design-token CSS variables (`var(--bg-0)` etc.).

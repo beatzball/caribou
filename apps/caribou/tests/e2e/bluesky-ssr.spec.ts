@@ -155,12 +155,20 @@ test.describe('the server response', () => {
 
   test('an AppView error: the shell and a message, no crash', async () => {
     const profile = await body('/@broken.example.com')
-    expect(profile.status).toBe(200)
+    expect(profile.status).toBe(502)
     expect(profile.text).toContain('<caribou-app-shell')
     expect(profile.text).toContain('Couldn')
     const thread = await body('/@broken.example.com/3kanything')
-    expect(thread.status).toBe(200)
+    expect(thread.status).toBe(502)
     expect(thread.text).toContain('<caribou-app-shell')
+  })
+
+  test('an account or a post that the AppView does not have: 404', async () => {
+    for (const path of ['/@nobody.example.com', '/@alice.example.com/3knosuchpost']) {
+      const { status, text } = await body(path)
+      expect(status, path).toBe(404)
+      expect(text).toContain('<caribou-app-shell')
+    }
   })
 
   test('the server fetches only the fixture AppView', async () => {

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type * as H3 from 'h3'
 import type * as HandlePage from '../@[handle].js'
 import { resolveInstanceForRoute } from '../../server/lib/resolve-instance.js'
+import { UpstreamError } from '../../server/lib/upstream-cache.js'
 import {
   fetchAccountByHandle, fetchAccountStatuses, fetchPinnedStatuses,
 } from '../../server/lib/mastodon-public.js'
@@ -215,6 +216,24 @@ describe('/@[handle] pageData', () => {
     const result = await pageData.fetcher(event)
     expect(result).toMatchObject({ kind: 'error', handle: 'nobody@example.social' })
     expect(vi.mocked(fetchAccountStatuses)).not.toHaveBeenCalled()
+  })
+
+  it('only the account lookup can say that the account is missing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(resolveInstanceForRoute).mockResolvedValue({ instance: 'mastodon.social', source: 'cookie' })
+    const { pageData } = await import('../@[handle].js')
+    const load = () => pageData.fetcher({
+      context: { params: { handle: 'alice@example.social' } }, url: '/@alice@example.social?max_id=nope',
+    } as unknown as Parameters<typeof HandlePage.pageData.fetcher>[0])
+
+    vi.mocked(fetchAccountByHandle).mockRejectedValue(new UpstreamError(404, null, 'x'))
+    expect(await load()).toMatchObject({ kind: 'error', missing: true })
+
+    vi.mocked(fetchAccountByHandle).mockResolvedValue({ id: '42' } as Awaited<ReturnType<typeof fetchAccountByHandle>>)
+    vi.mocked(fetchAccountStatuses).mockRejectedValue(new UpstreamError(404, null, 'x'))
+    const posts = await load()
+    expect(posts).toMatchObject({ kind: 'error' })
+    expect(posts).not.toHaveProperty('missing')
   })
 
   it('returns auth-required for bare handle when no instance cookie', async () => {

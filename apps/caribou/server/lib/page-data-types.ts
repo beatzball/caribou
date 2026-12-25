@@ -11,7 +11,8 @@ export interface ShellInfo {
 }
 
 export type AuthRequired = { kind: 'auth-required' }
-export type Failed       = { kind: 'error'; message: string }
+/** `missing`: what the address names is not there, as opposed to a failed read. */
+export type Failed       = { kind: 'error'; message: string; missing?: true }
 
 // `refused`: the instance (`shell.instance`) does not give this server the
 // feed without a token (`isFeedRefusal`). The browser asks with the reader's.

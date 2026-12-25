@@ -170,6 +170,18 @@ describe('signedOutThread', () => {
     const notFoundNode = { ...source().src, xrpc: async <T>() => ({ thread: { $type: 'app.bsky.feed.defs#notFoundPost' } }) as T }
     await expect(signedOutThread(notFoundNode, 'alice.example.com', 'x')).rejects.toThrow(/not found/)
   })
+
+  it('a blocked post, an odd answer or a post it cannot read is not "not found"', async () => {
+    for (const thread of [
+      { $type: 'app.bsky.feed.defs#blockedPost', uri: 'at://x', blocked: true }, undefined, {},
+      { $type: 'app.bsky.feed.defs#threadViewPost', post: null },
+    ]) {
+      const src = { ...source().src, xrpc: async <T>() => ({ thread }) as T }
+      const err = await signedOutThread(src, 'alice.example.com', 'x').then(() => null, (e: unknown) => e as Error)
+      expect(err, JSON.stringify(thread)).toBeInstanceOf(Error)
+      expect(err!.message).not.toBe('bluesky: post not found')
+    }
+  })
 })
 
 describe('signedOutLabelDefs', () => {

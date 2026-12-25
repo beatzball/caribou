@@ -24,12 +24,12 @@ export function routeTitle(url: URL, visibleName?: string | null): string {
     if (q) name = `Search: ${q}`
   } else if (parts[1] === 'tags' && parts[2]) {
     name = `#${decode(parts.slice(2).join('/'))}`
-  } else if (parts[1] === 'blog' && parts[2]) {
+  } else if (parts[1] === 'blog' && parts[2] && !parts[3]) {
     name = `Post: ${decode(parts[2])}`
-  } else if (parts[1]?.startsWith('@')) {
+  } else if (parts[1]?.startsWith('@') && !parts[3]) {
     name = parts[2] === 'followers' ? 'Followers' : parts[2] === 'following' ? 'Following'
       : parts[2] ? (visibleName ? `Thread by ${visibleName}` : 'Thread') : visibleName || 'Profile'
-  } else if (parts[1] === 'lists' && parts[2]) {
+  } else if (parts[1] === 'lists' && parts[2] && !parts[3]) {
     name = visibleName || 'List'
   }
   return `${name || 'Not found'} · Caribou`

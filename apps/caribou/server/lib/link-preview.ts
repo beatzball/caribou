@@ -126,6 +126,8 @@ function previewOf(url: URL, data?: Record<string, unknown>): Preview {
     // Hidden, refused or failed: the address can name the account, so no link.
     return { title: pageName(url), noindex: true }
   }
+  // Nothing is at this address, so it is no page's real one.
+  if (data?.kind === 'not-found') return { title: pageName(url), noindex: true }
   return { title: path === '/' ? APP_NAME : pageName(new URL(path, url)), path }
 }
 
