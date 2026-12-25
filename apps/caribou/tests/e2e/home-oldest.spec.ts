@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './_fixtures.js'
-import { NEWEST, homeFeed, openHome, signInAt } from './_home-feed.js'
+import { NEWEST, USER_KEY, homeFeed, openHome, signInAt, status } from './_home-feed.js'
 
 // "Oldest first" on Home (README, "Home ends", point 7), on invented posts.
 const readTo = (behind: number) => ({ id: NEWEST - behind, at: Date.now() - behind * 600_000 })
@@ -82,7 +82,7 @@ test('new posts wait after the end, and then follow the last post', async ({ pag
   await expect(page).toHaveURL(/settings/)
   feed.newest = NEWEST + 2
   await page.goBack()
-  await page.getByRole('button', { name: '2 new posts' }).click()
+  await page.getByRole('button', { name: '2 new posts' }).press('Enter')
   await expect(cards(page)).toHaveCount(6)
   expect(await ids(page)).toEqual(upTo(NEWEST - 3, 6))
   await expect(page.locator('caribou-timeline li:focus caribou-status-card')).toHaveAttribute('data-status-id', String(NEWEST + 1))
@@ -98,4 +98,54 @@ test('the trail goes the same way as the list', async ({ page }) => {
   await page.keyboard.press('End')
   await expect(cards(page).last()).toHaveAttribute('data-status-id', String(NEWEST))
   await expect(trail).toHaveAttribute('aria-valuenow', (await trail.getAttribute('aria-valuemax'))!)
+})
+
+const place = (page: Page) => page.evaluate((k) =>
+  Number((JSON.parse(localStorage.getItem(`caribou.prefs.${k}`)!) as { homePlace: { place: { id: string } } }).homePlace.place.id), USER_KEY)
+
+for (const [name, posts, key, times] of [
+  ['inside the rows', 35, 'PageDown', 2], ['across the steps', 45, 'PageDown', 4], ['to the end', 35, 'End', 1],
+] as const) {
+  test(`a jump on the trail saves the post before the one it lands on: ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await homeFeed(page)
+    await signInAt(page, readTo(posts), { homeOldest: true })
+    await openHome(page)
+    const trail = page.getByRole('slider', { name: 'Your place in Home' })
+    await expect(trail).toHaveAttribute('aria-valuemax', String(posts))
+    await trail.focus()
+    let now = 1
+    for (let i = 0; i < times; i++) {
+      await page.keyboard.press(key)
+      now = key === 'End' ? posts : now + 10
+      await expect(trail).toHaveAttribute('aria-valuenow', String(now))
+    }
+    await page.waitForTimeout(400)
+    // Print n is post NEWEST - posts + n; the one before it is the place.
+    expect(await place(page)).toBe(NEWEST - posts + now - 1)
+    if (key !== 'End') return
+    // The reader goes on alone: now the end says that all is read.
+    await page.mouse.move(600, 500)
+    await page.mouse.wheel(0, 400)
+    await expect.poll(() => place(page)).toBe(NEWEST)
+  })
+}
+
+test('older posts open when the place is in the last page that was read ahead', async ({ page }) => {
+  // 35 posts in all: 20, then a last page of 15 with the place in it.
+  const { at } = await homeFeed(page)
+  await page.route('**/api/v1/timelines/home*', (route) => {
+    const q = new URL(route.request().url()).searchParams
+    if (q.get('min_id')) return route.fulfill({ json: [] })
+    const top = q.get('max_id') ? Number(q.get('max_id')) - 1 : NEWEST
+    const all = Array.from({ length: Math.max(0, top - (NEWEST - 35)) }, (_, i) => status(top - i, at(top - i)))
+    return route.fulfill({ json: all.slice(0, Number(q.get('limit') ?? 20)) })
+  })
+  await signInAt(page, readTo(25), { homeOldest: true })
+  await openHome(page)
+  await expect(cards(page)).toHaveCount(25)
+  await end(page).getByRole('button', { name: 'Show older posts' }).press('Enter')
+  await expect(cards(page)).toHaveCount(35)
+  expect((await ids(page)).slice(25)).toEqual(upTo(NEWEST - 34, 10).reverse())
+  await expect(page.locator('caribou-timeline li:focus caribou-status-card')).toHaveAttribute('data-status-id', String(NEWEST - 25))
 })

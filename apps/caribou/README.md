@@ -846,11 +846,15 @@ where the reader last caught up. The other timelines have no end.
      the end is not in 400 posts, or cannot be loaded, the newest come first.
      The order never changes by itself while a list is on the screen.
    - It shows `OLDEST_STEP` rows at a time and adds more at the bottom.
-   - The place moves with the reader: a row that went out at the top of the
-     window is read, also after a jump on the trail. The next load starts
-     after it, also within the 30 minutes of point 2.
+   - The place moves with the reader (`mark`): a row that went out at the top
+     of the window is read, and all are when the end is on the screen. The next
+     load starts after the place, also within the 30 minutes of point 2.
+   - After a jump on the trail, the place is the post just before the one the
+     reader landed on. The end counts again when the reader scrolls or presses
+     a key.
    - New posts wait behind the button after the end, and then follow the last
-     post. Older posts are still behind "Show older posts".
+     post. No row goes or moves for them, so a Bluesky thread can have two rows
+     until the next load. Older posts are still behind "Show older posts".
 
 **Quiet hours** (#494; `components/_quiet-gaps.ts`). On Home, lists, Local and
 Public, a line between two posts says "No posts here for 4 hours 7 minutes"

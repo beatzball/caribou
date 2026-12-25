@@ -61,6 +61,9 @@ export class HomeVisit {
   readonly looking = signal(false)
   /** Oldest first: how many rows show. */
   readonly rows = signal(OLDEST_STEP)
+  // Oldest first, after new posts joined: every post there was before, and
+  // the ones of them that have a row.
+  private readonly joined = signal<{ known: ReadonlySet<string>; rows: ReadonlySet<string> } | null>(null)
   private looks = 0
   private started = false
   private readonly seconds = new Map<string, number>()
@@ -82,12 +85,20 @@ export class HomeVisit {
   /** The list and the posts read ahead. */
   get posts(): readonly Status[] { return this.all.peek().posts }
 
+  /** The index in `posts` of the first post under the end, or -1. */
+  get endIndex(): number { return this.all.peek().end }
+
   /** The index in the list of the first post under the end (its length: right after the list), or -1. */
   readonly end = computed(() => this.all.value.end <= this.store.statuses.value.length ? this.all.value.end : -1)
 
   private readonly above = computed(() => {
     const { posts, end } = this.all.value
-    return oneSlicePerThread(end === -1 ? posts : posts.slice(0, end)).filter((s) => counts(s))
+    const above = end === -1 ? posts : posts.slice(0, end)
+    const joined = this.joined.value
+    if (!joined) return oneSlicePerThread(above).filter((s) => counts(s))
+    // A new reply does not take away the row that its thread already has.
+    const fresh = oneSlicePerThread(above.filter((s) => !joined.known.has(s.id)))
+    return [...fresh, ...above.filter((s) => joined.rows.has(s.id))].filter((s) => counts(s))
   })
 
   /** The posts of the trail: the ones above the end. Empty until the end is known, so it never grows. */
@@ -137,7 +148,13 @@ export class HomeVisit {
     if (this.place.value) moveHomePlace(this.userKey, this.store.statuses.value, this.order())
   }
 
-  /** Oldest first: the reader scrolled past this post, so it and all under it in time are read. */
+  /** Oldest first: call before new posts are applied. They follow the last row, and all rows stay. */
+  join(): void {
+    this.joined.value = { known: new Set(this.posts.map((s) => s.id)), rows: new Set(this.trail.peek().map((s) => s.id)) }
+    this.rows.value = Infinity
+  }
+
+  /** Oldest first: the reader went past this post, so it and all under it in time are read. */
   passed(id: string): void {
     const { posts } = this.all.peek()
     const at = posts.findIndex((s) => s.id === id)
@@ -177,6 +194,7 @@ export class HomeVisit {
     const old = (end === -1 ? posts : posts.slice(0, end)).some((s) => !isToday(s.createdAt))
     this.offerToday.value = !this.place.value!.today && (open || old)
     this.rows.value = OLDEST_STEP
+    this.joined.value = null
     const mine = ++this.looks
     this.upward.value = this.oldest.value && end !== -1
     this.looking.value = this.oldest.value && open

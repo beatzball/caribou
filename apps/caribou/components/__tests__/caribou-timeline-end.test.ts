@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  activeUserKey, clearKeptAlive, homePlace, moveHomePlace, noteFirstHomeVisit, statusCache, updatePrefs, users, type TimelineStore,
+  activeClient, activeUserKey, clearKeptAlive, homePlace, moveHomePlace, noteFirstHomeVisit, statusCache, updatePrefs, users, type TimelineStore,
 } from '@beatzball/caribou-state'
 import { mastodonTimelineOrder } from '@beatzball/caribou-mastodon-client'
 import '../caribou-timeline.js'
@@ -229,20 +229,21 @@ describe('Home ends', () => {
     updatePrefs(alice, { homeOldest: true })
     const tl = await mount(page([mk(6), mk(5), mk(4), mk(3)]))
     expect(rows(tl)).toEqual(['4', '5', '6', 'end'])
-    const pass = (li: Element, bottom: number, height: number) => {
-      const io = FakeIo.all.find((o) => o.targets.has(li))!
-      ;(io as unknown as { cb: (e: unknown[]) => void }).cb([{ target: li, isIntersecting: false, boundingClientRect: { bottom, height } }])
+    const li = tl.shadowRoot!.querySelectorAll<HTMLElement>('ul > li')
+    const scrolled = async (tops: number[]) => {
+      for (const [i, top] of tops.entries()) li[i]!.getBoundingClientRect = () => new DOMRect(0, top, 600, 100)
+      dispatchEvent(new Event('scroll'))
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
     }
-    const li = tl.shadowRoot!.querySelectorAll('ul > li')
-    pass(li[1]!, 900, 100) // under the window
-    pass(li[1]!, 0, 0) // taken off the page
+    await scrolled([10, 110, 210, 5000])
     expect(homePlace(alice)?.id).toBe('3')
-    pass(li[0]!, -5, 100)
+    await scrolled([-105, -5, 95, 5000])
     expect(homePlace(alice)?.id).toBe('4')
     storeOf(tl)._testOnlyPrepend([mk(7)] as never)
     await settle(tl)
     expect(rows(tl)).toEqual(['4', '5', '6', 'end'])
-    const banner = tl.shadowRoot!.querySelector('caribou-new-posts-banner')!
+    const banner = tl.shadowRoot!.querySelector<HTMLElement>('caribou-new-posts-banner')!
+    banner.shadowRoot!.querySelector('caribou-button')!.shadowRoot!.querySelector('button')!.focus()
     expect(tl.shadowRoot!.querySelector('ul')!.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     banner.dispatchEvent(new CustomEvent('apply-new-posts'))
     await settle(tl)
@@ -251,6 +252,67 @@ describe('Home ends', () => {
     tl.remove()
     clearKeptAlive()
     expect(rows(await mount(page([mk(7), mk(6), mk(5), mk(4), mk(3)])))).toEqual(['5', '6', '7', 'end'])
+  })
+
+  it('oldest first, older posts open when the place is in a last page that names no next one', async () => {
+    readTo(5)
+    updatePrefs(alice, { homeOldest: true })
+    vi.spyOn(activeClient.value!, 'fetchTimeline').mockImplementation(async (_kind, params) =>
+      Object.assign(params?.cursor ? [6, 5, 4, 3].map((id) => mk(id)) : [], { nextCursor: null }) as never)
+    const tl = await mount(page([mk(9), mk(8), mk(7)], '7'))
+    expect(sizeOf(tl)).toContain('4 posts since you last caught up')
+    expect(rows(tl)).toEqual(['6', '7', '8', '9', 'end'])
+    button(tl, 'caribou-feed-end', 'show-older')!.click()
+    await settle(tl)
+    expect(rows(tl)).toEqual(['6', '7', '8', '9', 'end', '5', '4', '3'])
+    expect(tl.shadowRoot!.activeElement?.querySelector('caribou-status-card')?.getAttribute('data-status-id')).toBe('5')
+  })
+
+  it('oldest first, all is read when the end is on the screen, but not because of a jump', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const tl = await mount(page([mk(6), mk(5), mk(4), mk(3)]))
+    const li = tl.shadowRoot!.querySelectorAll<HTMLElement>('ul > li')
+    const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+    ;(tl as unknown as { onTrailJump(e: unknown): void }).onTrailJump({ detail: '6' })
+    for (const [i, top] of [-90, 10, 110, 210].entries()) li[i]!.getBoundingClientRect = () => new DOMRect(0, top, 600, 100)
+    dispatchEvent(new Event('scroll'))
+    await frame()
+    expect(homePlace(alice)?.id).toBe('5')
+    dispatchEvent(new Event('wheel'))
+    await frame()
+    expect(homePlace(alice)?.id).toBe('6')
+  })
+
+  it('oldest first, new posts that a filter hides do not send focus to the end', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const tl = await mount(page([mk(5), mk(4), mk(3)]))
+    const hidden = { ...mk(6), filtered: [{ filter: { title: 'x', context: ['home'], filterAction: 'hide' }, keywordMatches: [], statusMatches: [] }] }
+    storeOf(tl)._testOnlyPrepend([hidden] as never)
+    await settle(tl)
+    const banner = tl.shadowRoot!.querySelector<HTMLElement>('caribou-new-posts-banner')!
+    banner.shadowRoot!.querySelector('caribou-button')!.shadowRoot!.querySelector('button')!.focus()
+    banner.dispatchEvent(new CustomEvent('apply-new-posts'))
+    await settle(tl)
+    expect(rows(tl)).toEqual(['4', '5', 'end'])
+    expect(tl.shadowRoot!.activeElement?.hasAttribute('data-end')).toBe(false)
+  })
+
+  it('oldest first, a new reply in a thread that shows is added, and no row goes', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const slice = (id: number, root: number) =>
+      ({ ...mk(id), bluesky: { uri: `at://${id}`, ...(id === root ? {} : { replyRef: { root: { uri: `at://${root}` } } }) } })
+    const tl = await mount(page([mk(5), slice(4, 4) as never, mk(3)]))
+    expect(rows(tl)).toEqual(['4', '5', 'end'])
+    storeOf(tl)._testOnlyPrepend([slice(6, 4)] as never)
+    await settle(tl)
+    tl.shadowRoot!.querySelector('caribou-new-posts-banner')!.dispatchEvent(new CustomEvent('apply-new-posts'))
+    await settle(tl)
+    const own = Array.from(tl.shadowRoot!.querySelectorAll('ul > li')).map((li) =>
+      li.hasAttribute('data-end') ? 'end' : Array.from(li.querySelectorAll('caribou-status-card')).pop()!.getAttribute('data-status-id'))
+    expect(own).toEqual(['4', '5', '6', 'end'])
   })
 
   it('other timelines have no end', async () => {

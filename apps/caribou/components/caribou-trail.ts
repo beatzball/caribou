@@ -46,6 +46,8 @@ export class CaribouTrail extends LitElement {
     .mark { stroke: var(--fg-0); stroke-width: 2; stroke-linecap: round; }
   `
 
+  // Sends `trail-jump` with the id of the post it went to.
+
   /** The posts above the end, in the order of the page. */
   @property({ attribute: false }) posts: readonly Status[] = []
   @property({ type: Boolean }) oldest = false
@@ -182,6 +184,7 @@ export class CaribouTrail extends LitElement {
     this.ended = false
     if (focus) focusPost(card)
     this.left = this.spot()
+    this.dispatchEvent(new CustomEvent('trail-jump', { detail: post.id }))
   }
 
   private onKey = (e: KeyboardEvent) => {
