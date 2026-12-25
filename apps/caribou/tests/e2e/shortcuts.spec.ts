@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './_fixtures.js'
+import { onConsoleError } from './_console.js'
 
 // Keyboard shortcuts (#53): `components/_shortcuts.ts`.
 
@@ -58,7 +59,7 @@ async function gotoSettled(page: Page, path: string) {
 function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+  onConsoleError(page, (m) => { errors.push(`console: ${m.text()}`) })
   return errors
 }
 

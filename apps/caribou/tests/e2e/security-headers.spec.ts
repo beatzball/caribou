@@ -1,4 +1,20 @@
 import { expect, test, type Page } from './_fixtures.js'
+import { PAGE_CSP, inlineScriptHashes } from '../../server/lib/security-headers.js'
+
+/** Checks both policies of each HTML page that `page` loads from here on. Call the result after the last load. */
+function watchPages(page: Page): () => void {
+  const pages: { path: string; headers: Record<string, string> }[] = []
+  page.on('response', (res) => {
+    if (res.request().resourceType() === 'document') pages.push({ path: new URL(res.url()).pathname, headers: res.headers() })
+  })
+  return () => {
+    expect(pages.length).toBeGreaterThan(0)
+    for (const { path, headers } of pages) {
+      expect(headers['content-security-policy'], path).toBe("frame-ancestors 'self'")
+      expect(headers['content-security-policy-report-only'], path).toBe(PAGE_CSP)
+    }
+  }
+}
 
 // The page policy is report-only, so a page works even when the policy is
 // wrong. These tests read what the browser reports.
@@ -18,12 +34,23 @@ test('every response has the simple headers, and only pages have the policy', as
     const headers = (await request.get(path)).headers()
     expect(headers['x-content-type-options'], path).toBe('nosniff')
     expect(headers['referrer-policy'], path).toBe('strict-origin-when-cross-origin')
-    expect(headers['content-security-policy'], path).toMatch(/frame-ancestors '(self|none)'/)
+    expect(headers['content-security-policy'], path).toBe("frame-ancestors 'self'")
   }
-  expect((await request.get('/about')).headers()['content-security-policy']).toBe("frame-ancestors 'self'")
-  const page = (await request.get('/about')).headers()
-  expect(page['content-security-policy-report-only']).toContain("script-src 'self' 'sha256-")
-  expect((await request.get('/api/health')).headers()).not.toHaveProperty('content-security-policy-report-only')
+  for (const path of ['/favicon.ico', '/_litro/app.js', '/api/health']) {
+    expect((await request.get(path)).headers(), path).not.toHaveProperty('content-security-policy-report-only')
+  }
+})
+
+test('every page has the report-only policy, and it knows each inline script of the page', async ({ request }) => {
+  for (const path of ['/', '/about', '/home', '/local', '/signin/bluesky', '/signin/done', '/no-such-page']) {
+    const res = await request.get(path)
+    const policy = res.headers()['content-security-policy-report-only']
+    expect(policy, path).toBe(PAGE_CSP)
+    const hashes = inlineScriptHashes(await res.text())
+    expect(hashes.length, path).toBeGreaterThan(0)
+    for (const hash of hashes) expect(policy, path).toContain(hash)
+  }
+  expect((await request.get('/signin/done')).headers()['cache-control']).toBe('no-store')
 })
 
 test('a page may be kept by the reader\'s browser only, and is asked for again', async ({ request }) => {
@@ -45,14 +72,17 @@ test('the browser reports the scripts of another page, so these tests can see a 
 for (const path of ['/', '/about', '/changelog', '/local', '/search', '/settings', '/signin/bluesky', '/@alice@e2e-none.zz']) {
   test(`the policy fits ${path}`, async ({ page }) => {
     const reports = await watchPolicy(page)
+    const checkPages = watchPages(page)
     await page.goto(path)
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+    checkPages()
     expect(reports).toEqual([])
   })
 }
 
 test('the policy fits a signed-in timeline with media from any host', async ({ page }) => {
   const reports = await watchPolicy(page)
+  const checkPages = watchPages(page)
   await page.addInitScript(() => {
     const userKey = 'alice@example.social'
     localStorage.setItem('caribou.activeUserKey', JSON.stringify(userKey))
@@ -76,5 +106,6 @@ test('the policy fits a signed-in timeline with media from any host', async ({ p
   await page.waitForURL('**/home')
   await expect(page.locator('caribou-status-card')).toHaveCount(1)
   await expect(page.locator('caribou-status-card').getByText('Hello')).toBeVisible()
+  checkPages()
   expect(reports).toEqual([])
 })

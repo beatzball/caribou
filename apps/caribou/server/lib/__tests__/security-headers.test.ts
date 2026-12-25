@@ -31,8 +31,8 @@ describe('PAGE_CSP', () => {
     expect(scripts).not.toMatch(/unsafe|https:|data:|blob:/)
   })
 
-  it('lets only Caribou itself frame a page, as the enforced header does', () => {
-    expect(PAGE_CSP.split('; ')).toContain("frame-ancestors 'self'")
+  it('leaves framing to the enforced header: browsers ignore it in a report-only policy', () => {
+    expect(PAGE_CSP).not.toContain('frame-ancestors')
   })
 
   it('hashes each inline script once, and no JSON block or module', () => {

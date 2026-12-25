@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { setResponseHeader, type H3Event } from 'h3'
 import { buildShell } from '@beatzball/litro/runtime/shell.js'
 import { ACCENT_HEAD } from './accent-head.js'
 import { NETWORK_HEAD } from './network-head.js'
@@ -58,5 +59,12 @@ export const PAGE_CSP = [
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",
-  "frame-ancestors 'self'",
+  // No `frame-ancestors`: a browser ignores it in a report-only policy, and
+  // WebKit says so on every page. The enforced header above has it.
 ].join('; ')
+
+/** Every route that answers with an HTML page calls this. */
+export function setPagePolicy(event: H3Event): void {
+  // Not under `litro dev`: Vite adds scripts of its own.
+  if (process.env.LITRO_DEV !== 'true') setResponseHeader(event, 'content-security-policy-report-only', PAGE_CSP)
+}

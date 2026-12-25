@@ -2223,6 +2223,11 @@ The rules, in order. Each one has a test in
   a new head script must be added to the list in that file. Images, media and
   requests may go to any https host: a reader's server can be any host.
   `tests/e2e/security-headers.spec.ts` fails on a report.
+  Every route that answers with HTML calls `setPagePolicy`.
+- **No address for reports**, on purpose: a report has the address of the page
+  that a reader is on. WebKit prints an error about that on every page. Specs
+  listen with `onConsoleError` (`tests/e2e/_console.ts`), which drops that one
+  message and no other.
 
 ## Requests to other servers
 

@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type BrowserContext, type Page } from './_fixtures.js'
 import { livePage } from './_server-page.js'
+import { onConsoleError } from './_console.js'
 
 // #352: a server that gives its feeds only to a request with a token (app
 // README, "A feed that needs a sign-in"). Own test server, with
@@ -77,8 +78,8 @@ async function settled(page: Page) {
 function trackErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text())
+  onConsoleError(page, (m) => {
+    if (!/Failed to load resource/.test(m.text())) errors.push(m.text())
   })
   return errors
 }
