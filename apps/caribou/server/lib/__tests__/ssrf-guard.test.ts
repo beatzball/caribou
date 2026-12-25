@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createSocket, type Socket as Socket4 } from 'node:dgram'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
-import { createServer, type Server, type Socket } from 'node:net'
+import { createServer, Socket as NetSocket, type Server, type Socket } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,8 +13,11 @@ import type { TLSSocket } from 'node:tls'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   createHttpsTransport,
+  CONNECT_LIMIT_MS,
+  ConnectTimeout,
   GuardRefusal,
   guardedGet,
+  guardedRequest,
   httpsTransport,
   resolveAddresses,
   isPublicAddress,
@@ -292,6 +295,39 @@ describe('guardedGet, fix round 1', () => {
   })
 })
 
+describe('guardedRequest with an address that stalls (rule 6)', () => {
+  const both: LookupFn = async () => [{ address: PUBLIC_B, family: 4 }, { address: PUBLIC_A, family: 4 }]
+  const limits = (t: { mock: { calls: unknown[][] } }) =>
+    t.mock.calls.map(([r]) => [(r as TransportRequest).ip, (r as TransportRequest).connectMs])
+
+  it('limits the connection while another address is left, and sends the form to the next one', async () => {
+    const transport = vi.fn<Transport>(async (req) => {
+      if (req.ip === PUBLIC_B) throw new ConnectTimeout()
+      return { status: 200, location: undefined, body: 'ok' }
+    })
+    await expect(guardedRequest('https://alice.example.com/x', { lookup: both, transport, signal: signal(), method: 'POST', body: 'a=1' }))
+      .resolves.toMatchObject({ status: 200 })
+    expect(limits(transport)).toEqual([[PUBLIC_B, CONNECT_LIMIT_MS], [PUBLIC_A, undefined]])
+  })
+
+  it('puts no limit on the only address', async () => {
+    const transport = okTransport()
+    await guardedGet('https://alice.example.com/x', { lookup: async () => [{ address: PUBLIC_A, family: 4 }], transport, signal: signal() })
+    expect(limits(transport)).toEqual([[PUBLIC_A, undefined]])
+  })
+
+  it('goes back once to a slow address, without a limit, when the others cannot be reached', async () => {
+    let tries = 0
+    const transport = vi.fn<Transport>(async (req) => {
+      if (req.ip === PUBLIC_A) throw Object.assign(new Error('unreachable'), { code: 'ENETUNREACH' })
+      if (tries++ === 0) throw new ConnectTimeout()
+      return { status: 200, location: undefined, body: 'slow' }
+    })
+    await expect(guardedGet('https://alice.example.com/x', { lookup: both, transport, signal: signal() })).resolves.toMatchObject({ body: 'slow' })
+    expect(limits(transport)).toEqual([[PUBLIC_B, CONNECT_LIMIT_MS], [PUBLIC_A, undefined], [PUBLIC_B, undefined]])
+  })
+})
+
 describe('resolveAddresses (rule 5 and 10, real DNS client)', () => {
   let dnsServer: Socket4 | undefined
   afterEach(() => { dnsServer?.close(); dnsServer = undefined })
@@ -390,6 +426,10 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
         res.on('close', () => { clearInterval(timer); trickleClosed() })
         return
       }
+      if (req.url === '/slow') {
+        setTimeout(() => res.end('late'), 300)
+        return
+      }
       if (req.url === '/exact') {
         res.end(Buffer.alloc(2048, 'a'))
         return
@@ -432,6 +472,34 @@ describe('createHttpsTransport on a real TLS server (rule 6 and 8)', () => {
     })
     expect(res).toMatchObject({ status: 200, retryAfter: '7', body: 'POST text/x a=1' })
     expect(seen.at(-1)!.host).toBe('alice.example.com')
+  })
+
+  describe('connectMs', () => {
+    const post = (path: string, connectMs: number) => createHttpsTransport({ ca })({
+      ip: '127.0.0.1', port, host: 'alice.example.com', path, signal: AbortSignal.timeout(3000), maxBytes: 2048,
+      method: 'POST', body: 'a=1', connectMs,
+    })
+
+    it('ends a connection that gets no answer, before anything is sent', async () => {
+      // A server that drops packets: the socket never connects.
+      const sockets: NetSocket[] = []
+      const connect = vi.spyOn(NetSocket.prototype, 'connect').mockImplementation(function (this: NetSocket) {
+        sockets.push(this)
+        Object.assign(this, { connecting: true })
+        return this
+      } as never)
+      try {
+        await expect(post('/echo', 50)).rejects.toBeInstanceOf(ConnectTimeout)
+        expect(sockets.length).toBeGreaterThan(0)
+        await vi.waitFor(() => expect(sockets.map((s) => s.destroyed)).toEqual(sockets.map(() => true)))
+      } finally {
+        connect.mockRestore()
+      }
+    })
+
+    it('does not count the time after the connection is there', async () => {
+      await expect(post('/slow', 100)).resolves.toMatchObject({ status: 200, body: 'late' })
+    })
   })
 
   describe('gzip', () => {
