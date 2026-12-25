@@ -4,7 +4,7 @@ import {
 } from '@beatzball/caribou-mastodon-client'
 import { toUserKey } from '@beatzball/caribou-auth'
 import {
-  _testOnlyResetActAs, _testOnlyResetMutations, activeUserKey, blueskyUserKey, cacheStatus, markExpired, saveToStorage,
+  _testOnlyResetActAs, _testOnlyResetMutations, activeUserKey, blueskyUserKey, cacheStatus, markExpired, _testOnlySaveAccounts,
   setBlueskyDriver, statusCache, users,
   type BlueskyDriver, type BlueskySession, type UserSession,
 } from '@beatzball/caribou-state'
@@ -43,7 +43,7 @@ function masto(name: string): UserSession {
 function signIn(active: UserSession, ...others: UserSession[]) {
   users.value = new Map([active, ...others].map((s) => [s.userKey, s]))
   activeUserKey.value = active.userKey
-  saveToStorage()
+  _testOnlySaveAccounts()
 }
 
 function blueskyPost(viewerOf: StatusBluesky['viewerOf'] = ALICE): Status {

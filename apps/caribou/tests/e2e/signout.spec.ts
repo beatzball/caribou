@@ -33,7 +33,7 @@ async function setupSignedIn(page: Page, context: BrowserContext) {
     { userKey: USER_KEY, instance: INSTANCE },
   )
   // Stub Mastodon calls so the fake token doesn't trigger Caribou's global
-  // 401 -> removeActiveUser + redirect chain before the signout click fires.
+  // 401 -> signOutActive + redirect chain before the signout click fires.
   await page.route(new RegExp(`https://${INSTANCE.replace('.', '\\.')}/api/`), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
   )

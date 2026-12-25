@@ -1,4 +1,4 @@
-import { html } from 'lit'
+import { html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { LitroPage } from '@beatzball/litro/runtime'
 import { definePageData } from '@beatzball/litro'
@@ -10,6 +10,7 @@ import type { ShellInfo } from '../server/lib/page-data-types.js'
 import '../components/caribou-app-shell.js'
 import '../components/caribou-auth-required.js'
 import '../components/caribou-settings.js'
+import '../components/caribou-settings-kept.js'
 
 export interface SettingsData {
   kind: 'auth-required'
@@ -36,10 +37,13 @@ export class SettingsPage extends LitroPage {
   // defaults, with a note that they cannot be saved.
   @state() private signedIn = false
   @state() private storageBlocked = false
+  // Signed out, the page still lists the data that a 401 kept (#215).
+  @state() private mounted = false
 
   protected override firstUpdated() {
     this.storageBlocked = !storageWorks()
     this.signedIn = activeUserKey.peek() !== null
+    this.mounted = true
   }
 
   override render() {
@@ -50,7 +54,8 @@ export class SettingsPage extends LitroPage {
           ? html`<caribou-settings ?storage-blocked=${this.storageBlocked}></caribou-settings>`
           : html`<caribou-auth-required
               label="/settings holds the settings of your account. Caribou keeps them on your device."
-            ></caribou-auth-required>`}
+            ></caribou-auth-required>${this.mounted
+              ? html`<caribou-settings-kept page></caribou-settings-kept>` : nothing}`}
       </caribou-app-shell>
     `
   }

@@ -3,11 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toUserKey, type UserKey } from '@beatzball/caribou-auth'
 import {
-  activeUserKey, addUserSession, switchAccount, users, type UserSession,
+  activeUserKey, addUserSession, removeSession, signOutActive, switchAccount, users, type UserSession,
 } from '@beatzball/caribou-state'
 import {
   healInstanceCookie, installRestoreHandler, land, resetLanding, switchToAccount,
 } from '../_switch-account.js'
+import { followAccounts } from '../_other-tabs.js'
 import { installUnauthorizedHandler } from '../_unauthorized.js'
 import '../caribou-signout-form.js'
 
@@ -209,14 +210,14 @@ describe('a page restored from the back-forward cache', () => {
     expect(replace).toHaveBeenCalledOnce()
     expect(activeUserKey.value).toBe(B)
 
+    // Restored: the page shows A, which is gone. It loads again as C, and a
+    // Sign out on the way does not sign out of C, which it never showed.
     target.dispatchEvent(pageshow(true))
     expect([...users.value.keys()]).toEqual([C])
     expect(activeUserKey.value).toBe(C)
-
     submit()
     await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2))
-    expect(replace).toHaveBeenLastCalledWith('/')
-    expect(users.value.size).toBe(0)
+    expect([...users.value.keys()]).toEqual([C])
   })
 })
 
@@ -428,7 +429,7 @@ describe('a restore while a landing is still running (round 3)', () => {
     expect(replace).toHaveBeenCalledWith('/local')
   })
 
-  it('a restore after the landing navigated starts nothing', async () => {
+  it('a restore after the landing navigated loads the page again: it still shows the old account', async () => {
     store([A, 'one.example'], [B, 'two.example'])
     const net = heldFetch()
     const replace = vi.fn()
@@ -442,8 +443,9 @@ describe('a restore while a landing is still running (round 3)', () => {
     expect(replace).toHaveBeenCalledOnce()
     target.dispatchEvent(pageshow(true))
     await tick()
-    expect(net.calls).toHaveLength(1)
-    expect(replace).toHaveBeenCalledOnce()
+    await net.release(1)
+    expect(replace.mock.calls).toEqual([['/local'], ['/local']])
+    expect(activeUserKey.value).toBe(B)
   })
 })
 
@@ -540,5 +542,99 @@ describe('a switch from the account menu during a landing (phase 2)', () => {
     expect(activeUserKey.value).toBe(B)
     expect(net.calls).toHaveLength(1)
     expect(replace).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a restored page and changes made elsewhere (#214)', () => {
+  // Changes storage only, as another document does.
+  function elsewhere(change: () => void) {
+    const mine = { users: users.value, active: activeUserKey.value }
+    change()
+    users.value = mine.users
+    activeUserKey.value = mine.active
+  }
+  function restore() {
+    const net = heldFetch()
+    const replace = vi.fn()
+    const target = new EventTarget()
+    installRestoreHandler(target, { fetch: net.fn as unknown as typeof fetch, replace, path: '/home' })
+    target.dispatchEvent(pageshow(true))
+    return { net, replace }
+  }
+
+  it('a switch elsewhere: it keeps the account it shows, and takes the list', async () => {
+    store([A, 'one.example'], [B, 'two.example'])
+    elsewhere(() => { addUserSession(session(C, 'three.example')) })
+    const { net, replace } = restore()
+    await tick()
+    expect(activeUserKey.value).toBe(A)
+    expect([...users.value.keys()]).toEqual([A, B, C])
+    expect([net.calls.length, replace.mock.calls.length]).toEqual([0, 0])
+  })
+
+  it('a 401 elsewhere: it keeps the account until its own next request', async () => {
+    store([A, 'one.example'], [B, 'two.example'])
+    elsewhere(() => { removeSession(A, `T-${A}`) })
+    const { replace } = restore()
+    await tick()
+    expect(activeUserKey.value).toBe(A)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('a switch made in this document, then Back to it: it loads again as the active account', async () => {
+    store([A, 'one.example'], [B, 'two.example'])
+    const first = heldFetch()
+    const switching = switchToAccount(B, { fetch: first.fn as unknown as typeof fetch, replace: vi.fn(), path: '/home' })
+    await tick()
+    await first.release(0)
+    await switching
+    const { net, replace } = restore()
+    await tick()
+    await net.release(0)
+    expect(replace.mock.calls).toEqual([['/home']])
+    expect(activeUserKey.value).toBe(B)
+  })
+
+  it('a signed-out page takes the account that signed in since', () => {
+    elsewhere(() => { store([A, 'one.example']) })
+    expect(activeUserKey.value).toBeNull()
+    restore()
+    expect(activeUserKey.value).toBe(A)
+  })
+})
+
+describe('a sign-out in another tab (#214)', () => {
+  // The other tab's sign-out of A, as state writes it: B is left and active.
+  async function signedOutElsewhere() {
+    const mine = { users: users.value, active: activeUserKey.value }
+    signOutActive()
+    users.value = mine.users
+    activeUserKey.value = mine.active
+  }
+
+  it('a storage event lands once, as the next account', async () => {
+    store([A, 'one.example'], [B, 'two.example'])
+    const landed = vi.fn()
+    followAccounts(window, landed)
+    await signedOutElsewhere()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'caribou.signedOut' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'caribou.users' }))
+    expect(landed.mock.calls).toEqual([[{ from: 'one.example' }]])
+    expect(activeUserKey.value).toBe(B)
+  })
+
+  it('a page that comes back from the page cache leaves too', async () => {
+    store([A, 'one.example'], [B, 'two.example'])
+    const { fn, calls, release } = heldFetch()
+    const replace = vi.fn()
+    const target = new EventTarget()
+    installRestoreHandler(target, { fetch: fn as unknown as typeof fetch, replace, path: '/home' })
+    await signedOutElsewhere()
+    target.dispatchEvent(pageshow(true))
+    await tick()
+    expect(calls.map((c) => c.url)).toEqual(['/api/instance'])
+    await release(0)
+    expect(replace.mock.calls).toEqual([['/home']])
+    expect(activeUserKey.value).toBe(B)
   })
 })

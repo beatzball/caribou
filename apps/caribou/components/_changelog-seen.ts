@@ -6,7 +6,7 @@
 // with no marker takes the running version as seen: a new reader gets no
 // dot for notes from before they came. Signed out, there is no dot.
 import { computed, effect, signal } from '@preact/signals-core'
-import { activeUserKey } from '@beatzball/caribou-state'
+import { activeUserKey, readPrefs, updatePrefs } from '@beatzball/caribou-state'
 import { PACKAGE_VERSION } from '../server/build-meta.generated.js'
 
 const PREF = 'lastSeenChangelogVersion'
@@ -46,29 +46,6 @@ function comparePrerelease(a: string, b: string): number {
   return as.length - bs.length
 }
 
-function prefsKey(userKey: string): string {
-  return `caribou.prefs.${userKey}`
-}
-
-function readPrefs(userKey: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(prefsKey(userKey)) ?? 'null') as unknown
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? parsed as Record<string, unknown>
-      : {}
-  } catch {
-    return {}
-  }
-}
-
-function writeSeen(userKey: string, version: string): void {
-  try {
-    localStorage.setItem(prefsKey(userKey), JSON.stringify({ ...readPrefs(userKey), [PREF]: version }))
-  } catch {
-    // Storage full or blocked: the dot stays until it works.
-  }
-}
-
 let running = PACKAGE_VERSION
 // The active account's marker, or null when signed out.
 const seen = signal<string | null>(null)
@@ -88,7 +65,7 @@ export function startChangelogSeen(version: string = PACKAGE_VERSION): () => voi
     if (!key) { seen.value = null; return }
     const stored = readPrefs(key)[PREF]
     if (typeof stored === 'string' && stored !== '') { seen.value = stored; return }
-    writeSeen(key, running)
+    updatePrefs(key, { [PREF]: running })
     seen.value = running
   })
 }
@@ -102,6 +79,6 @@ export function markChangelogSeen(): void {
     seen.value = stored
     return
   }
-  writeSeen(key, running)
+  updatePrefs(key, { [PREF]: running })
   seen.value = running
 }

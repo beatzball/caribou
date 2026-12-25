@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, it, expect, beforeEach, vi } from 'vitest'
 import type * as H3 from 'h3'
 import type * as HomePageModule from '../../pages/home.js'
+import { activeUserKey } from '@beatzball/caribou-state'
 import { resolveInstanceForRoute } from '../../server/lib/resolve-instance.js'
 
 vi.mock('../../server/lib/resolve-instance.js', () => ({
@@ -45,6 +46,7 @@ describe('<page-home> render', () => {
   beforeEach(() => {
     document.body.replaceChildren()
     localStorage.clear()
+    activeUserKey.value = null
   })
   afterEach(() => { document.body.replaceChildren() })
 
@@ -71,16 +73,8 @@ describe('<page-home> render', () => {
     expect(el.shadowRoot!.querySelector('caribou-app-shell')!.getAttribute('instance')).toBe('example.social')
   })
 
-  it.each(['null', '""'])('treats a stored active user key of %s as signed out', async (stored) => {
-    localStorage.setItem('caribou.activeUserKey', stored)
-    const el = create()
-    while (!(await el.updateComplete)) { /* until no update is pending */ }
-    expect(placeholder(el)).not.toBeNull()
-    expect(timeline(el)).toBeNull()
-  })
-
   it('renders the placeholder first, then swaps in the home timeline for a signed-in user', async () => {
-    localStorage.setItem('caribou.activeUserKey', JSON.stringify('alice@example.social'))
+    activeUserKey.value = 'alice@example.social'
     const el = create()
 
     // First render equals the server render, so hydration has nothing to fix.

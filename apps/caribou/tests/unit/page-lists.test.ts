@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type * as ListPageModule from '../../pages/lists/[id].js'
 import type * as ListsPageModule from '../../pages/lists/index.js'
 import type * as H3 from 'h3'
+import { activeUserKey } from '@beatzball/caribou-state'
 import { resolveInstanceForRoute } from '../../server/lib/resolve-instance.js'
 
 vi.mock('../../server/lib/resolve-instance.js', () => ({
@@ -56,6 +57,7 @@ describe('<page-lists> and <page-lists-id> render', () => {
   beforeEach(() => {
     document.body.replaceChildren()
     localStorage.clear()
+    activeUserKey.value = null
   })
   afterEach(() => { document.body.replaceChildren() })
 
@@ -68,7 +70,7 @@ describe('<page-lists> and <page-lists-id> render', () => {
     while (!(await out.updateComplete)) { /* until no update is pending */ }
     expect(out.shadowRoot!.querySelector('caribou-auth-required')!.getAttribute('label')).toContain('/lists shows your lists.')
 
-    localStorage.setItem('caribou.activeUserKey', JSON.stringify('alice@example.social'))
+    activeUserKey.value = 'alice@example.social'
     const el = document.createElement('page-lists') as ListsPageModule.ListsPage
     el.serverData = { kind: 'auth-required', shell }
     document.body.appendChild(el)
@@ -80,7 +82,7 @@ describe('<page-lists> and <page-lists-id> render', () => {
   })
 
   it('/lists/[id]: the placeholder first, then the header and the list timeline', async () => {
-    localStorage.setItem('caribou.activeUserKey', JSON.stringify('alice@example.social'))
+    activeUserKey.value = 'alice@example.social'
     const el = document.createElement('page-lists-id') as ListPageModule.ListPage
     el.serverData = { kind: 'auth-required', shell, id: '3' }
     document.body.appendChild(el)
@@ -93,7 +95,7 @@ describe('<page-lists> and <page-lists-id> render', () => {
   })
 
   it('/lists/[id] for a bad address says so, signed in or not', async () => {
-    localStorage.setItem('caribou.activeUserKey', JSON.stringify('alice@example.social'))
+    activeUserKey.value = 'alice@example.social'
     const el = document.createElement('page-lists-id') as ListPageModule.ListPage
     el.serverData = { kind: 'not-found', shell, id: null }
     document.body.appendChild(el)
