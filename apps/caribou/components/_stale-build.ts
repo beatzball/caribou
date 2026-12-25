@@ -187,6 +187,22 @@ export function withStaleBuildReload<R extends RouteWithAction>(
   })
 }
 
+const quietLoads = new Set<Promise<void>>()
+const quietFailures = new WeakSet<Error>()
+
+/**
+ * Runs a dynamic import that a page can do without, like a picture. When it
+ * fails, nothing happens: the page is not loaded again under the reader.
+ */
+export async function loadQuietly(load: () => Promise<unknown>): Promise<void> {
+  const done = load().then(() => {}, (err: unknown) => {
+    if (err instanceof Error) quietFailures.add(err)
+  })
+  quietLoads.add(done)
+  await done
+  quietLoads.delete(done)
+}
+
 /**
  * Reloads on Vite's `vite:preloadError` when a module failed to load. Not
  * while the page is leaving (the Bluesky chunk on a Bluesky page, or the
@@ -204,8 +220,15 @@ export function installPreloadErrorReload(target: EventTarget, env?: StaleBuildE
   target.addEventListener('keydown', live, { capture: true })
   target.addEventListener('vite:preloadError', (event) => {
     const err = (event as Event & { payload?: unknown }).payload
-    if (!isModuleLoadError(err) || leaving) return
-    console.error('[caribou] a chunk failed to load; loading the page from the server', err)
-    reloadOnce(location.href, env)
+    if (!isModuleLoadError(err)) return
+    const act = () => {
+      if (leaving || quietFailures.has(err as Error)) return
+      console.error('[caribou] a chunk failed to load; loading the page from the server', err)
+      reloadOnce(location.href, env)
+    }
+    // The event does not say which import failed, but that import then
+    // rejects with the same error. So wait for the quiet ones that are out.
+    if (quietLoads.size > 0) void Promise.all(quietLoads).then(act)
+    else act()
   })
 }

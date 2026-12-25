@@ -145,8 +145,9 @@ export function previewHead(origin: string, preview: Preview): string {
     og('title', preview.title), og('description', text),
     image
       ? og('image', image.url) + (image.alt ? og('image:alt', image.alt) : '')
-      : og('image', `${origin}/og-image.png`) + og('image:width', '512') + og('image:height', '512') + og('image:alt', `The ${APP_NAME} logo`),
-    `<meta name="twitter:card" content="${image?.large ? 'summary_large_image' : 'summary'}" />`,
+      : og('image', `${origin}/og-image.png`) + og('image:width', '1200') + og('image:height', '630')
+        + og('image:alt', `${APP_NAME}: Mastodon and Bluesky in one place. A herd of caribou under the northern lights.`),
+    `<meta name="twitter:card" content="${!image || image.large ? 'summary_large_image' : 'summary'}" />`,
   ].join('')
 }
 

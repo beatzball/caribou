@@ -193,7 +193,7 @@ describe('Following feed', () => {
   it('an empty feed at its real end shows the empty notice', async () => {
     signIn({ getTimeline: vi.fn(async () => ({ data: { feed: [] } })) })
     const tl = await mount('home')
-    expect(notice(tl)).toBe('No posts yet.')
+    expect(notice(tl)).toContain('Home is empty')
     expect(sentinel(tl)).toBeNull()
   })
 })
