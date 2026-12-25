@@ -6,7 +6,7 @@ import { effect } from '@preact/signals-core'
 import type { CaribouError, Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, createKeepAlive, createThreadStore,
-  type AsyncState, type ThreadContext, type ThreadPageCopy, type ThreadStore,
+  type AsyncState, type PostedDetail, type ThreadContext, type ThreadPageCopy, type ThreadStore,
 } from '@beatzball/caribou-state'
 import './caribou-button.js'
 import './caribou-status-card.js'
@@ -216,12 +216,22 @@ export class CaribouThread extends LitElement {
   private bind() {
     const store = this.store!
     this.dispose?.()
-    this.dispose = effect(() => {
+    // A reply the reader sends from this page shows here.
+    const onPosted = (e: Event) => {
+      const { status, userKey } = (e as CustomEvent<PostedDetail>).detail
+      store.addOwn(status, userKey)
+    }
+    window.addEventListener('caribou:posted', onPosted)
+    const stop = effect(() => {
       this.post = store.focused.value
       this.context = store.context.value
       if (this.post.status !== 'loading') this.retryingPost = false
       if (this.context.status !== 'loading') this.retryingContext = false
     })
+    this.dispose = () => {
+      window.removeEventListener('caribou:posted', onPosted)
+      stop()
+    }
   }
 
   // The Retry button goes when its half of the thread comes. Focus on it must

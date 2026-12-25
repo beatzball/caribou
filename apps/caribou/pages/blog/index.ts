@@ -3,8 +3,6 @@ import { customElement } from 'lit/decorators.js'
 import { LitroPage, pageReset } from '@beatzball/litro/runtime'
 import { spaClick } from '../../components/_spa-link.js'
 
-// A LitroPage like every route page, so the router's first swap waits while
-// a pointer is down (`components/_first-swap.ts`).
 @customElement('page-blog')
 export class BlogPage extends LitroPage {
   static override styles = [pageReset, css`

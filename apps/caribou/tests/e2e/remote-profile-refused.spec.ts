@@ -176,6 +176,7 @@ test('signed in: the profile and its posts, through the reader\'s own server', a
       return HOME_ACCOUNT
     },
     '/api/v1/accounts/home-99/statuses': (u) => {
+      if (u.searchParams.get('pinned')) return []
       pages.push(u.searchParams.get('max_id'))
       return u.searchParams.get('max_id') ? [] : [homePost('h2', '<p>carol newest</p>'), homePost('h1', '<p>carol older</p>')]
     },

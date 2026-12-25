@@ -14,7 +14,7 @@ const blueskyPublicLoaded = vi.hoisted(() => vi.fn())
 vi.mock('../../server/lib/bluesky-public.js', () => { blueskyPublicLoaded(); return {} })
 vi.mock('../../server/lib/resolve-instance.js', () => ({ resolveInstanceForRoute: vi.fn() }))
 vi.mock('../../server/lib/mastodon-public.js', () => ({
-  fetchAccountByHandle: vi.fn(), fetchAccountStatuses: vi.fn(), fetchStatus: vi.fn(), fetchThreadContext: vi.fn(),
+  fetchAccountByHandle: vi.fn(), fetchAccountStatuses: vi.fn(), fetchPinnedStatuses: vi.fn(async () => []), fetchStatus: vi.fn(), fetchThreadContext: vi.fn(),
 }))
 vi.mock('../../server/lib/instance-cookie.js', () => ({ getInstance: vi.fn(async () => null) }))
 vi.mock('../../server/lib/storage.js', () => ({ getStorage: () => ({ getItem: async () => null }) }))

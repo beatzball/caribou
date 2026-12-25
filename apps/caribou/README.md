@@ -167,8 +167,8 @@ server-rendered element, builds a second one off-screen, then swaps them and
 sets `data-litro-settled` on `<litro-outlet>`. Both run their lifecycle, so
 clean up in `disconnectedCallback`, and wait for
 `litro-outlet[data-litro-settled]` in an e2e test before interacting.
-While a pointer is down, the first swap waits for its release, for at most
-a second (`components/_first-swap.ts`): a press on the server's page and a
+While a pointer or Space is down, each swap waits for its release, for at most
+a second (`components/_swap-hold.ts`): a press on the old page and a
 release on the router's copy make no click. A head script
 (`server/lib/press-head.ts`) keeps the presses from before the app runs.
 
@@ -205,6 +205,15 @@ state — `aria-current`, a class — write a plain `<a href>` and bind
 link is one: avatar, name and acct are children of one `<a class="author">`.
 Build every profile path with `profilePath` from `components/_profile-path.ts`;
 it adds the instance host to a local acct.
+
+**Pinned posts** are the first cards of a profile's Posts tab, marked
+"Pinned", and on its first page only. They come with that page (Mastodon: a
+second request with `pinned=true`; Bluesky: `includePins`), so nothing is
+added above the posts later. The Mastodon request can cost only the pins: a
+failure, a bad answer, or one more than a second after the posts is a page
+with no pins (`pinsInTime`). A pinned post is
+not shown again further down: the client, the server's page data and the
+profile store each leave it out of the list.
 
 **A refused remote profile.** On `/@name@host` the server asks `host` with
 no token. Some servers refuse this server (often by its address) while they
@@ -280,8 +289,10 @@ matter: `/@<name>@<host>/<id>?origin=<id on host>`.
    local author gets its server in the address and needs no `origin`.
 2. **Reading one** (`pageData`). The server asks the cookie's server for
    `<id>`, then the handle's server for `origin` (`<id>` when there is none).
-   The first post by the right author wins. `origin` counts only when it is
-   all digits.
+   The first post by the right author wins. The second server is asked when
+   the first has failed, or has not given the post in 1 s (`readPost` in
+   `server/lib/read-post.ts`), so a home server that is down does not hold
+   back the public copy. `origin` counts only when it is all digits.
 3. **One rule for a handle** (`handleParts` in `components/_post-route.ts`),
    for a post and for a profile: a name, then at most one `@` and a host name.
    Anything else is a 404 page, and no server is asked.
@@ -657,7 +668,9 @@ announced) shows "Updating…" until the refresh ends. Both caches drop everythi
 active account changes. A full page load never reads them, so the hydration
 rule holds; it fills them, so the first move away and back is instant too.
 Threads keep their store too, so a revisit shows replies in the order the
-reader last saw. A thread store with a failed request is not kept: a revisit
+reader last saw. A reply the reader sends from an open thread goes last too
+(`caribou:posted`, `ThreadStore.addOwn`), and a refetch from before it was
+sent does not take it away. A thread store with a failed request is not kept: a revisit
 loads again. On an account change the caches empty, late results are
 dropped (`ownerGeneration()`), and cached posts lose the reader's flags.
 Home, Local, Public, profiles and threads opt in. Another page opts in with
@@ -1514,7 +1527,7 @@ definitions are `TTL.BLUESKY_LABEL_DEFS`, 1 h. An error or a 429 is never
 cached.
 Never a handle's own domain, never a PDS, and no redirect is followed
 (`redirect: 'error'`). Calls: `app.bsky.actor.getProfile`,
-`app.bsky.feed.getAuthorFeed` (`includePins=false`, the tab's filter, the
+`app.bsky.feed.getAuthorFeed` (`includePins` for the first page of Posts, the tab's filter, the
 `max_id` query as the cursor), `app.bsky.feed.getPostThread`, and
 `app.bsky.labeler.getServices` for Bluesky's labeler.
 

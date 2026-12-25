@@ -1,6 +1,6 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type {
-  CaribouClient, CaribouError, Status, TimelinePage,
+  CaribouClient, CaribouError, ProfilePage, Status,
 } from '@beatzball/caribou-mastodon-client'
 import { cacheStatus, mergeStatus, readAs, statusCache, type CopySource } from './caches.js'
 
@@ -9,6 +9,8 @@ export type ProfileTab = 'posts' | 'replies' | 'media'
 export interface ProfileStore {
   statusIds: ReadonlySignal<string[]>
   statuses:  ReadonlySignal<Status[]>
+  /** The posts the account pinned (Posts tab). None of them is in `statuses`. */
+  pinned:    ReadonlySignal<Status[]>
   loading:   ReadonlySignal<boolean>
   error:     ReadonlySignal<CaribouError | null>
   hasMore:   ReadonlySignal<boolean>
@@ -27,7 +29,7 @@ export interface ProfileStore {
 export interface CreateProfileStoreOpts {
   clientSource: () => CaribouClient | null
   /** The server's first page and the cursor it named for the next one. */
-  initial?: { statuses: Status[]; nextCursor: string | null }
+  initial?: { statuses: Status[]; pinned?: Status[]; nextCursor: string | null }
   /**
    * True for a profile from a server that is not the reader's. Its posts stay
    * in this store and out of the shared cache, as for a thread, and it asks
@@ -42,34 +44,40 @@ export function createProfileStore(
   opts: CreateProfileStoreOpts,
 ): ProfileStore {
   const statusIds = signal<string[]>([])
+  const pinnedIds = signal<string[]>([])
   const loading   = signal(false)
   const error     = signal<CaribouError | null>(null)
   const hasMore   = signal(true)
   // Never derived from a status id: on another network it is not one.
   const cursor    = signal<string | null>(null)
 
-  const kept = signal<Status[]>(opts.elsewhere ? opts.initial?.statuses ?? [] : [])
+  const kept = signal<Map<string, Status>>(new Map(
+    opts.elsewhere ? [...opts.initial?.statuses ?? [], ...opts.initial?.pinned ?? []].map((s) => [s.id, s]) : []))
 
-  const statuses = computed<Status[]>(() => {
-    if (opts.elsewhere) return kept.value
-    const cache = statusCache.value
-    return statusIds.value
-      .map((id) => cache.get(id))
-      .filter((s): s is Status => !!s)
+  const copies = (ids: ReadonlySignal<string[]>) => computed<Status[]>(() => {
+    const from = opts.elsewhere ? kept.value : statusCache.value
+    return ids.value.map((id) => from.get(id)).filter((s): s is Status => !!s)
   })
+  const statuses = copies(statusIds)
+  const pinned = copies(pinnedIds)
+  // A pinned post keeps its place at the top: an older page that reaches it
+  // does not show it again.
+  const unpinned = (page: readonly Status[]) => page.map((s) => s.id).filter((id) => !pinnedIds.peek().includes(id))
 
   let firstLoadConsumed = false
   if (opts.initial) {
     // A merge: a copy cached earlier with the reader's token keeps its
     // reader state (filters, flags) over the server's token-less one.
-    if (!opts.elsewhere) for (const s of opts.initial.statuses) mergeStatus(s)
-    statusIds.value = opts.initial.statuses.map((s) => s.id)
+    const pins = opts.initial.pinned ?? []
+    if (!opts.elsewhere) for (const s of [...pins, ...opts.initial.statuses]) mergeStatus(s)
+    pinnedIds.value = pins.map((s) => s.id)
+    statusIds.value = unpinned(opts.initial.statuses)
     hasMore.value = opts.initial.nextCursor != null
     cursor.value = opts.initial.nextCursor
     firstLoadConsumed = true
   }
 
-  async function runFetch(cursor?: string): Promise<[TimelinePage, CopySource | undefined]> {
+  async function runFetch(cursor?: string): Promise<[ProfilePage, CopySource | undefined]> {
     const client = opts.clientSource()
     if (!client) return [Object.assign([], { nextCursor: null }), undefined]
     return readAs(client, () => client.fetchAccountStatuses(accountId, { tab, cursor }))
@@ -77,7 +85,7 @@ export function createProfileStore(
 
   // A page that names no cursor is the last one. Only that ends the list:
   // an empty page with a cursor is not the end (README, "SSR seeding").
-  function setPaging(page: TimelinePage) {
+  function setPaging(page: ProfilePage) {
     cursor.value = page.nextCursor ?? null
     hasMore.value = cursor.value !== null
   }
@@ -92,8 +100,10 @@ export function createProfileStore(
     error.value = null
     try {
       const [page, source] = await runFetch(undefined)
-      for (const s of page) cacheStatus(s, source)
-      statusIds.value = page.map((s) => s.id)
+      const pins = page.pinned ?? []
+      for (const s of [...pins, ...page]) cacheStatus(s, source)
+      pinnedIds.value = pins.map((s) => s.id)
+      statusIds.value = unpinned(page)
       setPaging(page)
     } catch (err) {
       error.value = err as CaribouError
@@ -111,7 +121,7 @@ export function createProfileStore(
     try {
       const [page, source] = await runFetch(anchor)
       for (const s of page) cacheStatus(s, source)
-      statusIds.value = [...statusIds.value, ...page.map((s) => s.id)]
+      statusIds.value = [...statusIds.value, ...unpinned(page)]
       setPaging(page)
     } catch (err) {
       // The cursor is unchanged: the next try asks from the same place.
@@ -122,9 +132,10 @@ export function createProfileStore(
   }
 
   function offer(fresh: readonly Status[]) {
-    const byId = new Map(fresh.map((s) => [s.id, s]))
-    kept.value = kept.peek().map((s) => byId.get(s.id) ?? s)
+    const next = new Map(kept.peek())
+    for (const s of fresh) if (next.has(s.id)) next.set(s.id, s)
+    kept.value = next
   }
 
-  return { offer, statusIds, statuses, loading, error, hasMore, nextCursor: cursor, load, loadMore }
+  return { offer, statusIds, statuses, pinned, loading, error, hasMore, nextCursor: cursor, load, loadMore }
 }

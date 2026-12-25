@@ -33,6 +33,8 @@ export type ProfilePageData =
       kind: 'ok'
       account: Account
       statuses: Status[]
+      /** The pinned posts (first page of Posts only); none is in `statuses`. */
+      pinned?: Status[]
       nextCursor: string | null
       tab: 'posts' | 'replies' | 'media'
       /** An older page (`?max_id=`): with no posts, it says "No older posts". */

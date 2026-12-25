@@ -242,18 +242,20 @@ async function startedCallback(page: Page): Promise<string> {
   await gotoSettled(page, '/')
   await page.getByLabel(/your mastodon instance/i).fill(TWO)
   await page.getByRole('button', { name: /sign in/i }).click()
-  return url
+  const callback = await url
+  // Let the authorize page arrive, so its navigation does not cut off the
+  // next one.
+  await page.waitForURL((u) => u.host === TWO)
+  return callback
 }
 
 // Where the callback sends `page`: the redirect's target, before the page
 // that follows (which cleans the URL).
 async function callbackTarget(page: Page, callback: string): Promise<URL> {
-  const landed = page.waitForResponse((res) =>
-    res.request().resourceType() === 'document' && new URL(res.url()).pathname === '/')
-  await page.goto(callback)
-  const url = new URL((await landed).url())
+  const landed = await page.goto(callback)
+  const url = new URL(landed!.url())
+  expect(url.pathname).toBe('/')
   // Let that page finish, so the next step's navigation does not cut it off.
-  await page.waitForLoadState('load')
   await settled(page)
   return url
 }

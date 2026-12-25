@@ -84,7 +84,7 @@ export default defineEventHandler(async (event) => {
     // paint (`server/lib/accent-head.ts`). On `/` it also runs before the
     // forward, so the loading screen there is in the reader's accent.
     // PRESS_HEAD keeps the pointers that are down before the app runs, so
-    // the router's first swap can wait for their release
+    // the router's page swap can wait for their release
     // (`server/lib/press-head.ts`).
     // NETWORK_HEAD puts the active account's network on <html> before the
     // first paint, for the nav's Home icon (`server/lib/network-head.ts`).

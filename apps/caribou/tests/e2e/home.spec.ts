@@ -201,6 +201,8 @@ test('/home moves focus to the new-posts button after a keyboard Retry at the to
   })
   await gotoSettled(page, '/home')
   await expect(page.getByText('newest')).toBeVisible()
+  // The older page is in. While it loads, a failed poll shows no Retry.
+  await expect(page.locator('a[data-sentinel]')).toHaveCount(0)
   // Force a poll: the poller runs when the tab becomes visible.
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   const retry = page.locator('caribou-timeline caribou-button[data-action="retry"]')
@@ -297,6 +299,9 @@ test('/home does not re-fetch avatar images when polling discovers new posts', a
   const avatars = page.locator('caribou-status-card img')
   await expect(avatars).toHaveCount(1)
   await expect.poll(() => avatarRequests.length).toBeGreaterThan(0)
+  // Every avatar on the page is in, the nav rail's too, before the count.
+  await expect.poll(() => page.locator('img[src$="/a.png"]').evaluateAll((imgs) =>
+    imgs.every((img) => (img as HTMLImageElement).complete))).toBe(true)
 
   const initialFetchCount = avatarRequests.length
 

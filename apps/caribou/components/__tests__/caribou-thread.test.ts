@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CaribouError, type Status } from '@beatzball/caribou-mastodon-client'
 import {
   activeClient, activeUserKey, addUserSession, clearKeptAlive, READER_READ_MS, users,
@@ -402,6 +402,51 @@ describe('<caribou-thread> — fresh thread on a revisit', () => {
     await el.updateComplete
     expect(cards(el).map((c) => c.getAttribute('data-id'))).toEqual(['a', 'f', 'c', 'h'])
     expect(cards(el)[1]!.status!.content).toBe('<p>edited</p>')
+  })
+})
+
+describe('<caribou-thread> — a reply the reader sends (#362)', () => {
+  const ME = 'alice@example.social'
+  beforeEach(() => {
+    addUserSession({
+      userKey: ME, server: 'example.social', token: 'TOKEN', vapidKey: '', account: ACCT, createdAt: 1,
+    } as unknown as UserSession)
+  })
+  const posted = async (el: CaribouThread, s: Status, userKey = ME) => {
+    window.dispatchEvent(new CustomEvent('caribou:posted', { detail: { status: s, userKey } }))
+    await flush()
+    await el.updateComplete
+  }
+  const shown = (el: CaribouThread) => cards(el).map((c) => [c.dataset.id, c.dataset.depth])
+
+  it('shows last, with the indent of a reply to its parent, and no row above moves', async () => {
+    const H = status('h', 'f')
+    const el = await mount({ focused: F, ancestors: [A], descendants: [C, H] })
+    const before = cards(el)
+    await posted(el, status('mine', 'c'))
+    expect(shown(el)).toEqual([['a', undefined], ['f', undefined], ['c', '1'], ['h', '1'], ['mine', '2']])
+    expect(cards(el).slice(0, 4)).toEqual(before)
+  })
+
+  it('a reply from another account does not show, though the parent has the same id', async () => {
+    const el = await mount({ focused: F, ancestors: [], descendants: [] })
+    await posted(el, status('mine', 'f'), 'bob@example.social')
+    expect(shown(el)).toEqual([['f', undefined]])
+  })
+
+  it('works for a Bluesky thread, whose ids are AT URIs', async () => {
+    const uri = (rkey: string) => `at://did:plc:alice/app.bsky.feed.post/${rkey}`
+    const el = await mount({ focused: status(uri('f'), null), ancestors: [], descendants: [] }, uri('f'))
+    await posted(el, status(uri('mine'), uri('f')))
+    expect(shown(el)).toEqual([[uri('f'), undefined], [uri('mine'), '1']])
+  })
+
+  it('a thread that left the page does not listen', async () => {
+    const el = await mount({ focused: F, ancestors: [], descendants: [] })
+    const store = (el as unknown as { store: ThreadStore }).store
+    el.remove()
+    await posted(el, status('mine', 'f'))
+    expect(store.context.value).toMatchObject({ data: { descendants: [] } })
   })
 })
 

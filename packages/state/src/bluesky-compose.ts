@@ -319,7 +319,7 @@ async function posted(client: CaribouClient, uri: string, opts: PostBlueskyOptio
   if (status && stillActive()) {
     cacheStatus(status)
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent<PostedDetail>('caribou:posted', { detail: { status } }))
+      window.dispatchEvent(new CustomEvent<PostedDetail>('caribou:posted', { detail: { status, userKey: client.userKey } }))
     }
   }
   return { kind: 'posted', uri, status: stillActive() ? status : null }

@@ -11,7 +11,7 @@
 import type { Account, Status } from '@beatzball/caribou-mastodon-client'
 import { mapAccount } from './map/account.js'
 import type { MapContext } from './map/context.js'
-import { mapFeedEntry } from './map/feed-entry.js'
+import { isPin, mapFeedEntry } from './map/feed-entry.js'
 import { mapPost } from './map/post.js'
 import { isProvenVisible } from './no-unauthenticated.js'
 import { LOGGED_OUT_PREFS, labelDefsFromServices, moderate, type LabelDefs } from './moderation.js'
@@ -220,7 +220,7 @@ const PROFILE_PAGE_SIZE = 20
 const AUTHOR_FILTER = { posts: 'posts_no_replies', replies: 'posts_with_replies', media: 'posts_with_media' } as const
 
 export type SignedOutProfile =
-  | { kind: 'ok'; account: Account; statuses: Status[]; nextCursor: string | null }
+  | { kind: 'ok'; account: Account; statuses: Status[]; pinned: Status[]; nextCursor: string | null }
   | { kind: 'hidden' }
 
 /** A profile and its first page (or the page at `cursor`), signed out. */
@@ -240,13 +240,21 @@ export async function signedOutProfilePage(
     bluesky: { ...mapped.bluesky!, moderation: moderate({ kind: 'profile', view }, undefined, LOGGED_OUT_PREFS, defs) },
   })
   const feed = await src.xrpc<{ feed: FeedViewPost[]; cursor?: string }>('app.bsky.feed.getAuthorFeed', {
-    actor, filter: AUTHOR_FILTER[opts.tab], includePins: 'false', limit: String(PROFILE_PAGE_SIZE), cursor: opts.cursor,
+    actor, filter: AUTHOR_FILTER[opts.tab], includePins: String(opts.tab === 'posts' && !opts.cursor), limit: String(PROFILE_PAGE_SIZE), cursor: opts.cursor,
   }, 'authorFeed')
   const ctx = context(defs)
-  const statuses = each(feed.feed, (e) => src.clean.status(signedOutStatus(mapFeedEntry(guardFeedEntry(e), ctx))))
+  const pinned: Status[] = []
+  // The split is in the guarded step: a bad item costs itself only.
+  const all = each(feed.feed, (e) => {
+    const status = src.clean.status(signedOutStatus(mapFeedEntry(guardFeedEntry(e), ctx)))
+    if (isPin(e)) pinned.push(status)
+    return status
+  })
+  const pinnedIds = new Set(pinned.map((s) => s.id))
+  const statuses = all.filter((s) => !pinnedIds.has(s.id))
   // An empty AppView page ends the list, even with a cursor (as in the client).
   const nextCursor = feed.feed.length > 0 ? feed.cursor ?? null : null
-  return { kind: 'ok', account, statuses, nextCursor }
+  return { kind: 'ok', account, statuses, pinned, nextCursor }
 }
 
 export type SignedOutFollows =
