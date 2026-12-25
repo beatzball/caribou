@@ -48,6 +48,16 @@ describe('trailPrints', () => {
   })
 })
 
+it('oldest first, the prints go the other way', () => {
+  const list = every(60, 10)
+  const prints = trailPrints([...list].reverse(), TRAIL_MAX, true)
+  expect(prints.map((p) => p.count)).toEqual([5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 1])
+  expect(prints.map((p) => p.index).slice(0, 3)).toEqual([0, 5, 11])
+  const y = trailPlaces(prints, 0, 100, 5)
+  expect([y[0], y[10]]).toEqual([0, 100])
+  expect(y).toEqual([...y].sort((a, b) => a - b))
+})
+
 describe('trailPlaces', () => {
   const places = (minutesAgo: number[], gap = 10) => trailPlaces(trailPrints(posts(minutesAgo), 99), 0, 100, gap)
   it('shows true time', () => { expect(places([0, 50, 100])).toEqual([0, 50, 100]) })

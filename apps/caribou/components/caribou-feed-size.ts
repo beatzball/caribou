@@ -8,13 +8,13 @@ const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : m
 export const SINCE = { end: 'since you last caught up', first: 'since your first visit', today: 'today' } as const
 
 /** The title and the line under it. */
-export function sizeText({ kind, posts, people, minutes, since, long }: FeedSize): [title: string, detail: string] {
+export function sizeText({ kind, posts, people, minutes, since, long }: FeedSize, oldest = false): [title: string, detail: string] {
   if (kind === 'first') {
     return ['From here on, Home has an end', 'Caribou remembers up to where you read. Next time, Home tells you how much is new and stops there.']
   }
   const title = `${many(posts, 'post', 'posts')} ${SINCE[since]}`
   // Not "more than": what is not read yet can all be old, or hidden.
-  if (kind === 'more') return [`At least ${title}`, long ? 'That is a lot to read.' : '']
+  if (kind === 'more') return [`At least ${title}`, long ? `That is a lot to read${oldest ? ', so the newest are first' : ''}.` : '']
   const time = minutes < 1 ? 'less than a minute' : `about ${many(minutes, 'minute', 'minutes')}`
   return [title, `From ${many(people, 'person', 'people')}, ${time}.`]
 }
@@ -23,7 +23,8 @@ export function sizeText({ kind, posts, people, minutes, since, long }: FeedSize
 const ROOM = [`At least ${HOME_LIMIT} posts since you last caught up`, `From ${HOME_LIMIT} people, about 100 minutes.`] as const
 
 // The line on top of Home: how much there is to read (README, "Home ends").
-// "Start from today" sends `start-from-today`.
+// "Start from today" sends `start-from-today`, "Oldest first" sends
+// `oldest-first` with the new state.
 @customElement('caribou-feed-size')
 export class CaribouFeedSize extends LitElement {
   static override styles = css`
@@ -35,22 +36,30 @@ export class CaribouFeedSize extends LitElement {
     /* Holds the room of the longest text while the posts are counted, so
        the posts below do not move when the number comes. */
     [data-room]::before { content: attr(data-room) / ''; visibility: hidden; }
-    caribou-button { margin-block-start: var(--space-3); --caribou-button-size: 44px; }
+    .choices { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-3); }
+    caribou-button { --caribou-button-size: 44px; }
   `
 
   @property({ attribute: false }) size: FeedSize | null = null
   @property({ type: Boolean }) offer = false
+  @property({ type: Boolean }) oldest = false
 
   private onToday = () => { this.dispatchEvent(new CustomEvent('start-from-today', { bubbles: true, composed: true })) }
 
+  private onOldest = () => { this.dispatchEvent(new CustomEvent('oldest-first', { bubbles: true, composed: true, detail: !this.oldest })) }
+
   override render() {
     if (!this.size) return nothing
-    const [title, detail] = sizeText(this.size)
+    const [title, detail] = sizeText(this.size, this.oldest)
     const room = this.offer && this.size.kind !== 'first'
     return html`<div>
       <h2 data-room=${room ? ROOM[0] : nothing}><span>${title}</span></h2>
       <p data-room=${room ? ROOM[1] : nothing}><span>${detail}</span></p>
-      ${this.offer ? html`<caribou-button data-action="start-from-today" @click=${this.onToday}>Start from today</caribou-button>` : nothing}
+      <div class="choices">
+        ${this.size.kind !== 'first' ? html`<caribou-button data-action="oldest-first" pressed=${this.oldest ? 'true' : 'false'}
+          @click=${this.onOldest}>Oldest first</caribou-button>` : nothing}
+        ${this.offer ? html`<caribou-button data-action="start-from-today" @click=${this.onToday}>Start from today</caribou-button>` : nothing}
+      </div>
     </div>`
   }
 }
