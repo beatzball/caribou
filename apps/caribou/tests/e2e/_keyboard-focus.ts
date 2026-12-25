@@ -81,21 +81,25 @@ export async function phoneFocus(page: Page, browserName: string, theme: string,
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   await page.locator('litro-outlet').focus()
   let reached = 0
+  const measure = () => page.locator('caribou-timeline').evaluate((tl) => {
+    let active = document.activeElement
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+    if (!active || !tl.shadowRoot?.contains(tl.shadowRoot.activeElement)) return null
+    const rect = active.getBoundingClientRect()
+    const bar = tl.closest('caribou-app-shell')!.shadowRoot!.querySelector('caribou-nav-rail')!
+      .shadowRoot!.querySelector('nav')!.getBoundingClientRect()
+    return { top: rect.top, bottom: rect.bottom, bar: bar.top, tag: active.localName }
+  })
   for (let i = 0; i < 110; i++) {
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
-    const result = await page.locator('caribou-timeline').evaluate((tl) => {
-      let active = document.activeElement
-      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
-      if (!active || !tl.shadowRoot?.contains(tl.shadowRoot.activeElement)) return null
-      const rect = active.getBoundingClientRect()
-      const bar = tl.closest('caribou-app-shell')!.shadowRoot!.querySelector('caribou-nav-rail')!
-        .shadowRoot!.querySelector('nav')!.getBoundingClientRect()
-      return { top: rect.top, bottom: rect.bottom, bar: bar.top, tag: active.localName }
-    })
-    if (!result) continue
+    if (!await measure()) continue
     reached++
-    expect(result.top, JSON.stringify(result)).toBeLessThan(result.bar)
-    expect(result.bottom, JSON.stringify(result)).toBeGreaterThan(0)
+    // The browser may scroll to the focused element a frame after the key.
+    await expect(async () => {
+      const result = (await measure())!
+      expect(result.top, JSON.stringify(result)).toBeLessThan(result.bar)
+      expect(result.bottom, JSON.stringify(result)).toBeGreaterThan(0)
+    }).toPass({ timeout: 2000, intervals: [50] })
   }
   expect(reached).toBeGreaterThan(40)
 }

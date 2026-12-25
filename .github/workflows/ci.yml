@@ -93,9 +93,13 @@ jobs:
     if: ${{ !(github.head_ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository) }}
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-latest
-    # Shard jobs on Nov 26 2026, setup included (under 1 min): firefox 5.6
-    # and 7.2 min, webkit 4.7-6.5, chromium 4.3-5.0, mobile-webkit 3.0.
-    # The slowest is under 50% of the timeout.
+    # Shard jobs on Dec 25 2026, setup included (under 1 min): the first of
+    # two firefox shards 6.3-9.2 min, so firefox got a third; webkit 4.2-7.4,
+    # chromium 4.1-5.9, mobile-webkit 3.1-4.5.
+    #
+    # Two workers per job were tried the same day. They cut a job by about
+    # 15%, and tests that share the machine began to fail. One more shard
+    # saves more, so CI stays at one worker.
     timeout-minutes: 15
     needs: playwright-version
     strategy:
@@ -105,8 +109,9 @@ jobs:
         include:
           - { project: chromium, shard: 1, shards: 2 }
           - { project: chromium, shard: 2, shards: 2 }
-          - { project: firefox, shard: 1, shards: 2 }
-          - { project: firefox, shard: 2, shards: 2 }
+          - { project: firefox, shard: 1, shards: 3 }
+          - { project: firefox, shard: 2, shards: 3 }
+          - { project: firefox, shard: 3, shards: 3 }
           - { project: webkit, shard: 1, shards: 3 }
           - { project: webkit, shard: 2, shards: 3 }
           - { project: webkit, shard: 3, shards: 3 }
