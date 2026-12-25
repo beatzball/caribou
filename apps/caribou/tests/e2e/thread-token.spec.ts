@@ -250,7 +250,7 @@ test('signed in: a private post opened from Home, then Back and Forward; once de
   await settled(page)
   // Gone on a full page load.
   await page.evaluate(() => { (window as unknown as { samePage: boolean }).samePage = true })
-  await page.locator('caribou-status-card').filter({ hasText: 'for followers only' }).locator('.status-content').click()
+  await page.locator('caribou-status-card').filter({ hasText: 'for followers only' }).locator('.permalink time').click()
   await expect(page).toHaveURL(new RegExp(`${PRIVATE}`))
   await expect(cards(page)).toHaveCount(2)
   await expect(cards(page).nth(0)).toContainText('for followers only')
@@ -290,15 +290,15 @@ test('a second account on the same server: only the active account\'s token is u
   expect(reads.every((a) => a.token === 'Bearer TOKEN2')).toBe(true)
 })
 
-test('an expired token: no private post, and no endless Loading…', async ({ page, context }) => {
+test('an expired token: the session ends at the front page, with no error page or Loading… left', async ({ page, context }) => {
   await withInstance(context)
   await signIn(page)
-  await homeServer(page, { expired: true })
+  const asked = await homeServer(page, { expired: true })
   await page.goto(`${base}${PRIVATE}`)
-  await settled(page)
-  await expect(page.getByRole('alert').filter({ hasText: 'post' }).first()).toBeVisible()
-  await expect(page.getByText('Loading…')).toHaveCount(0)
-  await expect(page.getByText('for followers only')).toHaveCount(0)
+  await expect(page).toHaveURL(`${base}/`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.locator('caribou-thread')).toHaveCount(0)
+  expect(asked.some((a) => a.token === 'Bearer TOKEN')).toBe(true)
 })
 
 test('signed in: Retry of a failed reply read brings the replies, and keeps the post', async ({ page, context }) => {

@@ -115,7 +115,7 @@ describe('the author marker for the tab title follows the live decision', () => 
     return { ...s, account: { ...s.account, bluesky: { ...s.account.bluesky!, moderation: bluesky!.moderation! } } }
   }
   const clean = () => read(post())
-  const covered = () => read(post({ labels: [label('porn', ALICE)] }))
+  const covered = () => read(post({ labels: [label('!warn', BSKY_LABELER)] }))
 
   it('uncovered after the thread was read: the name is allowed', async () => {
     signIn(WARN)
