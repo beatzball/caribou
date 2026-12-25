@@ -127,10 +127,9 @@ head: there they compete with the posts and with the forward from `/` (issue
 **A deploy must not strand a browser on the old build.** Vite names every
 chunk under `/_litro/assets/` by its hash, and those are cached for a year;
 the entry `/_litro/app.js` keeps its name and is served `no-cache`. The page
-loads it as `app.js?v=<hash of app.js>` (`server/lib/app-entry.ts`, through
-the `appScriptUrl` option the litro patch adds), so a browser that kept an
-old entry never meets it again. That only works while no chunk imports
-`app.js`: `vite.config.ts` keeps lit-html and Vite's preload helper out of it.
+loads it as `app.js?v=<hash of app.js>` (Litro does this), so a browser that
+kept an old entry never meets it again. That only works while no chunk imports
+`app.js`: `litroEntryPlugin()` in `vite.config.ts` keeps shared code out of it.
 A tab that stays open across a deploy loads the target URL in full when a
 page chunk fails to load (`components/_stale-build.ts`). Not once the page
 is leaving: WebKit and Firefox fail a dynamic import still loading when the
