@@ -64,6 +64,69 @@ describe('createThreadStore', () => {
     expect(store.context.value.status).toBe('ready')
   })
 
+  it('publishes the post as soon as it is ready, before the replies', async () => {
+    let sendContext!: (v: { ancestors: Status[]; descendants: Status[] }) => void
+    const client = {
+      fetchStatus: async () => FOCUSED,
+      fetchThread: () => new Promise((r) => { sendContext = r }),
+    } as unknown as CaribouClient
+    const store = createThreadStore(client, '300', {})
+    const done = store.load()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(store.focused.value.status).toBe('ready')
+    expect(store.context.value.status).toBe('loading')
+    sendContext({ ancestors: ANC, descendants: DESC })
+    await done
+    expect(store.context.value.status).toBe('ready')
+  })
+
+  it('load() after a failure asks only for the part that failed', async () => {
+    const fetchStatus = vi.fn(async () => FOCUSED)
+    const fetchThread = vi.fn(async () => ({ ancestors: ANC, descendants: DESC }))
+    fetchThread.mockRejectedValueOnce(new Error('boom'))
+    const store = createThreadStore({ fetchStatus, fetchThread } as unknown as CaribouClient, '300', {})
+    await store.load()
+    expect([store.focused.value.status, store.context.value.status]).toEqual(['ready', 'error'])
+    await store.load()
+    expect(store.context.value.status).toBe('ready')
+    expect(fetchStatus).toHaveBeenCalledTimes(1)
+    expect(fetchThread).toHaveBeenCalledTimes(2)
+  })
+
+  it('a retry of a failed post does not wait for replies still on their way', async () => {
+    const fetchStatus = vi.fn(async () => FOCUSED)
+    fetchStatus.mockRejectedValueOnce(new Error('boom'))
+    const fetchThread = vi.fn(() => new Promise<never>(() => {}))
+    const store = createThreadStore({ fetchStatus, fetchThread } as unknown as CaribouClient, '300', {})
+    void store.load()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(store.focused.value.status).toBe('error')
+    void store.load()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(store.focused.value.status).toBe('ready')
+    expect(fetchThread).toHaveBeenCalledTimes(1)
+  })
+
+  it('two loads at once share one request', async () => {
+    const fetchStatus = vi.fn(async () => FOCUSED)
+    const fetchThread = vi.fn(async () => ({ ancestors: ANC, descendants: DESC }))
+    const store = createThreadStore({ fetchStatus, fetchThread } as unknown as CaribouClient, '300', {})
+    await Promise.all([store.load(), store.load()])
+    expect(fetchStatus).toHaveBeenCalledTimes(1)
+    expect(fetchThread).toHaveBeenCalledTimes(1)
+  })
+
+  it('a late failure does not replace a thread that the page offered meanwhile', async () => {
+    let fail!: (e: Error) => void
+    const late = () => new Promise<never>((_, rej) => { const f = fail; fail = (e) => { f?.(e); rej(e) } })
+    const store = createThreadStore({ fetchStatus: late, fetchThread: late } as unknown as CaribouClient, '300', {})
+    const done = store.load()
+    store.offer({ focused: FOCUSED, ancestors: ANC, descendants: DESC })
+    fail(new Error('boom'))
+    await done
+    expect([store.focused.value.status, store.context.value.status]).toEqual(['ready', 'ready'])
+  })
+
   it('_testOnlySetDescendants injects descendants into the context signal', () => {
     const store = createThreadStore({} as unknown as CaribouClient, '300', {
       initial: { focused: FOCUSED, ancestors: ANC, descendants: [] },

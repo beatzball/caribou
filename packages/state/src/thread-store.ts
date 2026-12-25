@@ -1,6 +1,6 @@
-import { batch, signal, type ReadonlySignal } from '@preact/signals-core'
+import { batch, signal, type ReadonlySignal, type Signal } from '@preact/signals-core'
 import type { CaribouClient, CaribouError, Status } from '@beatzball/caribou-mastodon-client'
-import { cacheStatus, mergeStatus, readSource } from './caches.js'
+import { cacheStatus, mergeStatus, readSource, type CopySource } from './caches.js'
 
 export type AsyncState<T> =
   | { status: 'idle' }
@@ -16,6 +16,10 @@ export interface ThreadContext {
 export interface ThreadStore {
   focused: ReadonlySignal<AsyncState<Status>>
   context: ReadonlySignal<AsyncState<ThreadContext>>
+  /**
+   * Asks for the post and its context, each published as soon as it is
+   * ready. After a failure, a second call asks only for what is not ready.
+   */
   load(): Promise<void>
   /**
    * Takes a fresh copy of the thread fetched by another route (the page's
@@ -63,32 +67,35 @@ export function createThreadStore(
     }
   }
 
-  async function load() {
-    if (focused.value.status === 'ready' && context.value.status === 'ready') return
-
-    if (focused.value.status !== 'ready') focused.value = { status: 'loading' }
-    if (context.value.status !== 'ready') context.value = { status: 'loading' }
-
-    const source = readSource(client.userKey)
-    const [focusedResult, contextResult] = await Promise.allSettled([
-      client.fetchStatus(statusId),
-      client.fetchThread(statusId),
-    ])
-
-    if (focusedResult.status === 'fulfilled') {
-      cacheStatus(focusedResult.value, source)
-      focused.value = { status: 'ready', data: focusedResult.value }
-    } else {
-      focused.value = { status: 'error', error: focusedResult.reason as CaribouError }
+  // One half of the thread: published as soon as it is here. A half that is
+  // ready is not asked for again, and one on its way is shared, so a retry
+  // of the half that failed does not wait for the other.
+  function partLoader<T>(part: Signal<AsyncState<T>>, fetch: () => Promise<T>, cache: (data: T, source: CopySource) => void) {
+    let running: Promise<void> | null = null
+    async function run() {
+      part.value = { status: 'loading' }
+      const source = readSource(client.userKey)
+      try {
+        const data = await fetch()
+        batch(() => {
+          cache(data, source)
+          part.value = { status: 'ready', data }
+        })
+      } catch (err) {
+        // `offer` may have filled this half meanwhile; a late failure keeps it.
+        if (part.peek().status !== 'ready') part.value = { status: 'error', error: err as CaribouError }
+      }
     }
+    return () => part.peek().status === 'ready' ? Promise.resolve() : (running ??= run().finally(() => { running = null }))
+  }
 
-    if (contextResult.status === 'fulfilled') {
-      for (const s of contextResult.value.ancestors) cacheStatus(s, source)
-      for (const s of contextResult.value.descendants) cacheStatus(s, source)
-      context.value = { status: 'ready', data: contextResult.value }
-    } else {
-      context.value = { status: 'error', error: contextResult.reason as CaribouError }
-    }
+  const loadFocused = partLoader(focused, () => client.fetchStatus(statusId), (s, source) => { cacheStatus(s, source) })
+  const loadContext = partLoader(context, () => client.fetchThread(statusId), ({ ancestors, descendants }, source) => {
+    for (const s of [...ancestors, ...descendants]) cacheStatus(s, source)
+  })
+
+  async function load(): Promise<void> {
+    await Promise.all([loadFocused(), loadContext()])
   }
 
   function offer(fresh: ThreadContext & { focused: Status }) {

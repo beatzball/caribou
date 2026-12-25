@@ -190,7 +190,9 @@ both networks. These add to them:
   bookmarks check with an empty page, so bookmarks never fill the
   new-posts banner.
 - `createThreadStore(client, statusId, opts)` — focused status + ancestors
-  + descendants, fetched in parallel via `Promise.allSettled`.
+  + descendants, fetched in parallel. Each half is published as soon as it
+  is ready and fails on its own; `load()` after a failure asks only for the
+  half that is not ready.
 - `createProfileStore(accountId, tab, opts)` — `posts` / `replies` / `media`
   with `loadMore` cursor.
 - `createAccountCache(clientSource)` — handle → Account memo with
