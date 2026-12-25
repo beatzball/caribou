@@ -22,7 +22,7 @@ const SCRIPT = `(function(){var t='dark';
 try{var k=JSON.parse(localStorage.getItem('caribou.activeUserKey')||'null');
 var u=JSON.parse(localStorage.getItem('caribou.users')||'[]');var f=false;
 if(typeof k==='string'&&Array.isArray(u)){var p=k.split('@');
-if(p.length===2&&p[0]&&p[1])for(var i=0;i<u.length;i++){if(Array.isArray(u[i])&&u[i][0]===k)f=true;}}
+if(p.length===2&&p[0]&&p[1])for(var i=0;i<u.length;i++){if(Array.isArray(u[i])&&u[i][0]===k&&u[i][1]&&typeof u[i][1]==='object')f=true;}}
 if(f){var s=JSON.parse(localStorage.getItem('caribou.prefs.'+k)||'null');
 if(s&&typeof s==='object'&&!Array.isArray(s)&&(s.theme==='light'||s.theme==='system'))t=s.theme;}
 if(t==='system')t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';

@@ -285,6 +285,16 @@ describe('every accent is clearly another color', () => {
   })
 })
 
+// Error text shows on all three, such as the sign-in error banner on --bg-2 (#339).
+describe('--danger text reaches 4.5:1 on every surface', () => {
+  it.each(['dark', 'light'] as const)('%s theme', (theme) => {
+    const t = THEMES[theme]
+    for (const s of SURFACES) {
+      expect(contrast(rgb(t['--danger']!), rgb(t[s]!)), s).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
+
 // ---- Applying and storing ---------------------------------------------------
 
 describe('applyAccent', () => {

@@ -372,8 +372,12 @@ function readStoredUsers(): Map<UserKey, UserSession> | null {
     // Older entries can lack `userKey` or `generation`; a failure event needs
     // both to find its session again. Take the key from the map key and the
     // generation from the token: a new sign-in has a new token.
-    for (const [k, v] of entries as [UserKey, UserSession][]) {
-      if (!isUserKey(k)) continue
+    // A damaged entry is skipped, so it does not take the others with it. The
+    // head scripts of the app skip the same ones (#340).
+    for (const entry of entries as unknown[]) {
+      if (!Array.isArray(entry)) continue
+      const [k, v] = entry as [UserKey, UserSession | null | undefined]
+      if (!isUserKey(k) || !v || typeof v !== 'object') continue
       const generation = typeof v.generation === 'string' && v.generation !== ''
         ? v.generation
         : typeof v.token === 'string' && v.token !== '' ? v.token : newGeneration()

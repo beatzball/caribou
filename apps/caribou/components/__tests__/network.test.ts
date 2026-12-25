@@ -34,6 +34,13 @@ const CASES: Array<[string, Store | null, 'mastodon' | 'bluesky' | null]> = [
   ['broken active key', { ...stored(BSKY, [bsky]), 'caribou.activeUserKey': '{' }, null],
   ['users not a list', { ...stored(BSKY, [bsky]), 'caribou.users': '{}' }, null],
   ['broken users JSON', { ...stored(BSKY, [bsky]), 'caribou.users': '[' }, null],
+  // A damaged entry is skipped; the good ones stay (#340).
+  ['a null entry beside the active account', stored(MASTO, [null, masto()]), 'mastodon'],
+  ['an entry that is not a list', stored(BSKY, ['x', 7, {}, bsky]), 'bluesky'],
+  ['the active account has a null session', stored(MASTO, [[MASTO, null], bsky]), null],
+  ['the active account has no session', stored(MASTO, [[MASTO]]), null],
+  ['the active account has a text session', stored(MASTO, [[MASTO, 'x']]), null],
+  ['the key twice, the last one damaged', stored(BSKY, [bsky, [BSKY, null]]), 'bluesky'],
   ['storage blocked', null, null],
 ]
 
