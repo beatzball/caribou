@@ -20,9 +20,10 @@ export const TTL = {
  * An upstream answer that was not 2xx. The message is the same as before
  * (`upstream <status> <url>`); `status` and `retryAfter` (the raw
  * `Retry-After` header, or null) let a caller tell a 429 from the rest.
+ * `needsToken`: a 422 to a feed read (`cachedFetch`, `feed`).
  */
 export class UpstreamError extends Error {
-  constructor(readonly status: number, readonly retryAfter: string | null, url: string) {
+  constructor(readonly status: number, readonly retryAfter: string | null, url: string, readonly needsToken = false) {
     super(`upstream ${status} ${url}`)
     this.name = 'UpstreamError'
   }
@@ -36,6 +37,14 @@ export function isRefusal(err: unknown): boolean {
   return err instanceof UpstreamError && (err.status === 401 || err.status === 403)
 }
 
+/**
+ * A refusal of a feed (/local, /public, a tag): a 401, a 403, or the 422
+ * that asks for a token. Only for feeds: other pages read `isRefusal`.
+ */
+export function isFeedRefusal(err: unknown): boolean {
+  return isRefusal(err) || (err instanceof UpstreamError && err.needsToken)
+}
+
 const lru = new LRUCache<string, { value: unknown; expiresAt: number }>({ max: 5_000 })
 const inflight = new Map<string, Promise<unknown>>()
 // A refusal is kept this long, by URL (host and path): a host that refused
@@ -46,9 +55,12 @@ const refusals = new LRUCache<string, { error: UpstreamError; expiresAt: number 
 /**
  * The JSON at `url`, kept for `ttlMs`. The host is checked before any
  * connection (`fetchUpstream`). `fixedHost` is for a host that the operator
- * set, never for one that a visitor can name.
+ * set, never for one that a visitor can name. `feed` is for a public feed:
+ * Mastodon answers one with a 422 when its admin turned off reading without
+ * an account. The text that says so is not read (`ssrf-guard.ts` drops the
+ * body of an error), so the read itself says what its 422 means.
  */
-export async function cachedFetch<T>(url: string, ttlMs: number, opts: { fixedHost?: boolean } = {}): Promise<T> {
+export async function cachedFetch<T>(url: string, ttlMs: number, opts: { fixedHost?: boolean; feed?: boolean } = {}): Promise<T> {
   const now = Date.now()
   const cached = lru.get(url)
   if (cached && cached.expiresAt > now) return cached.value as T
@@ -64,8 +76,8 @@ export async function cachedFetch<T>(url: string, ttlMs: number, opts: { fixedHo
       // Never cached: an error or a 429 is asked again next time. Only a
       // refusal is kept, for REFUSAL_TTL_MS.
       if (!res.ok) {
-        const error = new UpstreamError(res.status, res.retryAfter, url)
-        if (isRefusal(error)) refusals.set(url, { error, expiresAt: Date.now() + REFUSAL_TTL_MS })
+        const error = new UpstreamError(res.status, res.retryAfter, url, opts.feed === true && res.status === 422)
+        if (isFeedRefusal(error)) refusals.set(url, { error, expiresAt: Date.now() + REFUSAL_TTL_MS })
         throw error
       }
       const value = parseJson<T>(res.body)

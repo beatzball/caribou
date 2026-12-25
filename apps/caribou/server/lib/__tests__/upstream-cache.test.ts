@@ -118,6 +118,34 @@ describe('cachedFetch', () => {
       clock.mockRestore()
     })
 
+    // #352: Mastodon's answer for a feed that needs a token.
+    it('a 422 to a feed read is a feed refusal, and is kept', async () => {
+      const mod = await import('../upstream-cache.js')
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => answer(422))
+      const err = await cachedFetch('https://refuses.example.com/feed', TTL.PUBLIC_TIMELINE, { feed: true }).catch((e: unknown) => e)
+      expect(mod.isFeedRefusal(err)).toBe(true)
+      expect(mod.isRefusal(err)).toBe(false)
+      await expect(cachedFetch('https://refuses.example.com/feed', TTL.PUBLIC_TIMELINE, { feed: true })).rejects.toBe(err)
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      fetchSpy.mockRestore()
+    })
+
+    it('a 422 to any other read is no refusal, and is asked again at once', async () => {
+      const mod = await import('../upstream-cache.js')
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => answer(422))
+      const err = await cachedFetch('https://e.com/invalid', TTL.PUBLIC_TIMELINE).catch((e: unknown) => e)
+      expect(mod.isFeedRefusal(err)).toBe(false)
+      await expect(cachedFetch('https://e.com/invalid', TTL.PUBLIC_TIMELINE)).rejects.toMatchObject({ status: 422 })
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+      fetchSpy.mockRestore()
+    })
+
+    it.each([401, 403])('a %i is a feed refusal too; a 500 is not', async (status) => {
+      const { isFeedRefusal, UpstreamError } = await import('../upstream-cache.js')
+      expect(isFeedRefusal(new UpstreamError(status, null, 'https://e.com'))).toBe(true)
+      expect(isFeedRefusal(new UpstreamError(500, null, 'https://e.com'))).toBe(false)
+    })
+
     it.each([404, 429, 500])('a %i is asked again at once', async (status) => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => answer(status))
       const url = `https://e.com/again${status}`

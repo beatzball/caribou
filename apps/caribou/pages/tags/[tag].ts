@@ -10,6 +10,7 @@ import { shellInfo } from '../../server/lib/shell-info.js'
 import { fetchTagTimeline } from '../../server/lib/mastodon-public.js'
 import { getStorage } from '../../server/lib/storage.js'
 import { pageError } from '../../server/lib/page-error.js'
+import { isFeedRefusal } from '../../server/lib/upstream-cache.js'
 import type { TimelinePageData, ShellInfo } from '../../server/lib/page-data-types.js'
 import '../../components/caribou-app-shell.js'
 import '../../components/caribou-timeline.js'
@@ -17,6 +18,7 @@ import type { TimelineInitial } from '../../components/caribou-timeline.js'
 import '../../components/caribou-tag-header.js'
 import '../../components/caribou-auth-required.js'
 import '../../components/caribou-bluesky-tag.js'
+import { RefusedFeed, refusedFeedNotice, refusedFeedStyles } from '../../components/_refused-feed.js'
 import { enterWithCache } from '../../components/_page-cache.js'
 import { blueskyTagRedirect, parseTagParam, tagPath } from '../../components/_tag-path.js'
 
@@ -64,15 +66,16 @@ export const pageData = definePageData<TagPageData>(async (event) => {
     const nextCursor = statuses.length > 0 ? statuses[statuses.length - 1]!.id : null
     return { kind: 'ok', statuses, nextCursor, shell, tag }
   } catch (err) {
+    if (isFeedRefusal(err)) return { kind: 'refused', shell, tag }
     return { ...pageError('/tags/:tag', resolution.instance, err), shell, tag }
   }
 })
 
 @customElement('page-tags-tag')
 export class TagPage extends LitroPage {
-  static override styles = [pageReset, css`
+  static override styles = [pageReset, refusedFeedStyles, css`
     article { padding: var(--space-4); color: var(--fg-muted); }
-    litro-link { color: var(--accent); text-decoration-line: underline; }
+    a, litro-link { color: var(--accent); text-decoration-line: underline; }
   `]
 
   // True after mount while an account is active. The server knew no
@@ -92,6 +95,7 @@ export class TagPage extends LitroPage {
   // address and the body agree (#251). New page data starts over.
   @state() private routed = false
   private network: string | null = null
+  private refused = new RefusedFeed(this)
 
   // A Bluesky reader on the Mastodon tag page gets the Bluesky one (README,
   // "Bluesky search and hashtag page"). The Mastodon timeline is shown only
@@ -175,11 +179,25 @@ export class TagPage extends LitroPage {
         </caribou-app-shell>
       `
     }
+    if (data.kind === 'refused') {
+      const reader = this.refused.reader
+      return html`
+        <caribou-app-shell instance=${reader ?? inst}>
+          <div>
+            <caribou-tag-header name=${data.tag}></caribou-tag-header>
+            ${reader
+              ? html`<caribou-timeline kind="hashtag" tag=${data.tag}></caribou-timeline>`
+              : refusedFeedNotice(inst, reader)}
+          </div>
+        </caribou-app-shell>
+      `
+    }
     if (data.kind === 'error') {
+      // A plain link, so it loads the page again (see local.ts).
       return html`
         <caribou-app-shell instance=${inst}>
           <article role="alert">
-            Couldn't load #${data.tag}. <litro-link href=${tagPath(data.tag)}>Retry</litro-link>
+            Couldn't load #${data.tag}. <a href=${tagPath(data.tag)}>Retry</a>
           </article>
         </caribou-app-shell>
       `

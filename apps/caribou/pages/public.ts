@@ -9,10 +9,12 @@ import { shellInfo } from '../server/lib/shell-info.js'
 import { fetchPublicTimeline } from '../server/lib/mastodon-public.js'
 import { getStorage } from '../server/lib/storage.js'
 import { pageError } from '../server/lib/page-error.js'
+import { isFeedRefusal } from '../server/lib/upstream-cache.js'
 import type { TimelinePageData, ShellInfo } from '../server/lib/page-data-types.js'
 import '../components/caribou-app-shell.js'
 import '../components/caribou-timeline.js'
 import '../components/caribou-auth-required.js'
+import { RefusedFeed, refusedFeedNotice, refusedFeedStyles } from '../components/_refused-feed.js'
 import { enterWithCache } from '../components/_page-cache.js'
 import { settleSplash } from '../components/_splash.js'
 
@@ -36,16 +38,19 @@ export const pageData = definePageData<PublicPageData>(async (event) => {
     const nextCursor = statuses.length > 0 ? statuses[statuses.length - 1]!.id : null
     return { kind: 'ok', statuses, nextCursor, shell }
   } catch (err) {
+    if (isFeedRefusal(err)) return { kind: 'refused', shell }
     return { ...pageError('/public', resolution.instance, err), shell }
   }
 })
 
 @customElement('page-public')
 export class PublicPage extends LitroPage {
-  static override styles = [pageReset, readingHeading, css`
+  static override styles = [pageReset, readingHeading, refusedFeedStyles, css`
     article { padding: var(--space-4); color: var(--fg-muted); }
-    litro-link { color: var(--accent); text-decoration-line: underline; }
+    a, litro-link { color: var(--accent); text-decoration-line: underline; }
   `]
+
+  private refused = new RefusedFeed(this)
 
   // A revisit paints from the last copy at once, and the fresh page data
   // that follows only fills the new-posts banner (`enterWithCache`).
@@ -77,12 +82,23 @@ export class PublicPage extends LitroPage {
       `
     }
     if (data.kind === 'error') {
+      // Retry is a plain link: the router does nothing for a link to the
+      // address it is already on, and a full load asks the server again.
       return html`
         <caribou-app-shell instance=${inst}>
           <h1 class="reading-heading">Public</h1>
           <article role="alert">
-            Couldn't load /public. <litro-link href="/public">Retry</litro-link>
+            Couldn't load /public. <a href="/public">Retry</a>
           </article>
+        </caribou-app-shell>
+      `
+    }
+    if (data.kind === 'refused') {
+      const reader = this.refused.reader
+      return html`
+        <caribou-app-shell instance=${reader ?? inst}>
+          <h1 class="reading-heading">Public</h1>
+          ${reader ? html`<caribou-timeline kind="public"></caribou-timeline>` : refusedFeedNotice(inst, reader)}
         </caribou-app-shell>
       `
     }
