@@ -36,7 +36,7 @@ const PLATFORMS: ReadonlyArray<readonly [RegExp, string]> = [
   [/iPhone|iPod/, 'iPhone; CPU iPhone OS like Mac OS X'],
   [/iPad/, 'iPad; CPU OS like Mac OS X'],
   // Firefox on a phone says so only here.
-  [/Android[^)]*Mobile/, 'Android 10; Mobile'],
+  [/Android[^)]*Mobile/, 'Android 10; Mobile; rv'],
   [/Android/, 'Linux; Android 10'],
   [/CrOS/, 'X11; CrOS'],
   [/Windows/, 'Windows NT 10.0; Win64; x64'],
