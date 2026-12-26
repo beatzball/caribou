@@ -21,7 +21,7 @@ test('landing page shows the heading and the sign-in form', async ({ page }) => 
 test('privacy page shows its text inside the shell, with real links', async ({ page }) => {
   await page.goto('/privacy')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy')
-  await expect(page.getByText(/does not count\s+visits/)).toBeVisible()
+  await expect(page.getByText(/does not count visits/)).toBeVisible()
   await expect(page.getByText(/Some things stay.+Bluesky, a short list/s)).toBeVisible()
   await expect(page.getByText(/sends the\s+first link to Bluesky/)).toBeVisible()
   await expect(page.getByText(/list of authorized apps/)).toBeVisible()

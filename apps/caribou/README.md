@@ -2665,6 +2665,28 @@ The rules, in order. Each one has a test in
     each phase (TXT, then the address lookup, then each connection), so no
     phase starts after the deadline.
 
+## Counting visits
+
+Off unless `UMAMI_URL` and `UMAMI_WEBSITE_ID` are set (docs/deploy.md). Umami's
+own script never runs on a page: it would send each address, and an address
+here names a person, a post or a search.
+
+1. **What the browser sends.** `POST /api/visit` with the kind of page, and on
+   the first page the kind of place the reader came from. Both are words from
+   the lists in `components/_visit-kinds.ts`. The server refuses any other.
+2. **What Umami gets** (`umamiEvent`): those words, the IP address without its
+   last part (for the country), the user agent (Umami saves the browser, the
+   system and the device), and a code for the visitor.
+3. **The code** is an HMAC of the full IP address and the user agent. Its
+   secret is in storage (`visits:secret`) and is replaced each calendar month,
+   UTC. So one person counts once in a month, as long as their connection and
+   browser stay the same.
+4. **Not counted:** a reader who turned it off (`caribou.visits` is `off`), a
+   browser that sends Do Not Track or Global Privacy Control, one that blocks
+   storage, one that a program drives, sign-in steps and unknown addresses.
+5. **The words must stay true.** A change here also changes `pages/privacy.ts`
+   and `caribou-visit-note.ts`.
+
 ## Security headers
 
 `server/lib/security-headers.ts` has the values.

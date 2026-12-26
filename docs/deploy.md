@@ -247,6 +247,21 @@ runtime; changing one needs a restart, not a new image.
 
 `BLUESKY_SSR=0` also takes the Bluesky posts off the front page.
 
+## App env vars for counting visits
+
+Both unset: Caribou counts nothing, and the privacy page says so. Both set: it
+counts page views with your Umami server, shows a small note once, and the
+privacy page explains it (`apps/caribou/README.md`, "Counting visits"). A
+value that is not usable counts as unset. A change needs a restart.
+
+| var | default | what it does |
+|---|---|---|
+| `UMAMI_URL` | unset | The https address of your Umami, for example `https://umami.example.com`. |
+| `UMAMI_WEBSITE_ID` | unset | The ID of the website in Umami. Not a secret. |
+
+Leave `SALT_ROTATION` unset in Umami: a shorter one counts one person more
+than once in a month.
+
 ## Repository secrets
 
 | secret | path | value |

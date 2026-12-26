@@ -21,6 +21,7 @@ import { routeTitle } from '../../components/_route-title.js';
 import { escapeTitle, hasPageData, withRouteTitle } from '../lib/route-title.js';
 import { linkPreview, previewHead } from '../lib/link-preview.js';
 import { setPagePolicy } from '../lib/security-headers.js';
+import { visitsHead } from '../lib/visit-target.js';
 import { SPLASH_TARGETS } from '../../components/_splash.js';
 
 // Addresses for a program, not for a person: a missing one gets no page.
@@ -97,7 +98,7 @@ export default defineEventHandler(async (event) => {
       title: escapeTitle(routeTitle(url)),
       head: (matched.path === '/' ? THEME_HEAD + ACCENT_HEAD + ROOT_FORWARD_HEAD
         : (SPLASH_TARGETS as readonly string[]).includes(matched.path) ? TIMELINE_SPLASH_HEAD : '') + TOKENS_HEAD + BASE_HEAD + READER_VEIL_HEAD + BRAND_HEAD + (hasPageData(pageModule) ? '' : previewHead(origin, linkPreview(url))) + THEME_HEAD + TEXT_SIZE_HEAD + ACCENT_HEAD + PRESS_HEAD
-        + NETWORK_HEAD,
+        + NETWORK_HEAD + visitsHead(),
     },
     skipLinks: [{ label: 'Skip to content', href: '#caribou-main' }],
   });
