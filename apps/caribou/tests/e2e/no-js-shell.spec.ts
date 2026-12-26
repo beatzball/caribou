@@ -21,7 +21,12 @@ test('landing page shows the heading and the sign-in form', async ({ page }) => 
 test('privacy page shows its text inside the shell, with real links', async ({ page }) => {
   await page.goto('/privacy')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy')
-  await expect(page.getByText(/does not collect analytics or\s+telemetry/i)).toBeVisible()
+  await expect(page.getByText(/does not count\s+visits/)).toBeVisible()
+  await expect(page.getByText(/Some things stay.+Bluesky, a short list/s)).toBeVisible()
+  await expect(page.getByText(/sends the\s+first link to Bluesky/)).toBeVisible()
+  await expect(page.getByText(/list of authorized apps/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'ask a question on GitHub' }))
+    .toHaveAttribute('href', 'https://github.com/beatzball/caribou/issues')
 
   const nav = page.getByRole('navigation', { name: 'Primary' })
   for (const [name, href] of [['Home', '/home'], ['Local', '/local'], ['Notifications', '/notifications'], ['Public', '/public'], ['Bookmarks', '/bookmarks'], ['Settings', '/settings'], ['Profile', '/@me']] as const) {
@@ -31,6 +36,13 @@ test('privacy page shows its text inside the shell, with real links', async ({ p
   // the sign-out form; the More menu, hidden at this width, holds a second.
   await nav.getByRole('button', { name: 'Accounts', exact: true }).click()
   await expect(nav.locator('caribou-menu.account form[action="/api/signout"][method="post"] button[type="submit"]')).toBeVisible()
+})
+
+test('the front page has its footer links', async ({ page }) => {
+  await page.goto('/')
+  const foot = page.getByRole('contentinfo')
+  await expect(foot.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
+  await expect(foot.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about')
 })
 
 test('a shell link is followed as a full page load', async ({ page }) => {

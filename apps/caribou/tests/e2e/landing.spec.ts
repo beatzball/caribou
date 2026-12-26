@@ -305,3 +305,13 @@ test('health endpoint returns ok with build metadata', async ({ request }) => {
   expect(typeof body.version).toBe('string')
   expect(body.version.length).toBeGreaterThan(0)
 })
+
+test('the front page links to the privacy page, which has no accessibility errors', async ({ page }) => {
+  await gotoSettled(page, '/')
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
+  await expect(page).toHaveURL(/\/privacy$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy')
+  await expect(page.getByRole('heading', { level: 2, name: 'Cookies' })).toBeVisible()
+  await page.locator('litro-outlet[data-litro-settled] > page-privacy').waitFor()
+  expect((await new AxeBuilder({ page }).include('page-privacy').analyze()).violations).toEqual([])
+})
