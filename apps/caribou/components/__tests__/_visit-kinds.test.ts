@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PAGE_KINDS, pageKind, SOURCES, sourceOf } from '../_visit-kinds.js'
 
@@ -10,9 +12,9 @@ describe('pageKind', () => {
   ])('%s is %s', (path, kind) => { expect(pageKind(path)).toBe(kind) })
 
   it('names every page of the app but the sign-in step, with a word from the list', () => {
-    const pages = import.meta.glob('../../pages/**/*.ts')
-    const paths = Object.keys(pages).filter((f) => !f.includes('__tests__'))
-      .map((f) => f.replace('../../pages', '').replace(/\.ts$/, '').replace(/\/index$/, '') || '/')
+    const files = readdirSync(join(__dirname, '../../pages'), { recursive: true, encoding: 'utf8' })
+    const paths = files.filter((f) => f.endsWith('.ts') && !f.includes('__tests__'))
+      .map((f) => `/${f}`.replace(/\.ts$/, '').replace(/\/index$/, '') || '/')
       .filter((f) => !f.includes('[...') && !f.startsWith('/signin'))
     expect(paths.length).toBeGreaterThan(15)
     for (const path of paths) expect(PAGE_KINDS, path).toContain(pageKind(path.replace(/\[\w+\]/g, 'x')))
