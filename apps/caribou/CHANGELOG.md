@@ -1,5 +1,11 @@
 # caribou-app
 
+## 0.23.0
+
+### Minor Changes
+
+- [#532](https://github.com/beatzball/caribou/pull/532) [`53da4ee`](https://github.com/beatzball/caribou/commit/53da4eee1d74ea4505d8d14482bbeca5584b5b7d) Thanks [@beatzball](https://github.com/beatzball)! - The privacy page says in plain words what stays in your browser, what the server does, and which cookies Caribou has. The front page links to it.
+
 ## 0.22.0
 
 ### Minor Changes
