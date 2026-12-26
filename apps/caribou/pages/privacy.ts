@@ -38,8 +38,9 @@ export class PrivacyPage extends LitroPage {
           <p>Last changed: December 26, 2026.</p>
           <p>
             Caribou is a web app to read and write on Mastodon and Bluesky. It
-            has no ads, and it does not sell or share data about you. It does
-            not count visits or follow what you read.
+            has no ads, and it does not sell data about you. It does not count
+            visits, and it does not make a profile of what you read. To do its
+            work, it talks to other services. This page says which.
           </p>
 
           <h2>What stays in your browser</h2>
@@ -47,40 +48,57 @@ export class PrivacyPage extends LitroPage {
             <li>Your sign-in keys. Caribou never sees your password.</li>
             <li>Your drafts, and your settings such as colors and text size.</li>
             <li>Your private notes about people on Bluesky.</li>
+            <li>Your place in Home, and the last notification that you saw.</li>
           </ul>
           <p>
             “Sign out” removes that account's keys, drafts, notes and settings
-            from this browser. The colors, text size and motion you chose for
-            this browser stay, with a short mark that says a sign-out happened.
-            You can remove everything if you clear the site data in your
-            browser.
+            from this browser. Some things stay: the colors, text size and
+            motion you chose for this browser, a mark that a sign-out happened,
+            and, for Bluesky, a short list of when and why sign-ins ended,
+            without your name. To remove everything, clear the data of this
+            site in your browser.
+          </p>
+          <p>
+            “Sign out” does not end the permission that your Mastodon server
+            gave to Caribou. “Sign out on all devices” does.
           </p>
 
           <h2>What Caribou's server does</h2>
           <ul>
             <li>
               It fetches public pages for you, such as a profile or a thread,
-              and keeps a copy for a short time so that they load fast.
+              from Mastodon servers and Bluesky. It keeps a copy for a short
+              time so that they load fast. Those services see which page
+              Caribou asks for, but not that it is for you.
             </li>
             <li>
-              It helps you sign in. It looks up the name that you type. For
-              Mastodon, your key passes through the server at that moment and
-              when you choose “Sign out on all devices”. The server does not
-              keep it.
+              It receives the address of each page that you open here. On the
+              search page, that address has your search words in it.
             </li>
             <li>
-              It keeps a list of the Mastodon servers that people signed in
-              from, not of the people.
+              It helps you sign in. It looks up the name that you type, and for
+              that it can ask the server in that name, or Bluesky. It keeps the
+              answer for a few minutes.
+            </li>
+            <li>
+              For Mastodon, your key and your account name pass through the
+              server when you sign in, and your key again when you choose “Sign
+              out on all devices”. The server does not keep them.
+            </li>
+            <li>
+              It keeps a list of the Mastodon servers that people started a
+              sign-in with, and Caribou's own keys for those servers. It keeps
+              no list of people.
             </li>
             <li>
               Like every website, it receives your IP address (the number of
-              your internet connection). It uses the address to stop too many
-              sign-in tries.
+              your internet connection). It holds the address in memory for a
+              while, to stop too many sign-in tries and name lookups.
             </li>
             <li>
-              When something fails, its log can hold the address of the public
-              page that it tried to fetch. The company that hosts the server
-              can keep technical logs of its own.
+              When something fails, its log can hold the error and the name of
+              the server that it asked. The company that hosts Caribou can keep
+              technical logs of its own, with IP addresses and page addresses.
             </li>
           </ul>
 
@@ -106,6 +124,11 @@ export class PrivacyPage extends LitroPage {
               there, and their own privacy rules apply.
             </li>
             <li>
+              When you put a link in a Bluesky draft, your browser sends that
+              link to Bluesky to get a preview. This happens before you post,
+              also if you never post it.
+            </li>
+            <li>
               Pictures, videos and GIFs come from the servers that hold them.
               Those servers see your IP address.
             </li>
@@ -118,8 +141,8 @@ export class PrivacyPage extends LitroPage {
 
           <h2>Changes and questions</h2>
           <p>
-            If Caribou starts to count visits, or changes anything else here,
-            this page will say so first. You can
+            When Caribou changes how it uses data, this page changes too, with
+            a new date at the top. You can
             <a href="https://github.com/beatzball/caribou/issues">ask a question on GitHub</a>.
             Everyone can read what you write there, so leave out private details.
           </p>
