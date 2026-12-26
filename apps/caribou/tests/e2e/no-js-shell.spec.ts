@@ -22,8 +22,9 @@ test('privacy page shows its text inside the shell, with real links', async ({ p
   await page.goto('/privacy')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy')
   await expect(page.getByText(/does not count\s+visits/)).toBeVisible()
-  await expect(page.getByText(/Some things stay/)).toBeVisible()
-  await expect(page.getByText(/sends that\s+link to Bluesky/)).toBeVisible()
+  await expect(page.getByText(/Some things stay.+Bluesky, a short list/s)).toBeVisible()
+  await expect(page.getByText(/sends the\s+first link to Bluesky/)).toBeVisible()
+  await expect(page.getByText(/list of authorized apps/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'ask a question on GitHub' }))
     .toHaveAttribute('href', 'https://github.com/beatzball/caribou/issues')
 

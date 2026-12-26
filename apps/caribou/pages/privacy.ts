@@ -55,12 +55,15 @@ export class PrivacyPage extends LitroPage {
             from this browser. Some things stay: the colors, text size and
             motion you chose for this browser, a mark that a sign-out happened,
             and, for Bluesky, a short list of when and why sign-ins ended,
-            without your name. To remove everything, clear the data of this
-            site in your browser.
+            without your name. If your browser fails to delete something, such as
+            a picture in a draft, that can stay too. To remove everything, clear
+            the data of this site in your browser.
           </p>
           <p>
             “Sign out” does not end the permission that your Mastodon server
-            gave to Caribou. “Sign out on all devices” does.
+            gave to Caribou. “Sign out on all devices” asks your server to end
+            the sign-ins that this browser knows. To see and end all of them,
+            open the list of authorized apps in your Mastodon settings.
           </p>
 
           <h2>What Caribou's server does</h2>
@@ -77,8 +80,10 @@ export class PrivacyPage extends LitroPage {
             </li>
             <li>
               It helps you sign in. It looks up the name that you type, and for
-              that it can ask the server in that name, or Bluesky. It keeps the
-              answer for a few minutes.
+              that it can ask the server in that name and the internet's name
+              directory (DNS). It keeps the answer in memory for a while. An
+              open Mastodon sign-in leaves a small file without your name,
+              which goes away after the sign-in or in about an hour.
             </li>
             <li>
               For Mastodon, your key and your account name pass through the
@@ -93,7 +98,7 @@ export class PrivacyPage extends LitroPage {
             <li>
               Like every website, it receives your IP address (the number of
               your internet connection). It holds the address in memory for a
-              while, to stop too many sign-in tries and name lookups.
+              while, to stop too many sign-ins, sign-outs and name lookups.
             </li>
             <li>
               When something fails, its log can hold the error and the name of
@@ -121,11 +126,12 @@ export class PrivacyPage extends LitroPage {
             <li>
               When you are signed in, your browser talks to your Mastodon
               server or to Bluesky. They see what you read, post and like
-              there, and their own privacy rules apply.
+              there, and which notifications you saw. Their own privacy rules
+              apply.
             </li>
             <li>
-              When you put a link in a Bluesky draft, your browser sends that
-              link to Bluesky to get a preview. This happens before you post,
+              When you put a link in a Bluesky draft, your browser sends the
+              first link to Bluesky to get a preview. This happens before you post,
               also if you never post it.
             </li>
             <li>
