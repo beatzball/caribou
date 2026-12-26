@@ -62,7 +62,7 @@ export class CaribouVisitNote extends LitElement {
     if (!this.open) return nothing
     return html`
       <section aria-label="Visit counts">
-        <p>Caribou counts visits without cookies, and does not save your IP address.</p>
+        <p>Caribou counts visits without cookies. It does not save your IP address with them.</p>
         <div>
           <button type="button" @click=${() => this.answer('ok')}>OK</button>
           <button type="button" @click=${() => this.answer('off')}>Turn off</button>

@@ -107,7 +107,7 @@ export class PrivacyPage extends LitroPage {
             <li>
               Like every website, it receives your IP address (the number of
               your internet connection). It holds the address in memory for a
-              while, to stop too many sign-ins, sign-outs and name lookups.
+              while, to stop too many requests, such as sign-ins and name lookups.
             </li>
             <li>
               When something fails, its log can hold the error and the name of
@@ -136,10 +136,13 @@ export class PrivacyPage extends LitroPage {
             </li>
             <li>
               To count one person only once, Caribou makes a code from your IP
-              address and browser type with a secret key. You get a new code
-              each month. The full IP address is not saved with the counts.
-              The counting server gets it without its last part, only to find
-              the place.
+              address and browser type with a secret key. The code joins the
+              visits from your connection and browser for one calendar month.
+              Then you get a new one.
+            </li>
+            <li>
+              The IP address is not saved with the counts. The counting server
+              gets it without its last part, only to find the place.
             </li>
             <li>The count never holds your name or your account.</li>
             <li>

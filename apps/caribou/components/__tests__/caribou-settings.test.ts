@@ -73,12 +73,24 @@ describe('caribou-settings', () => {
     const root = await mount()
     expect(root.querySelector('h1')?.textContent).toBe('Settings')
     const sections = [...root.querySelectorAll('section')]
-    expect(sections.map((s) => s.id)).toEqual(SETTINGS_SECTIONS.map((s) => s.id))
-    expect(sections.map((s) => s.id)).toEqual(['appearance', 'timeline', 'keyboard', 'moderation', 'account', 'privacy', 'about'])
+    expect(sections.map((s) => s.id)).toEqual(['appearance', 'timeline', 'keyboard', 'moderation', 'account', 'about'])
     for (const s of sections) {
       const h2 = s.querySelector('h2')!
       expect(s.getAttribute('aria-labelledby')).toBe(h2.id)
       expect(h2.textContent).toBe(SETTINGS_SECTIONS.find((x) => x.id === s.id)!.heading)
+    }
+  })
+
+  it('has the Privacy section only on a site that counts visits', async () => {
+    const ids = (root: ParentNode) => [...root.querySelectorAll('section')].map((s) => s.id)
+    expect(ids(await mount())).not.toContain('privacy')
+    const meta = document.createElement('meta')
+    meta.name = 'caribou-visits'
+    document.head.append(meta)
+    try {
+      expect(ids(await mount())).toEqual(SETTINGS_SECTIONS.map((s) => s.id))
+    } finally {
+      meta.remove()
     }
   })
 

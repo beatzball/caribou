@@ -32,6 +32,32 @@ export function shortIp(ip: string): string | null {
   return groups.length === 8 ? `${groups.slice(0, 3).join(':')}::` : null
 }
 
+const PLATFORMS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/iPhone|iPod/, 'iPhone; CPU iPhone OS like Mac OS X'],
+  [/iPad/, 'iPad; CPU OS like Mac OS X'],
+  // Firefox on a phone says so only here.
+  [/Android[^)]*Mobile/, 'Android 10; Mobile'],
+  [/Android/, 'Linux; Android 10'],
+  [/CrOS/, 'X11; CrOS'],
+  [/Windows/, 'Windows NT 10.0; Win64; x64'],
+  [/Macintosh/, 'Macintosh; Intel Mac OS X'],
+  [/Linux|X11/, 'X11; Linux x86_64'],
+]
+const PRODUCTS = /\b(AppleWebKit|Gecko|Chrome|CriOS|Firefox|FxiOS|Edg|EdgA|EdgiOS|OPR|SamsungBrowser|Version|Mobile|Safari)(?:\/(\d{1,4}))?/g
+
+/**
+ * A user agent made again from known words only: the system, the browser and
+ * its main version. A browser can be set to send any text, also a name. Null
+ * for one that is not a known browser, and for a robot.
+ */
+export function plainUserAgent(raw: string): string | null {
+  if (/bot|crawl|spider|headless|slurp|preview|lighthouse/i.test(raw)) return null
+  const system = PLATFORMS.find(([pattern]) => pattern.test(raw))?.[1]
+  const products = [...raw.slice(0, 400).matchAll(PRODUCTS)].map((m) => (m[2] ? `${m[1]}/${m[2]}.0` : m[1]!))
+  if (!system || !products.some((p) => /^(Chrome|CriOS|Firefox|FxiOS|Safari)\//.test(p))) return null
+  return `Mozilla/5.0 (${system}) ${[...new Set(products)].join(' ')}`
+}
+
 const SECRET_KEY = 'visits:secret'
 type SecretStorage = Pick<Storage, 'getItem' | 'setItem'>
 let secretOf: { month: string; secret: Promise<string> } | null = null

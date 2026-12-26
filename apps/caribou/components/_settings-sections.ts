@@ -7,6 +7,7 @@ import './caribou-settings-account.js'
 import './caribou-signout-all.js'
 import './caribou-settings-kept.js'
 import './caribou-visit-switch.js'
+import { countsVisits } from './_visit-count.js'
 import './caribou-settings-about.js'
 
 // The sections of /settings, in page order. `<caribou-settings>` renders each
@@ -30,6 +31,8 @@ export interface SettingsSection {
   id: string
   heading: string
   render: () => TemplateResult
+  /** Whether to show it. Absent: always. Asked in the browser only. */
+  shown?: () => boolean
 }
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
@@ -61,6 +64,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     id: 'privacy',
     heading: 'Privacy',
+    shown: () => countsVisits(),
     render: () => html`<caribou-visit-switch></caribou-visit-switch>`,
   },
   {

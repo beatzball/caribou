@@ -38,14 +38,27 @@ export function readVisitChoice(win: Window = window): VisitChoice {
   }
 }
 
-/** Saves the choice. "Off" holds for this tab also when storage refused it; then this answers false. */
+// "Off" that storage refused: it holds in this tab until the reader turns
+// the counts on again.
+let offHere = false
+
+/** Reads the stored choice again. */
+export function syncVisitChoice(win: Window = window): void {
+  visitChoice.value = offHere ? 'off' : readVisitChoice(win)
+}
+
+/** Saves the choice. Answers false when storage refused it. */
 export function setVisitChoice(choice: 'ok' | 'off'): boolean {
   try {
     window.localStorage.setItem(VISITS_KEY, choice)
   } catch {
-    if (choice === 'off') visitChoice.value = 'off'
+    if (choice === 'off') {
+      offHere = true
+      visitChoice.value = 'off'
+    }
     return false
   }
+  offHere = false
   visitChoice.value = choice
   return true
 }
@@ -56,7 +69,7 @@ export function setVisitChoice(choice: 'ok' | 'off'): boolean {
  */
 export function startVisitCount(win: Window, doc: Document, outlet: Element): () => void {
   if (!countsVisits(doc)) return () => {}
-  visitChoice.value = readVisitChoice(win)
+  syncVisitChoice(win)
   const path = () => win.location.pathname.replace(/\/+$/, '') || '/'
   visitPath.value = path()
   let last: string | null = null
@@ -77,6 +90,9 @@ export function startVisitCount(win: Window, doc: Document, outlet: Element): ()
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(source ? { page, from: source } : { page }),
       keepalive: true,
+      // The page's address names a person, a post or a search. It stays here.
+      referrerPolicy: 'no-referrer',
+      credentials: 'omit',
     }).catch(() => {})
   }
   const pages = new MutationObserver(count)
@@ -84,7 +100,7 @@ export function startVisitCount(win: Window, doc: Document, outlet: Element): ()
   // The same page under its other address (`replaceDidRoute`).
   const onAlias = () => { last = path() }
   const onStorage = (e: StorageEvent) => {
-    if (e.key === VISITS_KEY || e.key === null) visitChoice.value = readVisitChoice(win)
+    if (e.key === VISITS_KEY || e.key === null) syncVisitChoice(win)
   }
   win.addEventListener(ROUTE_ALIAS_EVENT, onAlias)
   win.addEventListener('storage', onStorage)

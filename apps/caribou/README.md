@@ -2675,11 +2675,13 @@ here names a person, a post or a search.
    the first page the kind of place the reader came from. Both are words from
    the lists in `components/_visit-kinds.ts`. The server refuses any other.
 2. **What Umami gets** (`umamiEvent`): those words, the IP address without its
-   last part (for the country), the user agent (Umami saves the browser, the
-   system and the device), and a code for the visitor.
-3. **The code** is an HMAC of the full IP address and the user agent. Its
+   last part (for the country), a user agent made again from known words
+   (`plainUserAgent`; Umami saves the browser, the system and the device), and
+   a code for the visitor. The browser's own request to `/api/visit` has no
+   cookie and no `Referer`.
+3. **The code** is an HMAC of the full IP address and that user agent. Its
    secret is in storage (`visits:secret`) and is replaced each calendar month,
-   UTC. So one person counts once in a month, as long as their connection and
+   UTC. One server process is assumed: two could each make a secret. So one person counts once in a month, as long as their connection and
    browser stay the same.
 4. **Not counted:** a reader who turned it off (`caribou.visits` is `off`), a
    browser that sends Do Not Track or Global Privacy Control, one that blocks
