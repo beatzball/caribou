@@ -21,7 +21,7 @@ test('landing page shows the heading and the sign-in form', async ({ page }) => 
 test('privacy page shows its text inside the shell, with real links', async ({ page }) => {
   await page.goto('/privacy')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy')
-  await expect(page.getByText(/does not collect analytics or\s+telemetry/i)).toBeVisible()
+  await expect(page.getByText(/does\s+not count visits/)).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Primary' })
   for (const [name, href] of [['Home', '/home'], ['Local', '/local'], ['Notifications', '/notifications'], ['Public', '/public'], ['Bookmarks', '/bookmarks'], ['Settings', '/settings'], ['Profile', '/@me']] as const) {

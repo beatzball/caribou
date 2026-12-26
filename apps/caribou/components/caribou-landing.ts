@@ -46,6 +46,8 @@ export class CaribouLanding extends LitElement {
     .lead { color: var(--fg-0); font-size: 1.125rem; margin: var(--space-4) 0 0; max-width: 34ch; }
     .signin { max-width: 440px; margin-block-start: var(--space-5); }
     caribou-front-posts { max-width: 640px; padding-block: var(--space-6); }
+    .foot { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); padding-block: var(--space-4); }
+    .foot a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg-1); text-decoration-line: underline; }
     @media (max-width: 860px) {
       .front h1 { max-width: none; margin-block-start: var(--space-2); }
       .lead { margin-block-start: var(--space-2); }
@@ -99,7 +101,7 @@ export class CaribouLanding extends LitElement {
 
   // A full page load takes the place of the other server's page, when that
   // one is on its way already.
-  private onCancel = (e: MouseEvent) => { if (!signinLeaving()) spaClick(e) }
+  private onLeave = (e: MouseEvent) => { if (!signinLeaving()) spaClick(e) }
 
   override render() {
     if (!this.add || this.signedOut) {
@@ -118,6 +120,10 @@ export class CaribouLanding extends LitElement {
           </caribou-ridge>
           <div class="front"><caribou-front-posts .data=${this.popular}></caribou-front-posts></div>
         </main>
+        <footer class="front foot">
+          <a href="/privacy" @click=${this.onLeave}>Privacy</a>
+          <a href="/about" @click=${this.onLeave}>About</a>
+        </footer>
       `
     }
     return html`
@@ -127,7 +133,7 @@ export class CaribouLanding extends LitElement {
         <p class="who" title=${this.who || nothing}>${this.who || nothing}</p>
         <caribou-error-banner></caribou-error-banner>
         <caribou-signin-form add></caribou-signin-form>
-        <p class="cancel"><a href="/home" @click=${this.onCancel}>Cancel</a></p>
+        <p class="cancel"><a href="/home" @click=${this.onLeave}>Cancel</a></p>
       </main>
     `
   }
