@@ -1,5 +1,13 @@
 # caribou-app
 
+## 0.22.0
+
+### Minor Changes
+
+- [#527](https://github.com/beatzball/caribou/pull/527) [`2063557`](https://github.com/beatzball/caribou/commit/2063557b534a21ffd034022071f2df9117d1cdc3) Thanks [@beatzball](https://github.com/beatzball)! - The scene on the front page is calm. The caribou stand still, light walks through the aurora, and now and then a shooting star or some birds fly over. One or two caribou look up at them.
+
+- [#524](https://github.com/beatzball/caribou/pull/524) [`c318742`](https://github.com/beatzball/caribou/commit/c31874235566cdc0e38598413dd28931f264aab7) Thanks [@beatzball](https://github.com/beatzball)! - The sign-in is one field with an arrow button in it. The arrow lights up when you type. On the front page it stands under the headline, with no box around it.
+
 ## 0.21.0
 
 ### Minor Changes
