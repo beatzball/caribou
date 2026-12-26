@@ -37,6 +37,8 @@ export class CaribouVisitNote extends LitElement {
   `
 
   @state() private open = false
+  // "Turn off" worked, but only until the page loads again.
+  @state() private notSaved = false
   private dispose?: () => void
 
   override connectedCallback() {
@@ -53,12 +55,22 @@ export class CaribouVisitNote extends LitElement {
     super.disconnectedCallback()
   }
 
-  // Storage can refuse the answer. The note still goes away for this tab.
   private answer(choice: 'ok' | 'off') {
-    if (!setVisitChoice(choice)) this.open = false
+    if (setVisitChoice(choice)) return
+    // Storage refused it. A lost "OK" only shows the note again one day.
+    this.open = false
+    this.notSaved = choice === 'off'
   }
 
   override render() {
+    if (this.notSaved) {
+      return html`
+        <section aria-label="Visit counts">
+          <p role="alert">Turned off until this page loads again. This browser did not let Caribou store your choice.</p>
+          <div><button type="button" @click=${() => { this.notSaved = false }}>Close</button></div>
+        </section>
+      `
+    }
     if (!this.open) return nothing
     return html`
       <section aria-label="Visit counts">

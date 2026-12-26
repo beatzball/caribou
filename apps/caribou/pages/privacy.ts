@@ -129,8 +129,8 @@ export class PrivacyPage extends LitroPage {
               Never whose profile, which post, or what you searched for.
             </li>
             <li>
-              With it: the time, your country, region and nearest city as your
-              internet connection shows them, your type of browser and device,
+              With it: the time, your country, region and city as your
+              internet connection shows them (often not exact), your type of browser and device,
               and if you came from Bluesky, Mastodon, a search engine or
               another site.
             </li>
@@ -138,7 +138,8 @@ export class PrivacyPage extends LitroPage {
               To count one person only once, Caribou makes a code from your IP
               address and browser type with a secret key. The code joins the
               visits from your connection and browser for one calendar month.
-              Then you get a new one.
+              Then you get a new one. It is a guess: two people can share a code,
+              and one person can get two.
             </li>
             <li>
               The IP address is not saved with the counts. The counting server

@@ -59,6 +59,8 @@ test('"Turn off" holds in this tab when storage refuses to keep it', async ({ pa
   await settled(page)
   await expect.poll(() => sent.length).toBe(1)
   await note(page).getByRole('button', { name: 'Turn off' }).click()
+  await expect(note(page).getByRole('alert')).toContainText('Turned off until this page loads again')
+  await note(page).getByRole('button', { name: 'Close' }).click()
   const rail = page.locator('caribou-nav-rail')
   await rail.getByRole('link', { name: 'Privacy' }).click()
   await expect(page).toHaveURL(/\/privacy$/)
