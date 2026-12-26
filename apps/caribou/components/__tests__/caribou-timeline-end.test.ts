@@ -10,7 +10,8 @@ import { readingSeconds } from '../_home-visit.js'
 
 const alice = 'alice@example.social' as NonNullable<typeof activeUserKey.value>
 const order = mastodonTimelineOrder('home')
-const NOW = Date.now()
+// Noon: just after midnight, posts of the last hours are from yesterday, and the page offers "Start from today".
+const NOW = new Date().setHours(12, 0, 0, 0)
 const mk = (id: number, minutesAgo = 100 - id, who = String(id % 3)) => ({
   id: String(id), content: `<p>post ${id}</p>`, createdAt: new Date(NOW - minutesAgo * 60_000).toISOString(),
   account: { id: who, acct: `a${who}`, username: `a${who}`, displayName: `A${who}`, avatar: '', avatarStatic: '' },
@@ -52,6 +53,7 @@ const storeOf = (tl: CaribouTimeline) => (tl as unknown as { store: TimelineStor
 const readTo = (id: number) => moveHomePlace(alice, [mk(id)] as never, order, NOW - 864e5)
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   document.body.replaceChildren()
   localStorage.clear()
   clearKeptAlive()
@@ -68,6 +70,7 @@ afterEach(() => {
   document.body.replaceChildren()
   activeUserKey.value = null
   users.value = new Map()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
