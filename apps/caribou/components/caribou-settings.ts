@@ -53,7 +53,7 @@ export class CaribouSettings extends LitElement {
         ${this.storageBlocked
           ? html`<p class="note">This browser does not let Caribou store data, so Caribou cannot save settings here. These are the defaults.</p>`
           : nothing}
-        ${SETTINGS_SECTIONS.map((s) => html`
+        ${SETTINGS_SECTIONS.filter((s) => s.shown?.() ?? true).map((s) => html`
           <section id=${s.id} aria-labelledby=${`${s.id}-h`}>
             <h2 id=${`${s.id}-h`}>${s.heading}</h2>
             ${s.render()}

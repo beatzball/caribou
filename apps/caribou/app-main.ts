@@ -29,6 +29,8 @@ import { startShortcuts } from './components/_shortcuts.js'
 import { installBlueskyDriver, loadsAccountOn } from './components/_bluesky-session.js'
 import { startComposer } from './components/_composer.js'
 import './components/caribou-update-notice.js'
+import { countsVisits, startVisitCount } from './components/_visit-count.js'
+import './components/caribou-visit-note.js'
 import { startRouteTitles } from './components/_route-titles.js'
 import { routes } from './routes.generated.js'
 
@@ -100,6 +102,9 @@ if (outlet) {
   // (`server/lib/press-head.ts`).
   outlet.beforeSwap = holdWhilePressed(window, earlyPresses())
   startRouteTitles(outlet)
+  // Only when the operator counts visits, and with a note that says so.
+  startVisitCount(window, document, outlet)
+  if (countsVisits()) document.body.append(document.createElement('caribou-visit-note'))
   outlet.routes = withStaleBuildReload(routes, undefined, (retry) => showLoadFailed(outlet, retry))
 } else {
   console.warn('[litro] <litro-outlet> not found — router will not start.')

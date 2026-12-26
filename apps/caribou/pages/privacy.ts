@@ -1,4 +1,4 @@
-import { html, css } from 'lit'
+import { html, css, nothing } from 'lit'
 import { customElement } from 'lit/decorators.js'
 import { LitroPage, pageReset } from '@beatzball/litro/runtime'
 import { definePageData } from '@beatzball/litro'
@@ -6,13 +6,19 @@ import { resolveInstanceForRoute } from '../server/lib/resolve-instance.js'
 import { shellInfo } from '../server/lib/shell-info.js'
 import { getStorage } from '../server/lib/storage.js'
 import type { ShellInfo } from '../server/lib/page-data-types.js'
+import { visitTarget } from '../server/lib/visit-target.js'
 import '../components/caribou-app-shell.js'
+import '../components/caribou-visit-switch.js'
 
-export interface PrivacyData { shell: ShellInfo }
+export interface PrivacyData {
+  shell: ShellInfo
+  /** Whether this deployment counts visits (`server/lib/visit-target.ts`). */
+  counts: boolean
+}
 
 export const pageData = definePageData<PrivacyData>(async (event) => {
   const resolution = await resolveInstanceForRoute(event, {}, { storage: getStorage() })
-  return { shell: shellInfo(resolution) }
+  return { shell: shellInfo(resolution), counts: visitTarget() !== null }
 })
 
 @customElement('page-privacy')
@@ -29,7 +35,7 @@ export class PrivacyPage extends LitroPage {
   `]
 
   override render() {
-    const data = (this.serverData ?? { shell: { instance: null } }) as PrivacyData
+    const data = (this.serverData ?? { shell: { instance: null }, counts: false }) as PrivacyData
     const inst = data.shell.instance ?? ''
     return html`
       <caribou-app-shell instance=${inst}>
@@ -38,9 +44,11 @@ export class PrivacyPage extends LitroPage {
           <p>Last changed: December 26, 2026.</p>
           <p>
             Caribou is a web app to read and write on Mastodon and Bluesky. It
-            has no ads, and it does not sell data about you. It does not count
-            visits, and it does not make a profile of what you read. To do its
-            work, it talks to other services. This page says which.
+            has no ads, and it does not sell data about you. ${data.counts
+              ? 'It counts visits, but it does not know who you are.'
+              : 'It does not count visits.'}
+            It does not keep a list of what you read. To do its work, it talks
+            to other services. This page says which.
           </p>
 
           <h2>What stays in your browser</h2>
@@ -49,6 +57,7 @@ export class PrivacyPage extends LitroPage {
             <li>Your drafts, and your settings such as colors and text size.</li>
             <li>Your private notes about people on Bluesky.</li>
             <li>Your place in Home, and the last notification that you saw.</li>
+            ${data.counts ? html`<li>Your choice about visit counts.</li>` : nothing}
           </ul>
           <p>
             “Sign out” removes that account's keys, drafts, notes and settings
@@ -98,7 +107,7 @@ export class PrivacyPage extends LitroPage {
             <li>
               Like every website, it receives your IP address (the number of
               your internet connection). It holds the address in memory for a
-              while, to stop too many sign-ins, sign-outs and name lookups.
+              while, to stop too many requests, such as sign-ins and name lookups.
             </li>
             <li>
               When something fails, its log can hold the error and the name of
@@ -106,6 +115,43 @@ export class PrivacyPage extends LitroPage {
               technical logs of its own, with IP addresses and page addresses.
             </li>
           </ul>
+
+          ${data.counts ? html`
+          <h2>How Caribou counts visits</h2>
+          <p>
+            The people who run Caribou want to know how many people use it. So
+            each page that you open is counted, on a counting server that they
+            run themselves. No ad company gets the counts.
+          </p>
+          <ul>
+            <li>
+              What is counted: the kind of page, such as “profile” or “search”.
+              Never whose profile, which post, or what you searched for.
+            </li>
+            <li>
+              With it: the time, your country, region and city as your
+              internet connection shows them (often not exact), your type of browser and device,
+              and if you came from Bluesky, Mastodon, a search engine or
+              another site.
+            </li>
+            <li>
+              To count one person only once, Caribou makes a code from your IP
+              address and browser type with a secret key. The code joins the
+              visits from your connection and browser for one calendar month.
+              Then you get a new one. It is a guess: two people can share a code,
+              and one person can get two.
+            </li>
+            <li>
+              The IP address is not saved with the counts. The counting server
+              gets it without its last part, only to find the place.
+            </li>
+            <li>The count never holds your name or your account.</li>
+            <li>
+              A browser that asks sites not to track it (“Do Not Track” or
+              “Global Privacy Control”) is not counted.
+            </li>
+          </ul>
+          <caribou-visit-switch></caribou-visit-switch>` : nothing}
 
           <h2>Cookies</h2>
           <p>Caribou has two cookies. Both are only for sign-in and for showing pages.</p>
