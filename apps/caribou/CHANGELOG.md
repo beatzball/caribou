@@ -1,5 +1,11 @@
 # caribou-app
 
+## 0.24.0
+
+### Minor Changes
+
+- [#534](https://github.com/beatzball/caribou/pull/534) [`7764c8e`](https://github.com/beatzball/caribou/commit/7764c8e2f6071c8f701b28cd19a14b9c10f10eaa) Thanks [@beatzball](https://github.com/beatzball)! - Caribou can count visits with an Umami server, without cookies. It never sends whose profile, which post or what search a reader opened. A small note says so once, and Settings has a switch to turn it off. It is off until the operator sets it up.
+
 ## 0.23.0
 
 ### Minor Changes
