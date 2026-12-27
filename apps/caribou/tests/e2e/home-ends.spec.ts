@@ -14,13 +14,13 @@ test('Home says how much is new, ends there, and a reload shows the same', async
   const { feed } = await homeFeed(page)
   await signInAt(page, readTo(12))
   await openHome(page)
-  await expect(size(page)).toHaveText('12 posts since you last caught up')
+  await expect(size(page)).toHaveText('12 posts since your last visit')
   await expect(detail(page)).toHaveText('From 7 people, about 1 minute.')
   await expect(cards(page)).toHaveCount(12)
-  expect(await storedId(page)).toBe(String(NEWEST - 12))
+  // The next visit ends at the top of this one, also when the end was not reached.
+  await expect.poll(() => storedId(page)).toBe(String(NEWEST))
   await end(page).scrollIntoViewIfNeeded()
   await expect(end(page).getByRole('heading', { name: 'That is all of it.' })).toBeVisible()
-  await expect.poll(() => storedId(page)).toBe(String(NEWEST))
   // Nothing older loads by itself.
   expect(feed.requests).toBeLessThanOrEqual(2)
   await page.reload()
@@ -39,11 +39,11 @@ test('the number comes in place: no post moves, and no post is asked for twice',
   })
   await signInAt(page, readTo(150))
   await openHome(page)
-  await expect(size(page)).toHaveText('At least 20 posts since you last caught up')
+  await expect(size(page)).toHaveText('At least 20 posts since your last visit')
   const top = () => cards(page).first().evaluate((el) => el.getBoundingClientRect().top)
   const before = await top()
   hold = false
-  await expect(size(page)).toHaveText('150 posts since you last caught up')
+  await expect(size(page)).toHaveText('150 posts since your last visit')
   await expect(detail(page)).toHaveText(/^From 7 people, about \d+ minutes\.$/)
   expect(await top()).toBe(before)
   const requests = feed.requests
@@ -58,8 +58,20 @@ test('a long time away: the count stops at 400, and "Start from today" skips the
   await homeFeed(page, { at: (id) => id > NEWEST - 3 ? Date.now() - (NEWEST - id) : midnight - (NEWEST - id) * 60_000 })
   await signInAt(page, { id: 1, at: midnight - 9e8 })
   await openHome(page)
-  await expect(size(page)).toHaveText('At least 400 posts since you last caught up')
+  await expect(size(page)).toHaveText('At least 400 posts since your last visit')
   await expect(detail(page)).toHaveText('That is a lot to read.')
+  // Half an hour later that visit is over, and the number is a real one again.
+  const later = await page.context().newPage()
+  await homeFeed(later, { newest: NEWEST + 4, at: (id) => midnight - (NEWEST - id) * 60_000 })
+  await page.evaluate((k) => {
+    const key = `caribou.prefs.${k}`
+    const prefs = JSON.parse(localStorage.getItem(key)!) as { homePlace: { at: number } }
+    prefs.homePlace.at -= 31 * 60_000
+    localStorage.setItem(key, JSON.stringify(prefs))
+  }, USER_KEY)
+  await openHome(later)
+  await expect(size(later)).toHaveText('4 posts since your last visit')
+  await later.close()
   await page.getByRole('button', { name: 'Start from today' }).press('Enter')
   await expect(size(page)).toHaveText('3 posts today')
   await expect(cards(page)).toHaveCount(3)
@@ -81,7 +93,7 @@ test('Back from a post shows the same Home, and new posts wait', async ({ page }
   await expect(cards(page)).toHaveCount(5)
   await page.getByRole('button', { name: '2 new posts' }).click()
   await expect(cards(page)).toHaveCount(2)
-  await expect(size(page)).toHaveText('2 posts since you last caught up')
+  await expect(size(page)).toHaveText('2 posts since your last visit')
   await expect(end(page)).toBeVisible()
   // The reader has read them; a reload still shows the same two.
   await expect.poll(() => storedId(page)).toBe(String(NEWEST + 2))
@@ -94,7 +106,7 @@ test('the switch in Settings turns it off', async ({ page }) => {
   await signInAt(page, readTo(150))
   await page.goto('/settings')
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  const box = page.getByRole('checkbox', { name: 'Home stops where I last caught up' })
+  const box = page.getByRole('checkbox', { name: 'Home stops at my last visit' })
   await expect(box).toBeChecked()
   await box.uncheck()
   await openHome(page)

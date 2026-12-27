@@ -65,13 +65,30 @@ test('the list waits for the end, and never turns while someone reads', async ({
   await expect(cards(page).first()).toHaveAttribute('data-status-id', String(NEWEST - 49))
 })
 
-test('more than 400 posts: the newest are first, and Home says so', async ({ page }) => {
-  await homeFeed(page)
-  await signInAt(page, { id: 1, at: Date.now() - 9e9 }, { homeOldest: true })
-  await openHome(page)
-  await expect(page.locator('caribou-feed-size p')).toHaveText('That is a lot to read, so the newest are first.')
-  await expect(cards(page).first()).toHaveAttribute('data-status-id', String(NEWEST))
-})
+for (const how of ['chosen before', 'pressed']) {
+  test(`more than 400 posts: the list starts 400 back and goes on from there (${how})`, async ({ page }) => {
+    await homeFeed(page)
+    await signInAt(page, { id: 1, at: Date.now() - 9e9 }, how === 'pressed' ? {} : { homeOldest: true })
+    await openHome(page)
+    if (how === 'pressed') {
+      await expect(page.locator('caribou-feed-size p')).toHaveText('That is a lot to read.')
+      await choice(page).press('Enter')
+    }
+    await expect(page.locator('caribou-feed-size h2')).toHaveText('At least 399 posts since you last caught up')
+    await expect(page.locator('caribou-feed-size p')).toHaveText('That is a lot, so this starts 399 posts back. Older ones are after the last post.')
+    await expect(cards(page)).toHaveCount(40)
+    expect(await ids(page)).toEqual(upTo(NEWEST - 398, 40))
+    expect(await place(page)).toBe(1)
+    await page.mouse.move(600, 400)
+    await page.mouse.wheel(0, 900)
+    await expect.poll(() => place(page)).toBeGreaterThan(NEWEST - 399)
+    // The next load goes on after what was read.
+    const next = await place(page) + 1
+    await page.evaluate(() => { history.scrollRestoration = 'manual' })
+    await page.reload()
+    await expect(cards(page).first()).toHaveAttribute('data-status-id', String(next))
+  })
+}
 
 test('new posts wait after the end, and then follow the last post', async ({ page }) => {
   const { feed } = await homeFeed(page)

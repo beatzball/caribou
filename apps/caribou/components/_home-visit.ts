@@ -2,7 +2,8 @@ import { batch, computed, signal } from '@preact/signals-core'
 import type { UserKey } from '@beatzball/caribou-auth'
 import type { Status, TimelineOrder } from '@beatzball/caribou-mastodon-client'
 import {
-  homeOldestOf, homePlace, homePlaceAtLoad, moveHomePlace, noteFirstHomeVisit, placeIndex, readPrefs, startHomeFromToday, startHomeVisitAt,
+  HOME_VISIT_MS, homeOldestOf, homePlace, homePlaceAtLoad, moveHomePlace, noteFirstHomeVisit, placeAt, placeIndex, readPrefs,
+  startHomeAt, startHomeFromToday, startHomeVisitAt,
   updatePrefs,
   type HomePlace, type TimelineStore,
 } from '@beatzball/caribou-state'
@@ -17,15 +18,19 @@ export const HOME_LIMIT = 400
 export const OLDEST_STEP = 40
 
 export interface FeedSize {
-  /** `first`: a first visit. `more`: the end is not found (yet), so the numbers are the least there is. */
-  kind: 'first' | 'more' | 'exact'
+  /**
+   * `first`: a first visit. `more`: the end is not found (yet), so the numbers
+   * are the least there is. `cut`: oldest first, and the end is too far back,
+   * so the list starts at the oldest post that was read ahead.
+   */
+  kind: 'first' | 'more' | 'cut' | 'exact'
   posts: number
   people: number
   minutes: number
-  /** Where the posts start: the end, the mark of a first visit, or midnight. */
-  since: 'end' | 'first' | 'today'
-  /** `HOME_LIMIT` posts are read and the end is not among them. */
-  long: boolean
+  /** Where the posts start: the last visit, where the reader stopped (oldest first), the mark of a first visit, or midnight. */
+  since: 'visit' | 'end' | 'first' | 'today'
+  /** Why the end is not found: it is too far back, or older posts did not load. Null while it is looked for. */
+  stopped: 'far' | 'failed' | null
 }
 
 // How long a post takes: 220 words a minute, a character of a script with no
@@ -64,6 +69,13 @@ export class HomeVisit {
   // Oldest first, after new posts joined: every post there was before, and
   // the ones of them that have a row.
   private readonly joined = signal<{ known: ReadonlySet<string>; rows: ReadonlySet<string> } | null>(null)
+  /** Why the last look did not find the end. */
+  private readonly stopped = signal<FeedSize['stopped']>(null)
+  /** Oldest first, the end too far back: the real one. `place` is then the last post read ahead. */
+  private readonly cutFrom = signal<HomePlace | null>(null)
+  // The end was on the screen: all above it is read.
+  private read = false
+  private since = Date.now()
   private looks = 0
   private started = false
   private readonly seconds = new Map<string, number>()
@@ -79,7 +91,9 @@ export class HomeVisit {
     const posts = [...this.store.statuses.value, ...this.store.ahead.value]
     const complete = !this.store.hasMore.value || (this.store.ahead.value.length > 0 && this.store.nextCursor.value === null)
     const place = this.place.value
-    return { posts, complete, end: place ? placeIndex(posts, place, this.order(), complete) : -1 }
+    const at = place ? placeIndex(posts, place, this.order(), complete) : -1
+    // The timeline is over and all of it is new: the end is under the last post.
+    return { posts, complete, end: place && at === -1 && complete ? posts.length : at }
   })
 
   /** The list and the posts read ahead. */
@@ -106,7 +120,7 @@ export class HomeVisit {
 
   readonly size = computed<FeedSize>(() => {
     const place = this.place.value
-    const { posts: all, complete, end } = this.all.value
+    const { end } = this.all.value
     const posts = this.above.value
     let seconds = 0
     for (const s of posts) {
@@ -114,12 +128,12 @@ export class HomeVisit {
       seconds += this.seconds.get(s.id)!
     }
     return {
-      kind: !place ? 'first' : end === -1 && !complete ? 'more' : 'exact',
+      kind: !place ? 'first' : end === -1 ? 'more' : this.cutFrom.value ? 'cut' : 'exact',
       posts: posts.length,
       people: new Set(posts.map((s) => s.account.id)).size,
       minutes: Math.round(seconds / 60),
-      since: place?.first ? 'first' : place?.today && isToday(place.time) ? 'today' : 'end',
-      long: all.length >= HOME_LIMIT,
+      since: place?.first ? 'first' : startsToday(place) ? 'today' : this.oldest.value ? 'end' : 'visit',
+      stopped: this.stopped.value,
     }
   })
 
@@ -140,12 +154,18 @@ export class HomeVisit {
     this.place.value = place
     // Under the mark of a first visit are posts that nobody saw: they stay.
     this.older.value = place.first === true
+    if (!this.oldest.value) this.toTop()
     this.look()
   }
 
+  // Newest first, the reader has now seen the top: the next visit ends here.
+  private toTop(): void { moveHomePlace(this.userKey, this.store.statuses.value, this.order()) }
+
   /** The end is on the screen: everything above it is read. */
   reached(): void {
-    if (this.place.value) moveHomePlace(this.userKey, this.store.statuses.value, this.order())
+    if (!this.place.value) return
+    this.read = true
+    this.toTop()
   }
 
   /** Oldest first: call before new posts are applied. They follow the last row, and all rows stay. */
@@ -166,48 +186,84 @@ export class HomeVisit {
     batch(() => {
       updatePrefs(this.userKey, { homeOldest: oldest })
       this.oldest.value = oldest
+      if (this.cutFrom.value) this.endAt(this.cutFrom.value)
+      if (!oldest) this.toTop()
+      // The place moves with the reader now: from the end of this visit.
+      else if (!this.read && this.place.value) startHomeAt(this.userKey, this.place.value)
       this.look()
     })
   }
 
-  /** The new posts are on top now: the end goes up to what was read before them. */
+  /**
+   * The new posts are on top now. The end goes up to the top before them when
+   * the rest is read, or when this visit is as old as one that a reload ends.
+   */
   applied(): void {
     if (!this.place.value) return
-    this.place.value = homePlace(this.userKey) ?? this.place.value
+    if (this.oldest.value || this.read || Date.now() - this.since >= HOME_VISIT_MS) {
+      this.endAt(homePlace(this.userKey) ?? this.cutFrom.value ?? this.place.value)
+      this.read = false
+      this.since = Date.now()
+    }
     startHomeVisitAt(this.userKey, this.place.value)
+    if (!this.oldest.value) this.toTop()
     this.look()
+  }
+
+  private endAt(place: HomePlace): void {
+    this.cutFrom.value = null
+    this.place.value = place
   }
 
   startFromToday(): void {
     batch(() => {
-      this.place.value = startHomeFromToday(this.userKey)
+      this.endAt(startHomeFromToday(this.userKey))
       this.older.value = false
+      this.read = false
+      if (!this.oldest.value) this.toTop()
       this.look()
     })
+  }
+
+  // The end is too far back: the list starts after `last`, which stays with
+  // the older posts under the end. The stored place moves only with the reader.
+  private cut(last: Status): void {
+    const place = this.place.value!
+    this.cutFrom.value = place
+    this.place.value = { ...placeAt(last), ...(place.first ? { first: true as const } : {}), ...(place.today ? { today: true as const } : {}) }
   }
 
   // Offers to skip what is from before today, and reads on to the end so the
   // line can say a real number.
   private look(): void {
-    const { posts, complete, end } = this.all.value
-    const open = end === -1 && !complete
+    const { posts, end } = this.all.value
+    const open = end === -1
     const old = (end === -1 ? posts : posts.slice(0, end)).some((s) => !isToday(s.createdAt))
-    this.offerToday.value = !this.place.value!.today && (open || old)
+    this.offerToday.value = !startsToday(this.place.value) && (open || old)
     this.rows.value = OLDEST_STEP
     this.joined.value = null
+    this.stopped.value = null
     const mine = ++this.looks
     this.upward.value = this.oldest.value && end !== -1
     this.looking.value = this.oldest.value && open
     if (!open) return
-    void this.store.readAhead(() => this.all.value.end !== -1, HOME_LIMIT).finally(() => {
+    void this.store.readAhead(() => this.all.value.end !== -1, HOME_LIMIT).then((read) => {
       if (mine !== this.looks) return
       batch(() => {
+        const { posts, end } = this.all.value
+        if (end === -1) {
+          this.stopped.value = read ? 'far' : 'failed'
+          if (this.oldest.value && read && posts.length > 1) this.cut(posts.at(-1)!)
+        }
         this.upward.value = this.oldest.value && this.all.value.end !== -1
         this.looking.value = false
       })
     })
   }
 }
+
+/** The place of "Start from today", on that same day. */
+const startsToday = (place: HomePlace | null) => place?.today === true && isToday(place.time)
 
 function isToday(iso: string): boolean {
   return new Date(iso).toDateString() === new Date().toDateString()

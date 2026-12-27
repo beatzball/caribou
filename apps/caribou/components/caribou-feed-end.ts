@@ -1,11 +1,12 @@
 import { LitElement, html, css, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import type { FeedSize } from './_home-visit.js'
+import { SINCE } from './caribou-feed-size.js'
 import { picture, pictureBox } from './_picture.js'
 import './caribou-button.js'
 
-// The end of Home, at the place where the reader last caught up (README,
-// "Home ends"). `older`: there are posts under it, behind the button, which
+// The end of Home: the last visit, or oldest first where the reader stopped
+// (README, "Home ends"). `older`: there are posts under it, behind the button, which
 // sends `show-older`.
 @customElement('caribou-feed-end')
 export class CaribouFeedEnd extends LitElement {
@@ -18,7 +19,7 @@ export class CaribouFeedEnd extends LitElement {
 
   /** No post above it is new. */
   @property({ type: Boolean }) none = false
-  @property() since: FeedSize['since'] = 'end'
+  @property() since: FeedSize['since'] = 'visit'
   @property({ type: Boolean }) older = false
 
   private onOlder = () => { this.dispatchEvent(new CustomEvent('show-older', { bubbles: true, composed: true })) }
@@ -26,7 +27,7 @@ export class CaribouFeedEnd extends LitElement {
   override render() {
     const text = this.since === 'today' ? (this.none ? 'No posts today yet.' : 'These are all the posts from today.')
       : this.since === 'first' ? `${this.none ? 'Nothing new' : 'These are all the posts'} since your first visit. Older posts follow.`
-      : this.none ? 'Nothing new since you last caught up.' : 'You have caught up with Home.'
+      : this.none ? `Nothing new ${SINCE[this.since]}.` : 'You have caught up with Home.'
     return html`<div>
       ${picture('end')}
       <h2>That is all of it.</h2>

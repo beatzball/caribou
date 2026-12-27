@@ -70,7 +70,7 @@ export class CaribouSettingsTimeline extends LitElement {
       </fieldset>
       <label>
         <input type="checkbox" name="home-ends" .checked=${live(this.homeEnds)} @change=${this.onHomeEnds} />
-        Home stops where I last caught up
+        Home stops at my last visit
       </label>
       <p class="status" role="status">${this.status}</p>
     `
