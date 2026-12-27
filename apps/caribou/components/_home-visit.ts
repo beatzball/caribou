@@ -2,10 +2,10 @@ import { batch, computed, signal } from '@preact/signals-core'
 import type { UserKey } from '@beatzball/caribou-auth'
 import type { Status, TimelineOrder } from '@beatzball/caribou-mastodon-client'
 import {
-  HOME_VISIT_MS, homeOldestOf, homePlace, homePlaceAtLoad, moveHomePlace, noteFirstHomeVisit, noteHomeVisit, placeAt,
+  HOME_VISIT_MS, homeOldestOf, homePlace, homePlaceAtLoad, homeSeenAtLoad, moveHomePlace, noteFirstHomeVisit, noteHomeSeen, noteHomeVisit, placeAt,
   placeIndex, readPrefs, startHomeAt, startHomeFromToday, startHomeVisitAt,
   updatePrefs,
-  type HomePlace, type TimelineStore,
+  type HomePlace, type HomeRange, type TimelineStore,
 } from '@beatzball/caribou-state'
 import { oneSlicePerThread } from './_bluesky-slices.js'
 import { uiOf } from './_bluesky-moderation.js'
@@ -27,6 +27,8 @@ export interface FeedSize {
   posts: number
   people: number
   minutes: number
+  /** What is not read yet. Null while nothing is read. */
+  left: { posts: number; people: number; minutes: number } | null
   /** Where the posts start: the last visit, where the reader stopped (oldest first), the mark of a first visit, or midnight. */
   since: 'visit' | 'end' | 'first' | 'today'
   /** Why the end is not found: it is too far back, or older posts did not load. Null while it is looked for. */
@@ -126,20 +128,75 @@ export class HomeVisit {
     const place = this.place.value
     const { end } = this.all.value
     const posts = this.above.value
+    const read = this.readIds.value
+    const left = posts.filter((s) => !read.has(s.id))
+    return {
+      kind: !place ? 'first' : end === -1 ? 'more' : this.cutFrom.value ? 'cut' : 'exact',
+      ...this.amount(posts),
+      left: left.length < posts.length ? this.amount(left) : null,
+      since: place?.first ? 'first' : startsToday(place) ? 'today' : this.oldest.value ? 'end' : 'visit',
+      stopped: this.stopped.value,
+    }
+  })
+
+  private amount(posts: readonly Status[]) {
     let seconds = 0
     for (const s of posts) {
       if (!this.seconds.has(s.id)) this.seconds.set(s.id, readingSeconds(s))
       seconds += this.seconds.get(s.id)!
     }
-    return {
-      kind: !place ? 'first' : end === -1 ? 'more' : this.cutFrom.value ? 'cut' : 'exact',
-      posts: posts.length,
-      people: new Set(posts.map((s) => s.account.id)).size,
-      minutes: Math.round(seconds / 60),
-      since: place?.first ? 'first' : startsToday(place) ? 'today' : this.oldest.value ? 'end' : 'visit',
-      stopped: this.stopped.value,
+    return { posts: posts.length, people: new Set(posts.map((s) => s.account.id)).size, minutes: Math.round(seconds / 60) }
+  }
+
+  // Read on this page, and before a reload in the same visit.
+  private readonly seen = signal<ReadonlySet<string>>(new Set())
+  private kept: readonly HomeRange[] = []
+  private readonly readIds = computed<ReadonlySet<string>>(() => {
+    const { posts, end } = this.all.value
+    if (this.kept.length === 0) return this.seen.value
+    const ids = new Set(this.seen.value)
+    const at = new Map(posts.map((s, i) => [s.id, i]))
+    for (const [newest, oldest] of this.kept) {
+      const from = at.get(newest)
+      // The list is not down there yet. With the end known, that post is gone:
+      // when in doubt, not read.
+      const to = at.get(oldest) ?? (end === -1 ? posts.length - 1 : -1)
+      if (from !== undefined) for (const s of posts.slice(from, to + 1)) ids.add(s.id)
     }
+    return ids
   })
+
+  /** The reader went past these posts. */
+  see(ids: readonly string[]): void {
+    const seen = this.seen.peek()
+    const more = ids.filter((id) => !seen.has(id))
+    if (!this.place.peek() || more.length === 0) return
+    this.seen.value = new Set([...seen, ...more])
+    this.saveSeen()
+  }
+
+  /** The reader is at the end: all above it is read. */
+  seeAll(): void { this.see(this.above.peek().map((s) => s.id)) }
+
+  private saveSeen(): void {
+    const { posts, end } = this.all.peek()
+    const rows = new Set(this.above.peek().map((s) => s.id))
+    // While the list is not down to the end, what was kept can go on under it.
+    const read = end === -1 ? this.seen.peek() : this.readIds.peek()
+    const ranges: [string, string][] = []
+    let open = false
+    for (const { id } of posts) {
+      // A post with no row ends a range: it can have one after a reload.
+      if (!rows.has(id) || !read.has(id)) open = false
+      else if (open) ranges.at(-1)![1] = id
+      else {
+        ranges.push([id, id])
+        open = true
+      }
+    }
+    const all = end === -1 ? [...this.kept, ...ranges] : ranges
+    if (all.length > 0) noteHomeSeen(this.userKey, all)
+  }
 
   /** Call when the list has changed: the first posts start the visit. */
   begin(): void {
@@ -155,6 +212,7 @@ export class HomeVisit {
       this.offerToday.value = true
       return
     }
+    this.kept = homeSeenAtLoad(this.userKey)
     this.place.value = place
     // Under the mark of a first visit are posts that nobody saw: they stay.
     this.older.value = place.first === true
@@ -204,6 +262,7 @@ export class HomeVisit {
     if (from && samePlace(from, stored)) {
       startHomeAt(this.userKey, placeAt(posts[at]!))
       startHomeVisitAt(this.userKey, from)
+      this.saveSeen()
     } else moveHomePlace(this.userKey, posts.slice(at), this.order())
   }
 
@@ -217,6 +276,7 @@ export class HomeVisit {
       // The place moves with the reader now: from the end of this visit, if no
       // other tab has gone on.
       else if (!this.read && this.place.value && samePlace(this.left, homePlace(this.userKey))) startHomeAt(this.userKey, this.place.value)
+      this.saveSeen()
       this.look()
     })
   }
@@ -249,6 +309,7 @@ export class HomeVisit {
       this.older.value = false
       this.read = false
       if (!this.oldest.value) this.toTop()
+      this.saveSeen()
       this.look()
     })
   }

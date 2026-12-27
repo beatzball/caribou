@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { mastodonTimelineOrder, type Status } from '@beatzball/caribou-mastodon-client'
 import { toUserKey } from '@beatzball/caribou-auth'
 import {
-  HOME_VISIT_MS, homePlace, homePlaceAtLoad, moveHomePlace, noteFirstHomeVisit, placeAt, placeIndex, startHomeFromToday, startHomeVisitAt,
+  HOME_VISIT_MS, homePlace, homePlaceAtLoad, homeSeenAtLoad, moveHomePlace, noteFirstHomeVisit, noteHomeSeen, noteHomeVisit, placeAt, placeIndex, startHomeFromToday, startHomeVisitAt,
 } from '../home-place.js'
 import { prefsKey, updatePrefs } from '../prefs.js'
 
@@ -64,6 +64,20 @@ describe('the place on Home', () => {
     moveHomePlace(alice, list('10'), order, T0)
     expect(homePlace(bob)).toBeNull()
     expect(JSON.parse(localStorage.getItem(prefsKey(alice))!)).toMatchObject({ theme: 'light' })
+  })
+
+  it('what was read belongs to one visit, and a damaged range is left out', () => {
+    noteHomeSeen(alice, [['9', '8']])
+    expect(homeSeenAtLoad(alice, T0)).toEqual([])
+    moveHomePlace(alice, list('10'), order, T0)
+    noteHomeSeen(alice, [['9', '8'], ['6', '6']])
+    moveHomePlace(alice, list('11', '10'), order, T0 + 1000)
+    expect(homeSeenAtLoad(alice, T0 + 2000)).toEqual([['9', '8'], ['6', '6']])
+    noteHomeSeen(alice, [['9', '8'], ['6'], 'x', [1, 2]] as never)
+    expect(homeSeenAtLoad(alice, T0 + 2000)).toEqual([['9', '8']])
+    expect(homeSeenAtLoad(alice, T0 + HOME_VISIT_MS)).toEqual([])
+    noteHomeVisit(alice, T0 + HOME_VISIT_MS)
+    expect(homeSeenAtLoad(alice, T0 + HOME_VISIT_MS + 1000)).toEqual([])
   })
 
   it('reads a damaged entry as no place', () => {

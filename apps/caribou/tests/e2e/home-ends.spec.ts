@@ -30,6 +30,31 @@ test('Home says how much is new, ends there, and a reload shows the same', async
   await expect(page.locator('caribou-timeline li').nth(13)).toBeFocused()
 })
 
+test('the number goes down while the reader scrolls, no post moves, and a reload keeps it', async ({ page }) => {
+  await homeFeed(page)
+  await signInAt(page, readTo(18))
+  await openHome(page)
+  await expect(size(page)).toHaveText('18 posts since your last visit')
+  const y = () => cards(page).nth(12).evaluate((el) => el.getBoundingClientRect().top + scrollY)
+  const before = await y()
+  await page.mouse.move(600, 400)
+  await page.mouse.wheel(0, 900)
+  const passed = () => cards(page).evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().bottom <= 0).length)
+  await expect.poll(passed).toBeGreaterThan(1)
+  await page.waitForTimeout(300)
+  const n = await passed()
+  await expect(size(page)).toHaveText(`${18 - n} of 18 posts left`)
+  expect(await y()).toBeCloseTo(before, 1)
+  await page.evaluate(() => { history.scrollRestoration = 'manual' })
+  await page.reload()
+  await expect(size(page)).toHaveText(`${18 - n} of 18 posts left`)
+  expect(Number(await cards(page).first().getAttribute('data-status-id'))).toBe(NEWEST)
+  await end(page).scrollIntoViewIfNeeded()
+  await page.mouse.move(600, 400)
+  await page.mouse.wheel(0, 50)
+  await expect(size(page)).toHaveText('You have read all 18 posts')
+})
+
 test('the number comes in place: no post moves, and no post is asked for twice', async ({ page }) => {
   const { feed } = await homeFeed(page)
   let hold = true

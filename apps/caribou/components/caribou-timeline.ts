@@ -68,6 +68,17 @@ const KEPT: ReadonlySet<TimelineKind> = new Set(['home', 'local', 'public', 'has
 // hashtag is quiet most of the time, and a Bluesky feed has an order of its own.
 const QUIET: ReadonlySet<TimelineKind> = new Set(['home', 'local', 'public', 'list'])
 
+// What tells that the reader may have moved on the page, and how long after a
+// scroll it can come.
+const OWN_SCROLL_MS = 200
+const MOVES = ['scroll', 'wheel', 'touchmove', 'keydown', 'pointerdown'] as const
+
+// A row with a post on the page. A filter hides one with "display: none".
+const isRow = (li: Element) => !li.matches('[data-end], [data-quiet]') && li.getBoundingClientRect().height > 0
+
+/** The post of a row. In a slice, its own post is the last card. */
+const rowId = (li: Element) => Array.from(li.querySelectorAll<HTMLElement>('caribou-status-card')).pop()?.dataset.statusId ?? ''
+
 type Row = Status | 'end' | { quiet: number; above: string }
 
 @customElement('caribou-timeline')
@@ -208,7 +219,8 @@ export class CaribouTimeline extends LitElement {
     cancelAnimationFrame(this.markFrame)
     this.markFrame = 0
     this.watching = false
-    for (const type of ['scroll', 'wheel', 'touchmove', 'keydown']) removeEventListener(type, this.onMove)
+    this.startOver()
+    for (const type of MOVES) removeEventListener(type, this.onMove)
     super.disconnectedCallback()
   }
 
@@ -406,14 +418,15 @@ export class CaribouTimeline extends LitElement {
   private upFrom: readonly Status[] | null = null
   private upPosts: readonly Status[] = []
 
-  // Oldest first: watches what the reader goes past, and shows more rows
+  // Watches what the reader goes past, and oldest first shows more rows
   // before they get to the last one.
   private watchRows() {
     const up = this.goesUp
-    if (up !== this.watching) {
-      this.watching = up
-      for (const type of ['scroll', 'wheel', 'touchmove', 'keydown']) {
-        if (up) addEventListener(type, this.onMove, { passive: true })
+    const watch = this.visit !== null && this.isConnected
+    if (watch !== this.watching) {
+      this.watching = watch
+      for (const type of MOVES) {
+        if (watch) addEventListener(type, this.onMove, { passive: true })
         else removeEventListener(type, this.onMove)
       }
     }
@@ -429,8 +442,8 @@ export class CaribouTimeline extends LitElement {
         this.moreIo.observe(more)
       }
     }
+    if (watch) this.markSoon()
     if (!up) return
-    this.markSoon()
     // Older rows can come from what was read ahead (a first visit's mark has
     // them open from the start).
     if (this.olderOpen && this.upRows >= this.trail.length) void this.pullOlder()
@@ -442,39 +455,77 @@ export class CaribouTimeline extends LitElement {
   // After a jump on the trail only the reader's own next move can say that
   // the end is reached. The trail's keys and drags are jumps.
   private jumped = false
+  // Nothing in a list counts as read before the reader's own first move: the browser and
+  // the router also scroll, to put a page back where it was.
+  private moved = false
+  // The same, and the page went with it: a key or a press alone reads nothing.
+  private went = false
   private onMove = (e: Event) => {
     if (e.type !== 'scroll') {
       if (e.composedPath().some((n) => (n as Element).localName === 'caribou-trail')) return
+      this.moved = true
+      // A press alone moves nothing, but it can start a drag of the scroll
+      // bar: the jump is over. Oldest first the place waits for a real move.
+      if (e.type === 'pointerdown') {
+        this.jumped &&= this.goesUp
+        return
+      }
       this.jumped = false
     }
+    this.went ||= this.moved && e.type !== 'keydown'
     this.markSoon()
   }
   private markSoon() { this.markFrame ||= requestAnimationFrame(() => { this.markFrame = 0; this.mark() }) }
   private markFrame = 0
 
-  // Oldest first, a post is read when its row went out at the top of the
-  // window. The last rows cannot go that far: the end on the screen says it.
+  // A post is read when its row went out at the top of the window. The last
+  // rows cannot go that far: the end on the screen says it.
   private mark() {
-    if (!this.visit || !this.goesUp || !this.isConnected) return
-    const end = this.renderRoot.querySelector('[data-end]')?.getBoundingClientRect()
-    if (end && !this.jumped && end.height > 0 && end.top < innerHeight) return this.visit.passed(this.visit.posts[0]!.id)
-    let last: Element | null = null
-    for (const row of this.renderRoot.querySelectorAll('ul > li')) {
-      if (row.matches('[data-end]')) break
-      const { bottom, height } = row.getBoundingClientRect()
-      if (row.matches('[data-quiet]') || height === 0) continue
-      if (bottom > 0) break
-      last = row
+    const { visit } = this
+    const list = this.renderRoot.querySelector('ul')
+    // The router hides a page before it takes it away.
+    if (!visit || !this.isConnected || !list?.firstElementChild || list.getBoundingClientRect().height === 0) return
+    const end = list.querySelector('[data-end]')
+    const endBox = end?.getBoundingClientRect()
+    const atEnd = !this.jumped && !!endBox && endBox.height > 0 && endBox.top < innerHeight
+    // From the last place on, row by row: it costs what was scrolled, not the
+    // whole list. Posts that came in above that place were not on the screen.
+    const from = this.at?.isConnected ? this.at : null
+    const gone = (li: Element) => li.getBoundingClientRect().bottom <= 0
+    const passed: string[] = []
+    let at: Element = from ?? list.firstElementChild
+    while (at !== end && (!isRow(at) || gone(at))) {
+      if (isRow(at)) passed.push(rowId(at))
+      // Past the last row, and no end yet: stay on it.
+      if (!at.nextElementSibling) break
+      at = at.nextElementSibling
     }
-    // In a slice, the row's own post is the last card.
-    const id = last && Array.from(last.querySelectorAll<HTMLElement>('caribou-status-card')).pop()?.dataset.statusId
-    if (id) this.visit.passed(id)
+    // Up again: nothing gets unread.
+    let above = at.previousElementSibling
+    for (; above && (!isRow(above) || !gone(above)); above = above.previousElementSibling) if (isRow(above)) at = above
+    // First: it can start a new visit, which forgets what was read before.
+    if (this.goesUp && atEnd) visit.passed(visit.posts[0]!.id)
+    else if (this.goesUp && above) visit.passed(rowId(above))
+    // A jump on the trail reads nothing in between. Oldest first it does: the
+    // place went on, and the next load starts there.
+    if (this.moved && from && (!this.jumped || this.goesUp)) visit.see(passed.filter(Boolean))
+    if (this.went && atEnd) visit.seeAll()
+    clearTimeout(this.resting)
+    // Safari can send a scroll before the wheel or touch that made it. So a
+    // scroll that nobody made yet counts as the page's own only a moment later.
+    if (this.moved || !from) this.at = at
+    else this.resting = setTimeout(() => { this.at = at }, OWN_SCROLL_MS)
   }
+  /** The first row that was not above the window. */
+  private at: Element | null = null
+  private resting: ReturnType<typeof setTimeout> | undefined
 
   // The trail went to a post: the ones before it count as read.
   private onTrailJump = (e: CustomEvent<string>) => {
-    if (!this.visit || !this.goesUp) return
+    if (!this.visit) return
     this.jumped = true
+    this.moved = true
+    if (!this.goesUp) return
     const list = this.upList()
     const before = list[list.findIndex((s) => s.id === e.detail) - 1]
     if (before) this.visit.passed(before.id)
@@ -529,9 +580,21 @@ export class CaribouTimeline extends LitElement {
     await this.focusItem(at + 1)
   }
 
-  private onOldestFirst = (e: CustomEvent<boolean>) => { this.visit?.choose(e.detail) }
+  private onOldestFirst = (e: CustomEvent<boolean>) => {
+    this.startOver()
+    this.visit?.choose(e.detail)
+  }
+
+  // Another list is about to show: it waits for the reader's next move.
+  private startOver() {
+    clearTimeout(this.resting)
+    this.moved = false
+    this.went = false
+    this.at = null
+  }
 
   private onStartFromToday = () => {
+    this.startOver()
     this.visit?.startFromToday()
     void this.focusItem(0)
   }
@@ -565,6 +628,7 @@ export class CaribouTimeline extends LitElement {
     const hadFocus = !!banner && this.shadowRoot?.activeElement === banner
     // Oldest first they follow the last post, where the end was.
     const had = this.goesUp && !this.newPostsGap ? new Set(this.trail.map((s) => s.id)) : null
+    this.startOver()
     batch(() => {
       if (had) this.visit?.join()
       this.store?.applyNewPosts()

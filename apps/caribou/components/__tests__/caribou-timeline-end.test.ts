@@ -6,7 +6,7 @@ import {
 import { mastodonTimelineOrder } from '@beatzball/caribou-mastodon-client'
 import '../caribou-timeline.js'
 import type { CaribouTimeline, TimelineInitial, TimelineKind } from '../caribou-timeline.js'
-import { sizeText } from '../caribou-feed-size.js'
+import { leftText, sizeText } from '../caribou-feed-size.js'
 import { readingSeconds } from '../_home-visit.js'
 
 const alice = 'alice@example.social' as NonNullable<typeof activeUserKey.value>
@@ -49,6 +49,15 @@ const rows = (tl: CaribouTimeline) => Array.from(tl.shadowRoot!.querySelectorAll
 const sizeOf = (tl: CaribouTimeline) => tl.shadowRoot!.querySelector('caribou-feed-size')?.shadowRoot!.textContent!.replace(/\s+/g, ' ').replace(' Oldest first', '').trim() ?? null
 const button = (tl: CaribouTimeline, host: string, action: string) =>
   tl.shadowRoot!.querySelector(host)?.shadowRoot!.querySelector<HTMLElement>(`[data-action="${action}"]`) ?? null
+// Puts the rows at these heights on the screen (NaN: hidden), and scrolls.
+async function scrolled(tl: CaribouTimeline, tops: number[], type = 'scroll') {
+  tl.shadowRoot!.querySelector('ul')!.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500)
+  const li = tl.shadowRoot!.querySelectorAll<HTMLElement>('ul > li')
+  for (const [i, top] of tops.entries()) li[i]!.getBoundingClientRect = () => Number.isNaN(top) ? new DOMRect() : new DOMRect(0, top, 600, 100)
+  dispatchEvent(new Event(type))
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+  await settle(tl)
+}
 const storeOf = (tl: CaribouTimeline) => (tl as unknown as { store: TimelineStore }).store
 // The last visit is long over.
 const readTo = (id: number) => moveHomePlace(alice, [mk(id)] as never, order, NOW - 864e5)
@@ -323,15 +332,9 @@ describe('Home ends', () => {
     updatePrefs(alice, { homeOldest: true })
     const tl = await mount(page([mk(6), mk(5), mk(4), mk(3)]))
     expect(rows(tl)).toEqual(['4', '5', '6', 'end'])
-    const li = tl.shadowRoot!.querySelectorAll<HTMLElement>('ul > li')
-    const scrolled = async (tops: number[]) => {
-      for (const [i, top] of tops.entries()) li[i]!.getBoundingClientRect = () => new DOMRect(0, top, 600, 100)
-      dispatchEvent(new Event('scroll'))
-      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
-    }
-    await scrolled([10, 110, 210, 5000])
+    await scrolled(tl, [10, 110, 210, 5000])
     expect(homePlace(alice)?.id).toBe('3')
-    await scrolled([-105, -5, 95, 5000])
+    await scrolled(tl, [-105, -5, 95, 5000])
     expect(homePlace(alice)?.id).toBe('4')
     storeOf(tl)._testOnlyPrepend([mk(7)] as never)
     await settle(tl)
@@ -440,15 +443,10 @@ describe('Home ends', () => {
     readTo(3)
     updatePrefs(alice, { homeOldest: true })
     const tl = await mount(page([mk(6), mk(5), mk(4), mk(3)]))
-    const li = tl.shadowRoot!.querySelectorAll<HTMLElement>('ul > li')
-    const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
     ;(tl as unknown as { onTrailJump(e: unknown): void }).onTrailJump({ detail: '6' })
-    for (const [i, top] of [-90, 10, 110, 210].entries()) li[i]!.getBoundingClientRect = () => new DOMRect(0, top, 600, 100)
-    dispatchEvent(new Event('scroll'))
-    await frame()
+    await scrolled(tl, [-90, 10, 110, 210])
     expect(homePlace(alice)?.id).toBe('5')
-    dispatchEvent(new Event('wheel'))
-    await frame()
+    await scrolled(tl, [-90, 10, 110, 210], 'wheel')
     expect(homePlace(alice)?.id).toBe('6')
   })
 
@@ -483,6 +481,172 @@ describe('Home ends', () => {
     expect(own).toEqual(['4', '5', '6', 'end'])
   })
 
+  const apply = async (tl: CaribouTimeline, ...posts: Fixture[]) => {
+    storeOf(tl)._testOnlyPrepend(posts as never)
+    await settle(tl)
+    tl.shadowRoot!.querySelector('caribou-new-posts-banner')!.dispatchEvent(new CustomEvent('apply-new-posts'))
+    await settle(tl)
+  }
+  const title = (tl: CaribouTimeline) => tl.shadowRoot!.querySelector('caribou-feed-size')!.shadowRoot!.querySelector('h2')!.textContent
+  const reload = (posts: Fixture[]) => {
+    document.body.replaceChildren()
+    clearKeptAlive()
+    return mount(page(posts))
+  }
+  const seven = [mk(9), mk(8), mk(7), mk(6), mk(5), mk(4), mk(3)]
+
+  it('the number goes down as the reader goes past posts, stays down after a reload, and no row goes', async () => {
+    readTo(3)
+    const tl = await mount(page(seven))
+    expect(title(tl)).toBe('6 posts since your last visit')
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000], 'wheel')
+    expect(title(tl)).toBe('6 posts since your last visit')
+    await scrolled(tl, [-205, -105, -5, 95, 195, 295, 5000])
+    expect(title(tl)).toBe('4 of 6 posts left')
+    // Its height is that of the whole number: the page does not move.
+    expect(tl.shadowRoot!.querySelector('caribou-feed-size')!.shadowRoot!.querySelector('h2')!.dataset.room).toBe('6 posts since your last visit')
+    // Back up: read stays read.
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000])
+    expect(title(tl)).toBe('4 of 6 posts left')
+    const again = await reload(seven)
+    expect(title(again)).toBe('4 of 6 posts left')
+    expect(rows(again)).toEqual(['9', '8', '7', '6', '5', '4', 'end'])
+    await scrolled(again, [-605, -505, -405, -305, -205, 95, 195], 'wheel')
+    expect(title(again)).toBe('You have read all 6 posts')
+    document.body.replaceChildren()
+    vi.setSystemTime(NOW + HOME_VISIT_MS)
+    expect(sizeOf(await reload(seven))).toBeNull()
+  })
+
+  it('a scroll that the reader did not make reads nothing', async () => {
+    readTo(3)
+    const tl = await mount(page(seven))
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000])
+    await scrolled(tl, [-305, -205, -105, -5, 95, 195, 5000])
+    await new Promise((r) => setTimeout(r, 250))
+    expect(title(tl)).toBe('6 posts since your last visit')
+    // From there on, only what the reader goes past.
+    await scrolled(tl, [-405, -305, -205, -105, -5, 95, 5000], 'wheel')
+    expect(title(tl)).toBe('5 of 6 posts left')
+  })
+
+  it('a wheel or touch that is told after its scroll still counts', async () => {
+    readTo(3)
+    const tl = await mount(page(seven))
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000])
+    const down = [-205, -105, -5, 95, 195, 295, 5000]
+    await scrolled(tl, down)
+    await scrolled(tl, down, 'wheel')
+    expect(title(tl)).toBe('4 of 6 posts left')
+  })
+
+  it('the end on the screen from the start does not say that all is read', async () => {
+    readTo(3)
+    const tl = await mount(page([mk(5), mk(4), mk(3)]))
+    await scrolled(tl, [10, 110, 210])
+    expect(title(tl)).toBe('2 posts since your last visit')
+    await scrolled(tl, [10, 110, 210], 'wheel')
+    expect(title(tl)).toBe('You have read all 2 posts')
+    FakeIo.see('[data-end]')
+    await apply(tl, mk(7), mk(6))
+    await scrolled(tl, [10, 110, 210])
+    expect(title(tl)).toBe('2 posts since your last visit')
+  })
+
+  it('new posts that come in above the window are not read, and a reload knows both parts', async () => {
+    readTo(3)
+    const tl = await mount(page(seven))
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000], 'wheel')
+    await scrolled(tl, [-205, -105, -5, 95, 195, 295, 5000])
+    await apply(tl, mk(12), mk(11), mk(10))
+    expect(title(tl)).toBe('7 of 9 posts left')
+    await scrolled(tl, [-505, -405, -305, -205, -105, -5, 95, 195, 295, 5000])
+    expect(title(tl)).toBe('7 of 9 posts left')
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 610, 710, 810, 5000], 'wheel')
+    await scrolled(tl, [-105, -5, 95, 195, 295, 395, 495, 595, 695, 5000])
+    expect(title(tl)).toBe('6 of 9 posts left')
+    expect(title(await reload([mk(12), mk(11), mk(10), ...seven]))).toBe('6 of 9 posts left')
+  })
+
+  it('a post that a filter hides, in the middle, does not make others read', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const tl = await mount(page([mk(6), mk(5), mk(4), mk(3)]))
+    await scrolled(tl, [200, NaN, 300, 5000], 'wheel')
+    await scrolled(tl, [100, NaN, 200, 5000])
+    expect(title(tl)).toBe('3 posts since you last caught up')
+    expect(homePlace(alice)?.id).toBe('3')
+    await scrolled(tl, [-105, NaN, -5, 5000])
+    expect(title(tl)).toBe('2 of 3 posts left')
+    expect(homePlace(alice)?.id).toBe('4')
+  })
+
+  it('a jump on the trail reads nothing in between, a key alone neither', async () => {
+    readTo(3)
+    const tl = await mount(page(seven))
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000])
+    ;(tl as unknown as { onTrailJump(e: unknown): void }).onTrailJump({ detail: '6' })
+    await scrolled(tl, [-305, -205, -105, -5, 95, 195, 5000])
+    expect(title(tl)).toBe('6 posts since your last visit')
+    await scrolled(tl, [-405, -305, -205, -105, -5, 95, 5000], 'wheel')
+    expect(title(tl)).toBe('5 of 6 posts left')
+  })
+
+  it('after a jump on the trail, a drag of the scroll bar counts again', async () => {
+    readTo(3)
+    const tl = await mount(page(seven))
+    ;(tl as unknown as { onTrailJump(e: unknown): void }).onTrailJump({ detail: '6' })
+    await scrolled(tl, [-305, -205, -105, -5, 95, 195, 5000])
+    dispatchEvent(new Event('pointerdown'))
+    await scrolled(tl, [-405, -305, -205, -105, -5, 95, 5000])
+    expect(title(tl)).toBe('5 of 6 posts left')
+  })
+
+  it('a key that moves nothing does not say that all is read', async () => {
+    readTo(3)
+    const tl = await mount(page([mk(5), mk(4), mk(3)]))
+    await scrolled(tl, [10, 110, 210], 'keydown')
+    expect(title(tl)).toBe('2 posts since your last visit')
+    await scrolled(tl, [0, 100, 200])
+    expect(title(tl)).toBe('You have read all 2 posts')
+  })
+
+  it('oldest first after a long time: what was read is kept for the other order and a reload', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const tl = await mount(page(seven))
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000], 'wheel')
+    await scrolled(tl, [-105, -5, 95, 195, 295, 395, 5000])
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await settle(tl)
+    const again = await reload(seven)
+    expect(rows(again)).toEqual(['9', '8', '7', '6', '5', '4', 'end'])
+    expect(title(again)).toBe('5 of 6 posts left')
+  })
+
+  it('a post with no row is not read because the ones around it are', async () => {
+    readTo(3)
+    const hidden = { ...mk(5), filtered: [{ filter: { title: 'x', context: ['home'], filterAction: 'hide' }, keywordMatches: [], statusMatches: [] }] }
+    const tl = await mount(page([mk(6), hidden as never, mk(4), mk(3)]))
+    await scrolled(tl, [-305, -205, -105, 50], 'wheel')
+    expect(title(tl)).toBe('You have read all 2 posts')
+    statusCache.value = new Map()
+    expect(title(await reload([mk(6), mk(5), mk(4), mk(3)]))).toBe('1 of 3 posts left')
+  })
+
+  it('oldest first counts down too, and the other order knows it', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const tl = await mount(page(seven))
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000], 'wheel')
+    await scrolled(tl, [-105, -5, 95, 195, 295, 395, 5000])
+    expect(title(tl)).toBe('5 of 6 posts left')
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await settle(tl)
+    expect(rows(tl)[0]).toBe('9')
+    expect(title(tl)).toBe('5 of 6 posts left')
+  })
+
   it('other timelines have no end', async () => {
     readTo(3)
     const tl = await mount(page([mk(5), mk(4), mk(3), mk(2)]), 'local')
@@ -492,13 +656,22 @@ describe('Home ends', () => {
 })
 
 describe('the size line', () => {
-  const size = { kind: 'exact' as const, posts: 29, people: 14, minutes: 4, since: 'visit' as const, stopped: null }
+  const size = { kind: 'exact' as const, posts: 29, people: 14, minutes: 4, since: 'visit' as const, stopped: null, left: null }
   it('has words for each case', () => {
     expect(sizeText(size)).toEqual(['29 posts since your last visit', 'From 14 people, about 4 minutes.'])
     expect(sizeText({ ...size, posts: 1, people: 1, minutes: 1 })).toEqual(['1 post since your last visit', 'From 1 person, about 1 minute.'])
     expect(sizeText({ ...size, kind: 'more', posts: 60 })).toEqual(['At least 60 posts since your last visit', ''])
     expect(sizeText({ ...size, kind: 'more', posts: 395, stopped: 'far' })).toEqual(['At least 395 posts since your last visit', 'That is a lot to read.'])
     expect(sizeText({ ...size, since: 'end' })[0]).toBe('29 posts since you last caught up')
+  })
+  it('says what is left once some is read', () => {
+    const left = { posts: 8, people: 5, minutes: 1 }
+    expect(leftText(size)).toEqual(sizeText(size))
+    expect(leftText({ ...size, left })).toEqual(['8 of 29 posts left', 'From 5 people, about 1 minute.'])
+    expect(leftText({ ...size, left, kind: 'more', posts: 400, stopped: 'far' })).toEqual(['8 of at least 400 posts left', 'That is a lot to read.'])
+    expect(leftText({ ...size, left, kind: 'cut', posts: 399 }, true)[1]).toContain('starts 399 posts back')
+    expect(leftText({ ...size, left: { ...left, posts: 0 } })).toEqual(['You have read all 29 posts', ''])
+    expect(leftText({ ...size, posts: 1, left: { ...left, posts: 0 } })[0]).toBe('You have read the new post')
   })
   it('reads text, not markup, and a script with no spaces', () => {
     const s = (content: string) => readingSeconds({ content, mediaAttachments: [] } as never)
