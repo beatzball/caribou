@@ -66,7 +66,7 @@ test.describe('/@me — own profile', () => {
     await expect(page.getByText(/Your profile shows posts from your signed-in account/)).toBeVisible()
     await expect(page.locator('caribou-profile')).toHaveCount(0)
     // The server's placeholder was hydrated, not rendered a second time.
-    expect(await serverPageReport(page)).toEqual({ sent: 1, atSwap: 1, sameNodes: true, deferred: [] })
+    expect(await serverPageReport(page)).toEqual({ sent: 1, atSettle: 1, sameNodes: true, deferred: [] })
     expect(errors).toEqual([])
   })
 
@@ -325,7 +325,7 @@ test.describe('/@handle — server-rendered profile (real upstream)', () => {
     // second copy, and no element left waiting for its parent.
     const report = await serverPageReport(page)
     expect(report?.sent).toBeGreaterThan(0)
-    expect(report).toEqual({ sent: report!.sent, atSwap: report!.sent, sameNodes: true, deferred: [] })
+    expect(report).toEqual({ sent: report!.sent, atSettle: report!.sent, sameNodes: true, deferred: [] })
     await expect(page.locator('caribou-profile-header .handle')).toHaveText('@kev')
     await expect(page.locator('caribou-profile caribou-status-card').first()).toHaveAttribute('data-status-id', firstId!)
     expect(await page.locator('caribou-profile caribou-status-card').count()).toBeGreaterThan(0)

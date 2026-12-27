@@ -160,7 +160,7 @@ test('signed out, /?add is the front page and its field does not take the focus'
   await gotoSettled(page, '/?add')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mastodon and Bluesky, read in one place.')
   await expect(field(page)).toBeVisible()
-  await expect.poll(() => deepActiveId(page)).toBe('_litro_main')
+  expect(await deepActiveId(page)).toBe('')
   expect(await page.evaluate(() => (window as unknown as { focusSeen: string[] }).focusSeen)).not.toContain('account')
 })
 

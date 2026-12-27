@@ -1,7 +1,7 @@
 // The sign-in error code for this document, read once.
 //
-// A full page load mounts the landing page twice: the router hydrates the
-// server-rendered element, then swaps in a second one. If each
+// A full page load can mount the landing page twice: when the router cannot
+// keep the server's page, it swaps in a second one. If each
 // <caribou-error-banner> read the code for itself, the first would consume it
 // (sessionStorage is read-and-remove; `?error=` is stripped from the URL) and
 // the second — the one the user actually sees — would find nothing. So the

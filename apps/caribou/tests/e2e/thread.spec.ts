@@ -96,7 +96,7 @@ test.describe('/@handle/id — server-rendered thread (real upstream)', () => {
     // card's shadow root is the same node, there is no second copy, and no
     // element is left waiting for its parent.
     const report = await serverPageReport(page)
-    expect(report).toEqual({ sent: before.length, atSwap: before.length, sameNodes: true, deferred: [] })
+    expect(report).toEqual({ sent: before.length, atSettle: before.length, sameNodes: true, deferred: [] })
     const after = await page.locator('caribou-thread caribou-status-card').evaluateAll(
       (cards) => cards.map((c) => `${c.getAttribute('variant')}:${c.getAttribute('data-id')}`),
     )

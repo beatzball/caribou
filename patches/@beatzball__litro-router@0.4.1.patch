@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index c716576..3a1eddc 100644
+index 6521148..8c23d4d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -276,6 +276,10 @@ export class LitroRouter {
+@@ -308,6 +308,10 @@ export class LitroRouter {
              // renders triggered by the page's first render) all complete before
              // the next rAF callback fires, ensuring a fully-rendered swap.
              await new Promise(resolve => requestAnimationFrame(() => resolve()));

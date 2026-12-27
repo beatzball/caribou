@@ -2,15 +2,15 @@ import { expect, test, type Page } from '@playwright/test'
 import { onConsoleError } from './_console.js'
 
 // What happened to the server-rendered page between the moment the browser
-// parsed it and the moment the router took it out of the outlet. By the swap
-// its module has loaded and every element in it has had its first update, so
-// this is the result of hydration — or of the lack of it.
-interface ServerPageAtSwap {
+// parsed it and the moment the router marked it live. By then its module has
+// loaded and every element in it has had its first update, so this is the
+// result of hydration — or of the lack of it.
+interface ServerPageSettled {
   // Elements in the page's tree, shadow roots included, as the server sent it.
   sent: number
-  // Elements at the swap that the server did not send, as `parent > tag`.
+  // Elements that the server did not send, as `parent > tag`.
   added: string[]
-  // How many of the server's elements were gone from the tree at the swap.
+  // How many of the server's elements were gone from the tree.
   removed: number
   // Tags that still carry `defer-hydration`: their parent never hydrated.
   deferred: string[]
@@ -79,18 +79,18 @@ async function watchServerPage(page: Page) {
       const serverPage = outlet?.firstElementChild
       if (!outlet || !serverPage?.shadowRoot) return
       const sent = new Set(deep(serverPage.shadowRoot))
-      new MutationObserver((records) => {
-        if (!records.some((r) => [...r.removedNodes].includes(serverPage))) return
+      new MutationObserver(() => {
+        if (outlet.firstElementChild !== serverPage) return
         const now = deep(serverPage.shadowRoot!)
         const kept = new Set(now)
-        const snapshot: ServerPageAtSwap = {
+        const snapshot: ServerPageSettled = {
           sent: sent.size,
           added: now.filter((el) => !sent.has(el)).map((el) => `${parentTag(el)} > ${el.localName}`),
           removed: [...sent].filter((el) => !kept.has(el)).length,
           deferred: now.filter((el) => el.hasAttribute('defer-hydration')).map((el) => el.localName),
         }
-        ;(window as unknown as { __serverPageAtSwap: ServerPageAtSwap }).__serverPageAtSwap = snapshot
-      }).observe(outlet, { childList: true })
+        ;(window as unknown as { __serverPageSettled: ServerPageSettled }).__serverPageSettled = snapshot
+      }).observe(outlet, { attributeFilter: ['data-litro-settled'] })
     })
   })
 }
@@ -102,15 +102,15 @@ for (const { route, adds } of ROUTES) {
     await page.goto(route)
     await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
 
-    const atSwap = await page.evaluate(
-      () => (window as unknown as { __serverPageAtSwap?: ServerPageAtSwap }).__serverPageAtSwap,
+    const atSettle = await page.evaluate(
+      () => (window as unknown as { __serverPageSettled?: ServerPageSettled }).__serverPageSettled,
     )
-    expect(atSwap, 'the router should have swapped out a server-rendered page').toBeDefined()
-    expect(atSwap!.sent).toBeGreaterThan(0)
-    expect({ added: atSwap!.added, removed: atSwap!.removed, deferred: atSwap!.deferred })
+    expect(atSettle, 'the router should have kept the server-rendered page').toBeDefined()
+    expect(atSettle!.sent).toBeGreaterThan(0)
+    expect({ added: atSettle!.added, removed: atSettle!.removed, deferred: atSettle!.deferred })
       .toEqual({ added: adds, removed: 0, deferred: [] })
 
-    // Exactly one page element is left after the router's swap.
+    // There is no second page element.
     await expect(page.locator('litro-outlet > *')).toHaveCount(1)
     // Lit throws when the first client render differs from the server HTML;
     // the throw surfaces as a page error.

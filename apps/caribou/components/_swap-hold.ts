@@ -4,9 +4,8 @@
  * The router renders the next page, hidden, beside the one on screen, then
  * swaps the two. A browser clicks only when the press and the release land on
  * one element. So a press on a link of the old page and a release after the
- * swap make no click: the reader taps a link and nothing happens. The first
- * swap of a full load does this too: it puts the router's copy of the page in
- * place of the server's.
+ * swap make no click: the reader taps a link and nothing happens. A full load
+ * makes a swap too when the router cannot keep the server's page.
  *
  * The router asks the outlet's `beforeSwap` right before each swap (the patch
  * on `@beatzball/litro-router`). While a pointer or the Space key is down,

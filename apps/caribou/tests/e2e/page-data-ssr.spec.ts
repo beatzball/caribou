@@ -89,7 +89,7 @@ test('text that looks like markup stays data in the server page', async ({ page,
   })
   await page.goto(`${base}/@bob/markup-name`)
   await settled(page)
-  expect(await serverPageReport(page)).toEqual({ sent: 1, atSwap: 1, sameNodes: true, deferred: [] })
+  expect(await serverPageReport(page)).toEqual({ sent: 1, atSettle: 1, sameNodes: true, deferred: [] })
   const read = await page.evaluate(() =>
     (window as unknown as { __pageData: { focused: { account: { displayName: string } } } }).__pageData.focused.account.displayName)
   expect(read).toBe(NAME)

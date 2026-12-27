@@ -9,13 +9,13 @@ export function livePage(page: Page): Locator {
 }
 
 // What hydration did to the server-rendered page, read at the moment the
-// router took that page out of the outlet.
+// router marked it live. No report: the router put another page in its place.
 export interface ServerPageReport {
   // Elements that match the selector in the markup the server sent.
   sent: number
-  // The same count when the page left the outlet. More means the elements
+  // The same count when the page was live. More means the elements
   // were rendered a second time instead of hydrated.
-  atSwap: number
+  atSettle: number
   // True when they are the very nodes the server sent, in the same order.
   sameNodes: boolean
   // Tags that still carry `defer-hydration`: their parent never hydrated.
@@ -43,17 +43,17 @@ export async function watchServerPage(page: Page, selector: string): Promise<voi
       const serverPage = outlet?.firstElementChild
       if (!outlet || !serverPage?.shadowRoot) return
       const sent = deep(serverPage.shadowRoot, selector)
-      new MutationObserver((records) => {
-        if (!records.some((r) => [...r.removedNodes].includes(serverPage))) return
-        const atSwap = deep(serverPage.shadowRoot!, selector)
+      new MutationObserver(() => {
+        if (outlet.firstElementChild !== serverPage) return
+        const atSettle = deep(serverPage.shadowRoot!, selector)
         const report: ServerPageReport = {
           sent: sent.length,
-          atSwap: atSwap.length,
-          sameNodes: atSwap.length === sent.length && atSwap.every((el, i) => el === sent[i]),
+          atSettle: atSettle.length,
+          sameNodes: atSettle.length === sent.length && atSettle.every((el, i) => el === sent[i]),
           deferred: deep(serverPage.shadowRoot!, '[defer-hydration]').map((el) => el.localName),
         }
         ;(window as unknown as { __serverPageReport: ServerPageReport }).__serverPageReport = report
-      }).observe(outlet, { childList: true })
+      }).observe(outlet, { attributeFilter: ['data-litro-settled'] })
     })
   }, selector)
 }

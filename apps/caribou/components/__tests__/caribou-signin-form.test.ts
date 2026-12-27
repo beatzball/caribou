@@ -361,6 +361,7 @@ describe('caribou-signin-form across the router swap', () => {
     const show = async () => {
       for (const c of [...into.children]) if (c !== page) c.remove()
       page.removeAttribute('hidden')
+      into.setAttribute('data-litro-settled', '')
       into.focus()
       await new Promise((r) => setTimeout(r, 20))
     }
@@ -384,6 +385,17 @@ describe('caribou-signin-form across the router swap', () => {
     first.remove()
     expect(input(second).value).toBe('@alice@example.social')
     expect(button(second)).toBe('Continue to example.social')
+  })
+
+  it('a page after the server\'s, which stayed, does not take the focus the field had', async () => {
+    const out = outlet()
+    const first = create(out)
+    await settle(first)
+    input(first).focus()
+    out.setAttribute('data-litro-settled', '')
+    const later = await hidden(out)
+    await later.show()
+    expect(document.activeElement).toBe(out)
   })
 
   it('focus returns to the field, once', async () => {

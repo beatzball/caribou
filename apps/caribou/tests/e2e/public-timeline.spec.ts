@@ -101,7 +101,7 @@ for (const route of ['/local', '/public']) {
     expect(cards).toBeGreaterThan(0)
     const report = await serverPageReport(page)
     expect(report!.sent).toBe(cards * 4)
-    expect(report).toEqual({ sent: report!.sent, atSwap: report!.sent, sameNodes: true, deferred: [] })
+    expect(report).toEqual({ sent: report!.sent, atSettle: report!.sent, sameNodes: true, deferred: [] })
     // Signed out, each action is still in the tab order, with its hint.
     const favourite = page.locator('caribou-status-card').first().locator('caribou-icon-button.favourite button')
     await expect(favourite).toHaveAttribute('aria-disabled', 'true')

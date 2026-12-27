@@ -50,9 +50,9 @@ const stores = createKeepAlive<TimelineStore>(12)
 // The visit to Home that goes with its kept store (README, "Home ends").
 const visits = new WeakMap<TimelineStore, HomeVisit>()
 
-// On a full page load the router mounts the page twice (README); the second
+// On a full page load the router can mount the page twice (README); the second
 // mount must not refetch what the first one has just loaded. The outlet is
-// marked settled only once that first swap is done.
+// marked settled only once the page that stays is live.
 const firstLoadSettling = () => !document.querySelector('litro-outlet[data-litro-settled]')
 
 // Only the first page of a timeline is kept. `?max_id=` is an older page,

@@ -3,19 +3,20 @@ import { describe, expect, it } from 'vitest'
 import { JSDOM } from 'jsdom'
 import { buildShell } from '@beatzball/litro/runtime/shell.js'
 
-// Litro writes the page data here; `patches/` makes it escape every `<`.
+// Litro writes the page data here. It must escape each `<` that can change
+// where the element ends.
 const VALUES = ['</script>', '</SCRIPT >', '<!--', '<!--<script>', '<b>&amp;</b>', 'a < b', '\\u003c', '\u2028']
 
 describe('page data in the HTML shell', () => {
   const data = { names: VALUES, '<key>': { nested: VALUES.join('') } }
   const { head, foot } = buildShell('page-x', '', { serverDataJson: JSON.stringify(data) })
 
-  it('has no `<` inside the data element', () => {
+  it('has nothing in the data element that can end it early', () => {
     const open = '<script type="application/json" id="__litro_data__">'
     const from = head.indexOf(open) + open.length
     expect(from).toBeGreaterThan(open.length)
     const text = head.slice(from, head.indexOf('</script>', from))
-    expect(text).not.toContain('<')
+    expect(text).not.toMatch(/<(?:!--|\/?script)/i)
     expect(JSON.parse(text)).toEqual(data)
   })
 

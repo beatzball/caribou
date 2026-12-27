@@ -5,7 +5,6 @@ import { routes, pageModules } from '#litro/page-manifest';
 import { TOKENS_HEAD } from '../lib/tokens-head.js';
 import { BASE_HEAD } from '../lib/base-head.js';
 import { matchRoute } from '../lib/match-route.js';
-import { withModulePreloads } from '../lib/module-preload.js';
 import { withPageStatus } from '../lib/page-status.js';
 import { BRAND_HEAD } from '../lib/brand-head.js';
 import { resolveOrigin } from '../lib/public-origin.js';
@@ -64,7 +63,7 @@ export default defineEventHandler(async (event) => {
 
   const handler = createPageHandler({
     route: matched,
-    pageModule: withModulePreloads(withPageStatus(withRouteTitle(pageModule, url, origin)), matched.filePath),
+    pageModule: withPageStatus(withRouteTitle(pageModule, url, origin)),
     // `routeMeta.head` is appended into every page's <head> by Litro's
     // shell builder. We inline two stylesheets here:
     //   • TOKENS_HEAD — design-token CSS variables (`var(--bg-0)` etc.).

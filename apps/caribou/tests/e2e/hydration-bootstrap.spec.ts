@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
 
-// What the server-rendered page looked like at the moment the router took it
-// out of the outlet. By then its module has loaded and every element in it
+// What the server-rendered page looked like at the moment the router marked
+// it live. By then its module has loaded and every element in it
 // has had its first update, so this is the result of hydration — or of the
 // lack of it.
-interface ServerPageAtSwap {
+interface ServerPageSettled {
   // Elements in the page's shadow tree, at any depth, by tag name.
   shells: number
   mains: number
@@ -20,9 +20,9 @@ interface ServerPageAtSwap {
 // LitElement reads Lit's hydration support once, when its module runs. When
 // the bundler ran LitElement first, no element hydrated: each one rendered a
 // second copy of itself next to the server's markup, inside the same shadow
-// root. The router's swap then removed the doubled page, so nothing showed
-// after the page settled — the damage is only there before the swap, which is
-// where this test looks.
+// root. The router now keeps the server's page only when the support is
+// there. Without it another page takes its place, and this test finds no
+// report.
 test('the server-rendered page is hydrated, not rendered a second time', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
@@ -43,30 +43,29 @@ test('the server-rendered page is hydrated, not rendered a second time', async (
       const serverPage = outlet?.firstElementChild
       if (!outlet || !serverPage?.shadowRoot) return
       const serverMain = deep(serverPage.shadowRoot, 'main')[0]
-      new MutationObserver((records) => {
-        const removed = records.some((r) => [...r.removedNodes].includes(serverPage))
-        if (!removed) return
+      new MutationObserver(() => {
+        if (outlet.firstElementChild !== serverPage) return
         const root = serverPage.shadowRoot!
         const mains = deep(root, 'main')
-        const snapshot: ServerPageAtSwap = {
+        const snapshot: ServerPageSettled = {
           shells: deep(root, 'caribou-app-shell').length,
           mains: mains.length,
           navs: deep(root, 'nav').length,
           mainIsServerNode: mains[0] === serverMain,
           deferred: deep(root, '[defer-hydration]').map((el) => el.localName),
         }
-        ;(window as unknown as { __serverPageAtSwap: ServerPageAtSwap }).__serverPageAtSwap = snapshot
-      }).observe(outlet, { childList: true })
+        ;(window as unknown as { __serverPageSettled: ServerPageSettled }).__serverPageSettled = snapshot
+      }).observe(outlet, { attributeFilter: ['data-litro-settled'] })
     })
   })
 
   await page.goto('/about')
   await page.waitForSelector('litro-outlet[data-litro-settled]', { state: 'attached' })
-  const atSwap = await page.evaluate(
-    () => (window as unknown as { __serverPageAtSwap?: ServerPageAtSwap }).__serverPageAtSwap,
+  const atSettle = await page.evaluate(
+    () => (window as unknown as { __serverPageSettled?: ServerPageSettled }).__serverPageSettled,
   )
 
-  expect(atSwap).toEqual({
+  expect(atSettle).toEqual({
     shells: 1,
     mains: 1,
     navs: 1,

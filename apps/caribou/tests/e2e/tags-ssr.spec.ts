@@ -112,7 +112,7 @@ test('the server-painted cards hydrate in place', async ({ page, context }) => {
   await settled(page)
   const report = await serverPageReport(page)
   expect(report?.sent).toBe(2)
-  expect(report).toEqual({ sent: 2, atSwap: 2, sameNodes: true, deferred: [] })
+  expect(report).toEqual({ sent: 2, atSettle: 2, sameNodes: true, deferred: [] })
   expect(await ids(page)).toEqual(['ai-2', 'ai-1'])
   await expect(page).toHaveTitle('#AI · Caribou')
   expect(errors).toEqual([])

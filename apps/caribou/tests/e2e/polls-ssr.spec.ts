@@ -97,7 +97,7 @@ test('a signed-out reader: the polls hydrate in place and stay results', async (
   await watchServerPage(page, 'li.result')
   await page.goto(`${base}/local`)
   await settled(page)
-  expect(await serverPageReport(page)).toEqual({ sent: 4, atSwap: 4, sameNodes: true, deferred: [] })
+  expect(await serverPageReport(page)).toEqual({ sent: 4, atSettle: 4, sameNodes: true, deferred: [] })
   const open = pollOf(page, 'poll-open')
   await expect(open.getByText('days left')).toBeVisible()
   await expect(open.getByRole('radio')).toHaveCount(0)

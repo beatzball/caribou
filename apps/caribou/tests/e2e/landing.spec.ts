@@ -68,45 +68,48 @@ test('a name that can be both is checked once, on Continue; when that does not t
   expect(posted).toEqual({ server: 'example.social' })
 })
 
-// The router keeps the server's page live while it renders the client page
-// hidden, then swaps (#169). Hold the swap: a reader who types a handle in
-// that window keeps it, and the focus, after it.
-test('a handle typed before the router swap is kept', async ({ page }) => {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __held: FrameRequestCallback[]; __hold: boolean; __release(): void }
-    w.__held = []
-    w.__hold = true
-    const raf = window.requestAnimationFrame.bind(window)
-    window.requestAnimationFrame = (cb) => {
-      if (!w.__hold) return raf(cb)
-      w.__held.push(cb)
-      return 0
-    }
-    w.__release = () => {
-      w.__hold = false
-      for (const cb of w.__held.splice(0)) raf(cb)
-    }
-  })
-  await page.goto('/')
-  // The client page is in the outlet, hidden: the server's page has hydrated.
-  await expect(page.locator('litro-outlet > *')).toHaveCount(2)
+// The server's page stays, so what the reader types before the router is done
+// stays too, and so does the focus (#169).
+test('a handle typed while the page starts is kept, in the same field', async ({ page }) => {
+  let release!: () => void
+  const held = new Promise<void>((r) => { release = r })
+  // The page's own script: the app runs, the page is not live yet.
+  await page.route(/\/_litro\/assets\/pages-[\w-]+\.js$|\/_litro\/assets\/index-[\w-]+\.js$/, async (route) => { await held; await route.continue() })
+  // Not until `load`: Safari counts the script that waits.
+  await page.goto('/', { waitUntil: 'commit' })
+  await page.locator('body > caribou-update-notice').waitFor({ state: 'attached' })
   await expect(page.locator('litro-outlet[data-litro-settled]')).toHaveCount(0)
-  // Only actions with no "stable" check: Playwright waits for animation
-  // frames to call an element stable, and they are held (WebKit then
-  // times out a `click()`). A focus and key presses need none.
-  const serverPage = page.locator('litro-outlet > :first-child')
-  await serverPage.getByLabel('Sign in with your handle or server').focus()
+  const field = page.getByLabel('Sign in with your handle or server')
+  await field.focus()
+  const before = await field.elementHandle()
   await page.keyboard.type('@alice.example.com')
-  await page.evaluate(() => (window as unknown as { __release(): void }).__release())
+  release()
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
   await expect(page.locator('litro-outlet > *')).toHaveCount(1)
-  await expect(page.getByLabel('Sign in with your handle or server')).toHaveValue('@alice.example.com')
-  await expect(page.getByLabel('Sign in with your handle or server')).toBeFocused()
+  await expect(field).toHaveValue('@alice.example.com')
+  await expect(field).toBeFocused()
+  expect(await field.evaluate((el, old) => el === old, before)).toBe(true)
 })
 
-// As `hydration-bootstrap.spec.ts`, for the landing: at the swap, the
+// On a phone the focus opens the keyboard over the page.
+test('back on the front page, the field does not take the focus it had before', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+  const field = page.getByLabel('Sign in with your handle or server')
+  await field.focus()
+  await page.locator('litro-outlet > page-index a[href="/about"]').filter({ visible: true }).first().click()
+  await expect(page.locator('litro-outlet > page-about:not([hidden])')).toBeVisible()
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+  await page.goBack()
+  await expect(page.locator('litro-outlet > page-index:not([hidden])')).toBeVisible()
+  await expect(page.locator('litro-outlet > *')).toHaveCount(1)
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+  await expect(field).not.toBeFocused()
+})
+
+// As `hydration-bootstrap.spec.ts`, for the landing: the
 // server's page hydrated in place, with one copy of each part.
-test('the landing hydrates in place before the router swap', async ({ page }) => {
+test('the landing hydrates in place', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.addInitScript(() => {
@@ -124,12 +127,12 @@ test('the landing hydrates in place before the router swap', async ({ page }) =>
       if (!outlet || !serverPage?.shadowRoot) return
       const serverMain = deep(serverPage.shadowRoot, 'main')[0]
       const serverInput = deep(serverPage.shadowRoot, 'input')[0]
-      new MutationObserver((records) => {
-        if (!records.some((r) => [...r.removedNodes].includes(serverPage))) return
+      new MutationObserver(() => {
+        if (outlet.firstElementChild !== serverPage) return
         const root = serverPage.shadowRoot!
         const mains = deep(root, 'main')
         const inputs = deep(root, 'input')
-        ;(window as unknown as { __atSwap: unknown }).__atSwap = {
+        ;(window as unknown as { __atSettle: unknown }).__atSettle = {
           mains: mains.length,
           forms: deep(root, 'form').length,
           inputs: inputs.length,
@@ -137,12 +140,12 @@ test('the landing hydrates in place before the router swap', async ({ page }) =>
           inputIsServerNode: inputs[0] === serverInput,
           deferred: deep(root, '[defer-hydration]').map((el) => el.localName),
         }
-      }).observe(outlet, { childList: true })
+      }).observe(outlet, { attributeFilter: ['data-litro-settled'] })
     })
   })
   await page.goto('/')
   await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
-  expect(await page.evaluate(() => (window as unknown as { __atSwap?: unknown }).__atSwap)).toEqual({
+  expect(await page.evaluate(() => (window as unknown as { __atSettle?: unknown }).__atSettle)).toEqual({
     mains: 1, forms: 1, inputs: 1,
     mainIsServerNode: true, inputIsServerNode: true, deferred: [],
   })

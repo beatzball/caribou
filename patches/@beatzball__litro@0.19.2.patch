@@ -1,0 +1,76 @@
+diff --git a/dist/plugins/path-to-route.d.ts b/dist/plugins/path-to-route.d.ts
+index 1663906..08bc823 100644
+--- a/dist/plugins/path-to-route.d.ts
++++ b/dist/plugins/path-to-route.d.ts
+@@ -42,12 +42,13 @@ export declare function fileToRoute(filePath: string, pagesDir: string): LitroRo
+  *   - Replace path separators (/) with hyphens
+  *   - Replace underscores with hyphens
+  *   - Lowercase everything
+- *   - index at the end → 'home' (for pages/index.ts → 'page-home')
++ *   - index at the end → 'index' (for pages/index.ts → 'page-index'; avoids
++ *     colliding with pages/home.ts → 'page-home' when an app has both)
+  *   - Collapse consecutive hyphens
+  *   - Prepend 'page-'
+  *
+  * Examples:
+- *   pages/index.ts           → page-home
++ *   pages/index.ts           → page-index
+  *   pages/about.ts           → page-about
+  *   pages/blog/index.ts      → page-blog
+  *   pages/blog/[slug].ts     → page-blog-slug
+@@ -80,8 +81,9 @@ export declare function compareRoutes(a: LitroRoute, b: LitroRoute): number;
+  * page module statically. Two pages that derive the same tag both call
+  * `customElements.define()` with it at module evaluation, before any request
+  * is served, and the server dies with "the name has already been used with
+- * this registry". The known pair is `pages/index.ts` (the root index is
+- * special-cased to `page-home`) next to `pages/home.ts`.
++ * this registry". The known pair was `pages/index.ts` (the root index was
++ * special-cased to `page-home`) next to `pages/home.ts`; the root index now
++ * maps to `page-index`, so that pair no longer collides.
+  *
+  * The message names the tag and every page file that claims it, as
+  * root-relative paths, one per line and sorted so the output is stable across
+diff --git a/dist/plugins/path-to-route.js b/dist/plugins/path-to-route.js
+index 0ffb55b..cfce295 100644
+--- a/dist/plugins/path-to-route.js
++++ b/dist/plugins/path-to-route.js
+@@ -239,12 +239,13 @@ export function fileToRoute(filePath, pagesDir) {
+  *   - Replace path separators (/) with hyphens
+  *   - Replace underscores with hyphens
+  *   - Lowercase everything
+- *   - index at the end → 'home' (for pages/index.ts → 'page-home')
++ *   - index at the end → 'index' (for pages/index.ts → 'page-index'; avoids
++ *     colliding with pages/home.ts → 'page-home' when an app has both)
+  *   - Collapse consecutive hyphens
+  *   - Prepend 'page-'
+  *
+  * Examples:
+- *   pages/index.ts           → page-home
++ *   pages/index.ts           → page-index
+  *   pages/about.ts           → page-about
+  *   pages/blog/index.ts      → page-blog
+  *   pages/blog/[slug].ts     → page-blog-slug
+@@ -269,9 +270,9 @@ export function fileToComponentTag(filePath, pagesDir) {
+         .replace(/[^a-z0-9-]/gi, '-') // replace non-alphanumeric-hyphen with hyphen
+         .toLowerCase())
+         .filter(Boolean);
+-    // Handle the root index case: ['index'] → 'home'
++    // Handle the root index case: ['index'] → 'page-index'
+     if (cleaned.length === 1 && cleaned[0] === 'index') {
+-        return 'page-home';
++        return 'page-index';
+     }
+     // Remove trailing 'index' segments (blog/index → blog)
+     while (cleaned.length > 1 && cleaned[cleaned.length - 1] === 'index') {
+@@ -343,8 +344,9 @@ function literalLength(route) {
+  * page module statically. Two pages that derive the same tag both call
+  * `customElements.define()` with it at module evaluation, before any request
+  * is served, and the server dies with "the name has already been used with
+- * this registry". The known pair is `pages/index.ts` (the root index is
+- * special-cased to `page-home`) next to `pages/home.ts`.
++ * this registry". The known pair was `pages/index.ts` (the root index was
++ * special-cased to `page-home`) next to `pages/home.ts`; the root index now
++ * maps to `page-index`, so that pair no longer collides.
+  *
+  * The message names the tag and every page file that claims it, as
+  * root-relative paths, one per line and sorted so the output is stable across
