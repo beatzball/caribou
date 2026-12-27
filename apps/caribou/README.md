@@ -909,6 +909,13 @@ reader's last visit began. The other timelines have no end.
    in the store and older pages come from there, so no post is asked for
    twice. The line holds the room of its longest text while it counts, so
    nothing under it moves.
+   Once the reader goes past posts it says what is left: "8 of 20 posts left"
+   (`leftText`), in both orders. A post is read when its row went out at the
+   top of the window by the reader's own scroll, and all are when the end is on
+   the screen (`mark`). A scroll that the browser or the router makes, and
+   posts that come in above the window, do not count. `HomeVisit.see` keeps
+   what was read with the place, as ranges, for a reload in the same visit. No
+   row goes away, and the line keeps the height of the whole number.
 4. **`<caribou-feed-end>`** is the last row. What is under it waits behind
    "Show older posts", and nothing older loads until then.
 5. **"Start from today"** puts the end at midnight. It shows on a first visit

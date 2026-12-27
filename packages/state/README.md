@@ -283,6 +283,9 @@ removes it and a 401 keeps it (rules 4 and 6).
 - `noteFirstHomeVisit(userKey, top)` — marks a first visit (`first: true`).
   It is not a place that was read, so it must not hide a post.
 - `noteHomeVisit(userKey)` — a visit starts, also when nothing is new.
+- `noteHomeSeen(userKey, ranges)` and `homeSeenAtLoad(userKey)` — what was
+  read in this visit, as ranges of posts next to each other. Empty in the next
+  visit. The first is called after the visit was noted.
 - `moveHomePlace(userKey, list, order)` — the reader has seen the top of the
   list. It never moves the place back: another tab may have read further.
   `startHomeFromToday(userKey)` and `startHomeAt(userKey, place)` may.

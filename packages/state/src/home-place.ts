@@ -22,7 +22,12 @@ interface Stored {
   before: HomePlace | null
   /** When this visit was first noted (epoch ms). */
   at: number
+  /** What was read in this visit. */
+  seen?: HomeRange[]
 }
+
+/** Posts next to each other on Home: the ids of the newest and the oldest one. */
+export type HomeRange = readonly [newest: string, oldest: string]
 
 /**
  * In feed order: this many posts in a row from before the place mean that
@@ -48,7 +53,9 @@ function readStored(userKey: UserKey): Stored | null {
   const v = readPrefs(userKey).homePlace as Partial<Stored> | null | undefined
   const place = placeOf(v?.place)
   if (!place) return null
-  return { place, before: placeOf(v?.before), at: typeof v?.at === 'number' ? v.at : 0 }
+  const seen = (Array.isArray(v?.seen) ? v.seen as unknown[] : []).filter((r): r is HomeRange =>
+    Array.isArray(r) && r.length === 2 && r.every((id) => typeof id === 'string'))
+  return { place, before: placeOf(v?.before), at: typeof v?.at === 'number' ? v.at : 0, ...(seen.length > 0 ? { seen } : {}) }
 }
 
 const sameVisit = (s: Stored, now: number) => now >= s.at && now - s.at < HOME_VISIT_MS
@@ -57,6 +64,18 @@ const sameVisit = (s: Stored, now: number) => now >= s.at && now - s.at < HOME_V
 export function homePlaceAtLoad(userKey: UserKey, now = Date.now()): HomePlace | null {
   const s = readStored(userKey)
   return s && (sameVisit(s, now) ? s.before : s.place)
+}
+
+/** What was read before, for a page that loads now and goes on with the same visit. */
+export function homeSeenAtLoad(userKey: UserKey, now = Date.now()): readonly HomeRange[] {
+  const s = readStored(userKey)
+  return s && sameVisit(s, now) ? s.seen ?? [] : []
+}
+
+/** Notes what was read in this visit. It goes when the next visit starts. */
+export function noteHomeSeen(userKey: UserKey, seen: readonly HomeRange[]): void {
+  const s = readStored(userKey)
+  if (s) store(userKey, { ...s, seen: [...seen] })
 }
 
 /** The place as it is stored now. */
