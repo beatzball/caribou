@@ -49,11 +49,11 @@ const rows = (tl: CaribouTimeline) => Array.from(tl.shadowRoot!.querySelectorAll
 const sizeOf = (tl: CaribouTimeline) => tl.shadowRoot!.querySelector('caribou-feed-size')?.shadowRoot!.textContent!.replace(/\s+/g, ' ').replace(' Oldest first', '').trim() ?? null
 const button = (tl: CaribouTimeline, host: string, action: string) =>
   tl.shadowRoot!.querySelector(host)?.shadowRoot!.querySelector<HTMLElement>(`[data-action="${action}"]`) ?? null
-// Puts the rows at these heights on the screen, and scrolls.
+// Puts the rows at these heights on the screen (NaN: hidden), and scrolls.
 async function scrolled(tl: CaribouTimeline, tops: number[], type = 'scroll') {
-  tl.shadowRoot!.querySelector('ul')!.getBoundingClientRect = () => new DOMRect(0, tops[0], 600, 500)
+  tl.shadowRoot!.querySelector('ul')!.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500)
   const li = tl.shadowRoot!.querySelectorAll<HTMLElement>('ul > li')
-  for (const [i, top] of tops.entries()) li[i]!.getBoundingClientRect = () => new DOMRect(0, top, 600, 100)
+  for (const [i, top] of tops.entries()) li[i]!.getBoundingClientRect = () => Number.isNaN(top) ? new DOMRect() : new DOMRect(0, top, 600, 100)
   dispatchEvent(new Event(type))
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
   await settle(tl)
@@ -566,6 +566,62 @@ describe('Home ends', () => {
     await scrolled(tl, [-105, -5, 95, 195, 295, 395, 495, 595, 695, 5000])
     expect(title(tl)).toBe('6 of 9 posts left')
     expect(title(await reload([mk(12), mk(11), mk(10), ...seven]))).toBe('6 of 9 posts left')
+  })
+
+  it('a post that a filter hides, in the middle, does not make others read', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const tl = await mount(page([mk(6), mk(5), mk(4), mk(3)]))
+    await scrolled(tl, [200, NaN, 300, 5000], 'wheel')
+    await scrolled(tl, [100, NaN, 200, 5000])
+    expect(title(tl)).toBe('3 posts since you last caught up')
+    expect(homePlace(alice)?.id).toBe('3')
+    await scrolled(tl, [-105, NaN, -5, 5000])
+    expect(title(tl)).toBe('2 of 3 posts left')
+    expect(homePlace(alice)?.id).toBe('4')
+  })
+
+  it('a jump on the trail reads nothing in between, a key alone neither', async () => {
+    readTo(3)
+    const tl = await mount(page(seven))
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000])
+    ;(tl as unknown as { onTrailJump(e: unknown): void }).onTrailJump({ detail: '6' })
+    await scrolled(tl, [-305, -205, -105, -5, 95, 195, 5000])
+    expect(title(tl)).toBe('6 posts since your last visit')
+    await scrolled(tl, [-405, -305, -205, -105, -5, 95, 5000], 'wheel')
+    expect(title(tl)).toBe('5 of 6 posts left')
+  })
+
+  it('a key that moves nothing does not say that all is read', async () => {
+    readTo(3)
+    const tl = await mount(page([mk(5), mk(4), mk(3)]))
+    await scrolled(tl, [10, 110, 210], 'keydown')
+    expect(title(tl)).toBe('2 posts since your last visit')
+    await scrolled(tl, [0, 100, 200])
+    expect(title(tl)).toBe('You have read all 2 posts')
+  })
+
+  it('oldest first after a long time: what was read is kept for the other order and a reload', async () => {
+    readTo(3)
+    updatePrefs(alice, { homeOldest: true })
+    const tl = await mount(page(seven))
+    await scrolled(tl, [10, 110, 210, 310, 410, 510, 5000], 'wheel')
+    await scrolled(tl, [-105, -5, 95, 195, 295, 395, 5000])
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await settle(tl)
+    const again = await reload(seven)
+    expect(rows(again)).toEqual(['9', '8', '7', '6', '5', '4', 'end'])
+    expect(title(again)).toBe('5 of 6 posts left')
+  })
+
+  it('a post with no row is not read because the ones around it are', async () => {
+    readTo(3)
+    const hidden = { ...mk(5), filtered: [{ filter: { title: 'x', context: ['home'], filterAction: 'hide' }, keywordMatches: [], statusMatches: [] }] }
+    const tl = await mount(page([mk(6), hidden as never, mk(4), mk(3)]))
+    await scrolled(tl, [-305, -205, -105, 50], 'wheel')
+    expect(title(tl)).toBe('You have read all 2 posts')
+    statusCache.value = new Map()
+    expect(title(await reload([mk(6), mk(5), mk(4), mk(3)]))).toBe('1 of 3 posts left')
   })
 
   it('oldest first counts down too, and the other order knows it', async () => {

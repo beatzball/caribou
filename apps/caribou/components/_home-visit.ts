@@ -186,8 +186,8 @@ export class HomeVisit {
     const ranges: [string, string][] = []
     let open = false
     for (const { id } of posts) {
-      if (!rows.has(id)) continue
-      if (!read.has(id)) open = false
+      // A post with no row ends a range: it can have one after a reload.
+      if (!rows.has(id) || !read.has(id)) open = false
       else if (open) ranges.at(-1)![1] = id
       else {
         ranges.push([id, id])

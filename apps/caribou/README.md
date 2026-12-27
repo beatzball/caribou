@@ -913,7 +913,8 @@ reader's last visit began. The other timelines have no end.
    (`leftText`), in both orders. A post is read when its row went out at the
    top of the window by the reader's own scroll, and all are when the end is on
    the screen (`mark`). A scroll that the browser or the router makes, and
-   posts that come in above the window, do not count. `HomeVisit.see` keeps
+   posts that come in above the window, do not count. Neither do the posts
+   that a jump on the trail skips, except oldest first: the place skips them too. `HomeVisit.see` keeps
    what was read with the place, as ranges, for a reload in the same visit. No
    row goes away, and the line keeps the height of the whole number.
 4. **`<caribou-feed-end>`** is the last row. What is under it waits behind

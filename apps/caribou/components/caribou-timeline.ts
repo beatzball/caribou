@@ -73,6 +73,12 @@ const QUIET: ReadonlySet<TimelineKind> = new Set(['home', 'local', 'public', 'li
 const OWN_SCROLL_MS = 200
 const MOVES = ['scroll', 'wheel', 'touchmove', 'keydown', 'pointerdown'] as const
 
+// A row with a post on the page. A filter hides one with "display: none".
+const isRow = (li: Element) => !li.matches('[data-end], [data-quiet]') && li.getBoundingClientRect().height > 0
+
+/** The post of a row. In a slice, its own post is the last card. */
+const rowId = (li: Element) => Array.from(li.querySelectorAll<HTMLElement>('caribou-status-card')).pop()?.dataset.statusId ?? ''
+
 type Row = Status | 'end' | { quiet: number; above: string }
 
 @customElement('caribou-timeline')
@@ -452,6 +458,8 @@ export class CaribouTimeline extends LitElement {
   // Nothing in a list counts as read before the reader's own first move: the browser and
   // the router also scroll, to put a page back where it was.
   private moved = false
+  // The same, and the page went with it: a key or a press alone reads nothing.
+  private went = false
   private onMove = (e: Event) => {
     if (e.type !== 'scroll') {
       if (e.composedPath().some((n) => (n as Element).localName === 'caribou-trail')) return
@@ -460,6 +468,7 @@ export class CaribouTimeline extends LitElement {
       if (e.type === 'pointerdown') return
       this.jumped = false
     }
+    this.went ||= this.moved && e.type !== 'keydown'
     this.markSoon()
   }
   private markSoon() { this.markFrame ||= requestAnimationFrame(() => { this.markFrame = 0; this.mark() }) }
@@ -471,49 +480,40 @@ export class CaribouTimeline extends LitElement {
     const { visit } = this
     const list = this.renderRoot.querySelector('ul')
     // The router hides a page before it takes it away.
-    if (!visit || !this.isConnected || !list || list.getBoundingClientRect().height === 0) return
-    const all = Array.from(list.children)
-    const endAt = all.findIndex((li) => li.matches('[data-end]'))
-    const end = all[endAt]?.getBoundingClientRect()
-    if (end && !this.jumped && end.height > 0 && end.top < innerHeight) {
-      if (this.moved) visit.seeAll()
-      if (this.goesUp) visit.passed(visit.posts[0]!.id)
+    if (!visit || !this.isConnected || !list?.firstElementChild || list.getBoundingClientRect().height === 0) return
+    const end = list.querySelector('[data-end]')
+    const endBox = end?.getBoundingClientRect()
+    const atEnd = !this.jumped && !!endBox && endBox.height > 0 && endBox.top < innerHeight
+    // From the last place on, row by row: it costs what was scrolled, not the
+    // whole list. Posts that came in above that place were not on the screen.
+    const from = this.at?.isConnected ? this.at : null
+    const gone = (li: Element) => li.getBoundingClientRect().bottom <= 0
+    const passed: string[] = []
+    let at: Element = from ?? list.firstElementChild
+    while (at !== end && (!isRow(at) || gone(at))) {
+      if (isRow(at)) passed.push(rowId(at))
+      // Past the last row, and no end yet: stay on it.
+      if (!at.nextElementSibling) break
+      at = at.nextElementSibling
     }
-    const rows = (endAt === -1 ? all : all.slice(0, endAt)).filter((li) => !li.matches('[data-quiet]'))
-    // The first row that is not above the window.
-    let next = 0
-    for (let to = rows.length; next < to;) {
-      const mid = (next + to) >> 1
-      if (rows[mid]!.getBoundingClientRect().bottom > 0) to = mid
-      else next = mid + 1
-    }
-    const ids = rows.map((li) => this.rowId(li))
-    // Only the rows between the last place and this one: posts that came in
-    // above the window were not on the screen.
-    if (this.moved && this.passedTo) {
-      const [at, before] = this.passedTo
-      const from = at !== undefined && ids.includes(at) ? ids.indexOf(at) : before !== undefined && ids.includes(before) ? ids.indexOf(before) + 1 : next
-      if (from < next) visit.see(ids.slice(from, next).filter(Boolean))
-    }
-    const now = [ids[next], ids[next - 1]] as const
+    // Up again: nothing gets unread.
+    let above = at.previousElementSibling
+    for (; above && (!isRow(above) || !gone(above)); above = above.previousElementSibling) if (isRow(above)) at = above
+    // First: it can start a new visit, which forgets what was read before.
+    if (this.goesUp && atEnd) visit.passed(visit.posts[0]!.id)
+    else if (this.goesUp && above) visit.passed(rowId(above))
+    // A jump on the trail reads nothing in between. Oldest first it does: the
+    // place went on, and the next load starts there.
+    if (this.moved && from && (!this.jumped || this.goesUp)) visit.see(passed.filter(Boolean))
+    if (this.went && atEnd) visit.seeAll()
     clearTimeout(this.resting)
     // Safari can send a scroll before the wheel or touch that made it. So a
     // scroll that nobody made yet counts as the page's own only a moment later.
-    if (this.moved || !this.passedTo) this.passedTo = now
-    else this.resting = setTimeout(() => { this.passedTo = now }, OWN_SCROLL_MS)
-    if (this.goesUp && ids[next - 1]) visit.passed(ids[next - 1]!)
+    if (this.moved || !from) this.at = at
+    else this.resting = setTimeout(() => { this.at = at }, OWN_SCROLL_MS)
   }
-  // In a slice, the row's own post is the last card. Kept: this runs for each
-  // frame of a scroll, and the rows are keyed by that post.
-  private rowId(li: Element): string {
-    const id = this.rowIds.get(li) ?? Array.from(li.querySelectorAll<HTMLElement>('caribou-status-card')).pop()?.dataset.statusId ?? ''
-    if (id) this.rowIds.set(li, id)
-    return id
-  }
-  private readonly rowIds = new WeakMap<Element, string>()
-
-  // The first row that was not above the window, and the one before it.
-  private passedTo: readonly [string | undefined, string | undefined] | null = null
+  /** The first row that was not above the window. */
+  private at: Element | null = null
   private resting: ReturnType<typeof setTimeout> | undefined
 
   // The trail went to a post: the ones before it count as read.
@@ -585,7 +585,8 @@ export class CaribouTimeline extends LitElement {
   private startOver() {
     clearTimeout(this.resting)
     this.moved = false
-    this.passedTo = null
+    this.went = false
+    this.at = null
   }
 
   private onStartFromToday = () => {

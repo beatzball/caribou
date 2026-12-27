@@ -35,6 +35,15 @@ export function sizeText({ kind, posts, people, minutes, since, stopped }: FeedS
 // As long as the two can get while the posts are counted.
 const ROOM = [`At least ${HOME_LIMIT} posts since you last caught up`, `From ${HOME_LIMIT} people, about 100 minutes.`] as const
 
+// The line changes while the reader is far below it, so it always has the
+// height of the longest text it can get.
+function roomOf(size: FeedSize, oldest: boolean, offer: boolean): [title: string, detail: string] {
+  const all = { posts: size.posts, people: size.people, minutes: 0 }
+  const texts = [sizeText(size, oldest), leftText({ ...size, left: all }, oldest), leftText({ ...size, left: { ...all, posts: 0 } }, oldest), ...offer ? [ROOM] : []]
+  const longest = (i: 0 | 1) => texts.map((t) => t[i]).reduce((a, b) => b.length > a.length ? b : a)
+  return [longest(0), longest(1)]
+}
+
 // The line on top of Home: how much there is to read (README, "Home ends").
 // "Start from today" sends `start-from-today`, "Oldest first" sends
 // `oldest-first` with the new state.
@@ -64,8 +73,7 @@ export class CaribouFeedSize extends LitElement {
   override render() {
     if (!this.size) return nothing
     const [title, detail] = leftText(this.size, this.oldest)
-    // The line changes while the reader is far below it: it keeps its height.
-    const room = this.offer && this.size.kind !== 'first' ? ROOM : this.size.left ? sizeText(this.size, this.oldest) : null
+    const room = this.size.kind === 'first' ? null : roomOf(this.size, this.oldest, this.offer)
     return html`<div>
       <h2 data-room=${room?.[0] || nothing}><span>${title}</span></h2>
       <p data-room=${room?.[1] || nothing}><span>${detail}</span></p>
