@@ -375,11 +375,10 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
 
   /** Resolves when nothing is loading. */
   const loaded = () => new Promise<void>((resolve) => {
-    let stop: (() => void) | undefined
-    stop = effect(() => {
+    const stop = effect(() => {
       if (loading.value) return
       resolve()
-      queueMicrotask(() => stop?.())
+      queueMicrotask(() => stop())
     })
   })
 

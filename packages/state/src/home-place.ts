@@ -72,6 +72,17 @@ export function placeAt(s: Status, now = Date.now()): HomePlace {
 
 const store = (userKey: UserKey, homePlace: Stored) => { updatePrefs(userKey, { homePlace }) }
 
+/**
+ * A visit starts, also when its top is not new. It ends at the place as it was,
+ * and the mark of a first visit is used up. Read `homePlaceAtLoad` before.
+ */
+export function noteHomeVisit(userKey: UserKey, now = Date.now()): void {
+  const s = readStored(userKey)
+  if (!s || sameVisit(s, now)) return
+  const { first: _, ...place } = s.place
+  store(userKey, { place, before: s.place, at: now })
+}
+
 /** Marks the top of a first visit, once. The next visit shows where it was. */
 export function noteFirstHomeVisit(userKey: UserKey, top: Status, now = Date.now()): void {
   if (!readStored(userKey)) store(userKey, { place: { ...placeAt(top, now), first: true }, before: null, at: now })

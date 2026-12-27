@@ -156,6 +156,36 @@ describe('Home ends', () => {
     expect(rows(tl)).toEqual(['7', 'end'])
   })
 
+  it('a visit with nothing new is a visit: it uses up the mark of the first one', async () => {
+    noteFirstHomeVisit(alice, mk(5) as never, NOW - 864e5)
+    const again = async (posts: Fixture[], ms: number) => {
+      document.body.replaceChildren()
+      clearKeptAlive()
+      vi.setSystemTime(NOW + ms)
+      return mount(page(posts))
+    }
+    expect(rows(await again([mk(5), mk(4)], 0))).toEqual(['end', '5', '4'])
+    expect(rows(await again([mk(6), mk(5), mk(4)], 1000))).toEqual(['6', 'end', '5', '4'])
+    expect(rows(await again([mk(6), mk(5), mk(4)], HOME_VISIT_MS))).toEqual(['end'])
+  })
+
+  it('another tab went on: this one hides no post it has not shown, and does not take the place back', async () => {
+    readTo(3)
+    const tl = await mount(page([mk(5), mk(4), mk(3)]))
+    moveHomePlace(alice, [mk(8)] as never, order, NOW)
+    vi.setSystemTime(NOW + HOME_VISIT_MS)
+    storeOf(tl)._testOnlyPrepend([mk(9), mk(8), mk(7), mk(6)] as never)
+    await settle(tl)
+    tl.shadowRoot!.querySelector('caribou-new-posts-banner')!.dispatchEvent(new CustomEvent('apply-new-posts'))
+    await settle(tl)
+    expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end'])
+    moveHomePlace(alice, [mk(20)] as never, order, NOW + HOME_VISIT_MS)
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await settle(tl)
+    expect(rows(tl)).toEqual(['6', '7', '8', '9', 'end'])
+    expect(homePlace(alice)?.id).toBe('20')
+  })
+
   it('says so when nothing is new', async () => {
     readTo(5)
     const tl = await mount(page([mk(5), mk(4)]))
@@ -319,9 +349,10 @@ describe('Home ends', () => {
   })
 
   // 10 posts to a page, for ever: the end is further back than Home reads.
-  const endless = () => vi.spyOn(activeClient.value!, 'fetchTimeline').mockImplementation(async (_kind, params) => {
+  // `late`: a post made long before the others.
+  const endless = (late = 0) => vi.spyOn(activeClient.value!, 'fetchTimeline').mockImplementation(async (_kind, params) => {
     const top = Number(params?.cursor ?? 0)
-    const list = top ? Array.from({ length: 10 }, (_, i) => mk(top - 1 - i, 2000 - top)) : []
+    const list = top ? Array.from({ length: 10 }, (_, i) => mk(top - 1 - i, top - 1 - i === late ? 999_999 : 2000 - top)) : []
     return Object.assign(list, { nextCursor: top ? String(top - 10) : null }) as never
   })
   const manyRows = async (tl: CaribouTimeline) => { for (let i = 0; i < 10; i++) await settle(tl) }
@@ -329,7 +360,8 @@ describe('Home ends', () => {
   it.each(['by id (Mastodon)', 'in feed order (Bluesky)'])('oldest first with the end too far back starts at the oldest post it read, and says so: %s', async (how) => {
     moveHomePlace(alice, [mk(1, 99_999)] as never, order, NOW - 864e5)
     if (how.startsWith('in feed')) vi.spyOn(activeClient.value!, 'timelineOrder').mockReturnValue(null)
-    endless()
+    const late = how.startsWith('in feed')
+    endless(late ? 800 : 0)
     const tl = await mount(page([mk(1000, 0), mk(999, 1)], '999'))
     await manyRows(tl)
     expect(rows(tl)).toEqual(['1000', '999'])

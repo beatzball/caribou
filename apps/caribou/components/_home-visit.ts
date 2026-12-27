@@ -2,8 +2,8 @@ import { batch, computed, signal } from '@preact/signals-core'
 import type { UserKey } from '@beatzball/caribou-auth'
 import type { Status, TimelineOrder } from '@beatzball/caribou-mastodon-client'
 import {
-  HOME_VISIT_MS, homeOldestOf, homePlace, homePlaceAtLoad, moveHomePlace, noteFirstHomeVisit, placeAt, placeIndex, readPrefs,
-  startHomeAt, startHomeFromToday, startHomeVisitAt,
+  HOME_VISIT_MS, homeOldestOf, homePlace, homePlaceAtLoad, moveHomePlace, noteFirstHomeVisit, noteHomeVisit, placeAt,
+  placeIndex, readPrefs, startHomeAt, startHomeFromToday, startHomeVisitAt,
   updatePrefs,
   type HomePlace, type TimelineStore,
 } from '@beatzball/caribou-state'
@@ -75,6 +75,10 @@ export class HomeVisit {
   private readonly cutFrom = signal<HomePlace | null>(null)
   // The end was on the screen: all above it is read.
   private read = false
+  // Newest first: the last top this tab has shown, and the place as it was
+  // then. Another tab can have moved the stored place on since.
+  private top: Status | null = null
+  private left: HomePlace | null = null
   private since = Date.now()
   private looks = 0
   private started = false
@@ -154,12 +158,20 @@ export class HomeVisit {
     this.place.value = place
     // Under the mark of a first visit are posts that nobody saw: they stay.
     this.older.value = place.first === true
-    if (!this.oldest.value) this.toTop()
+    if (!this.oldest.value) {
+      noteHomeVisit(this.userKey)
+      this.toTop()
+    }
     this.look()
   }
 
   // Newest first, the reader has now seen the top: the next visit ends here.
-  private toTop(): void { moveHomePlace(this.userKey, this.store.statuses.value, this.order()) }
+  private toTop(): void {
+    const list = this.store.statuses.value
+    moveHomePlace(this.userKey, list, this.order())
+    this.top = list[0] ?? null
+    this.left = homePlace(this.userKey)
+  }
 
   /** The end is on the screen: everything above it is read. */
   reached(): void {
@@ -178,7 +190,14 @@ export class HomeVisit {
   passed(id: string): void {
     const { posts } = this.all.peek()
     const at = posts.findIndex((s) => s.id === id)
-    if (at !== -1) moveHomePlace(this.userKey, posts.slice(at), this.order())
+    if (at === -1) return
+    // The real end is not in the list, and all of the list is after it. In
+    // feed order the time of one post does not show that.
+    const from = this.cutFrom.peek()
+    if (from && samePlace(from, homePlace(this.userKey))) {
+      startHomeAt(this.userKey, placeAt(posts[at]!))
+      startHomeVisitAt(this.userKey, from)
+    } else moveHomePlace(this.userKey, posts.slice(at), this.order())
   }
 
   /** The "Oldest first" choice, kept for the account. */
@@ -188,8 +207,9 @@ export class HomeVisit {
       this.oldest.value = oldest
       if (this.cutFrom.value) this.endAt(this.cutFrom.value)
       if (!oldest) this.toTop()
-      // The place moves with the reader now: from the end of this visit.
-      else if (!this.read && this.place.value) startHomeAt(this.userKey, this.place.value)
+      // The place moves with the reader now: from the end of this visit, if no
+      // other tab has gone on.
+      else if (!this.read && this.place.value && samePlace(this.left, homePlace(this.userKey))) startHomeAt(this.userKey, this.place.value)
       this.look()
     })
   }
@@ -201,7 +221,8 @@ export class HomeVisit {
   applied(): void {
     if (!this.place.value) return
     if (this.oldest.value || this.read || Date.now() - this.since >= HOME_VISIT_MS) {
-      this.endAt(homePlace(this.userKey) ?? this.cutFrom.value ?? this.place.value)
+      const before = !this.oldest.value && this.top ? placeAt(this.top) : homePlace(this.userKey)
+      this.endAt(before ?? this.cutFrom.value ?? this.place.value)
       this.read = false
       this.since = Date.now()
     }
@@ -261,6 +282,8 @@ export class HomeVisit {
     })
   }
 }
+
+const samePlace = (a: HomePlace | null, b: HomePlace | null) => a?.id === b?.id && a?.time === b?.time
 
 /** The place of "Start from today", on that same day. */
 const startsToday = (place: HomePlace | null) => place?.today === true && isToday(place.time)
