@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
+import { activeUser } from '@beatzball/caribou-state'
 import { boxReset, noScriptText } from './_shared-styles.js'
 import { startBlueskySignIn } from './_bluesky-session.js'
 import { readSigninTarget, settleTarget, type SigninNetwork, type SigninTarget } from './_signin-target.js'
@@ -217,8 +218,8 @@ export class CaribouSigninForm extends LitElement {
     }
   `]
 
-  // Adds an account while signed in: the server sends an error back to
-  // `/?add`, and the field takes focus when the form opens.
+  // Adds an account: the server sends an error back to `/?add`, and the field
+  // takes focus when the form opens, if someone is signed in.
   @property({ type: Boolean }) add = false
 
   // False on the server and in the first client render.
@@ -270,7 +271,7 @@ export class CaribouSigninForm extends LitElement {
     this.live = true
     // The router renders this page hidden, shows it, then focuses its outlet
     // (`<litro-outlet>`). The reader goes back into the control they were in,
-    // or on `/?add` into the field, once it is shown: a MutationObserver
+    // or on `/?add`, signed in, into the field, once it is shown: a MutationObserver
     // callback runs after the router's synchronous `removeAttribute('hidden')`
     // + `outlet.focus()`. Not the outlet's `focus` event: it does not fire
     // when the outlet already has the focus, as in Safari after a mouse click
@@ -278,7 +279,7 @@ export class CaribouSigninForm extends LitElement {
     // document. A page that is never shown never takes the focus.
     const page = routedPage(this)
     if (!page?.hasAttribute('hidden')) {
-      if (this.add) this.input.focus()
+      if (this.adds) this.input.focus()
       return
     }
     this._shown = new MutationObserver(() => {
@@ -294,10 +295,16 @@ export class CaribouSigninForm extends LitElement {
     if (this.live && this.input.value !== shared.text) this.input.value = shared.text
   }
 
+  /**
+   * `/?add` with an account to add to. Signed out it is the front page, which
+   * never takes the focus: on a phone that opens the keyboard over the page.
+   */
+  private get adds() { return this.add && activeUser.value !== null }
+
   private restoreFocus() {
     // Once: before the focus, so its `focusin` records nothing.
     focusRestored = true
-    const at = shared.focus ?? (this.add ? 'account' : null)
+    const at = shared.focus ?? (this.adds ? 'account' : null)
     shared = { ...shared, focus: null }
     if (at) this.renderRoot.querySelector<HTMLElement>(`#${at}`)?.focus()
   }

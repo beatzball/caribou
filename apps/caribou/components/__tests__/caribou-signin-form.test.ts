@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { activeUserKey, users, type UserSession } from '@beatzball/caribou-state'
 import '../caribou-signin-form.js'
 import * as session from '../_bluesky-session.js'
 import { resetSignin, signinLeaving, type CaribouSigninForm } from '../caribou-signin-form.js'
@@ -47,9 +48,16 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.replaceChildren()
+  users.value = new Map()
+  activeUserKey.value = null
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+function signIn() {
+  const session = { userKey: 'alice@one.example', server: 'one.example', token: 'T', vapidKey: '', account: null, createdAt: 0 } as unknown as UserSession
+  users.value = new Map([[session.userKey, session]])
+  activeUserKey.value = session.userKey
+}
 const sent = () => fetchSpy.mock.calls.map(([url, init]) => [url, JSON.parse(init!.body as string)])
 
 describe('caribou-signin-form', () => {
@@ -395,6 +403,7 @@ describe('caribou-signin-form across the router swap', () => {
   })
 
   it('on /?add the field takes the focus on each visit, also when the outlet had it', async () => {
+    signIn()
     const out = outlet()
     for (let i = 0; i < 2; i++) {
       out.focus()
@@ -405,7 +414,17 @@ describe('caribou-signin-form across the router swap', () => {
     }
   })
 
+  it('on /?add signed out the field never takes the focus by itself', async () => {
+    const out = outlet()
+    const { el, show } = await hidden(out, true)
+    await show()
+    expect(document.activeElement).toBe(out)
+    expect(el.shadowRoot!.activeElement).toBeNull()
+    expect((await mount(true)).shadowRoot!.activeElement).toBeNull()
+  })
+
   it('/?add sends add: true', async () => {
+    signIn()
     fetchSpy.mockReturnValue(never())
     const el = await mount(true)
     expect(el.shadowRoot!.activeElement).toBe(input(el))
