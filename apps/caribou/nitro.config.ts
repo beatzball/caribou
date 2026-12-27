@@ -1,6 +1,5 @@
 import { defineNitroConfig } from 'nitropack/config';
 import type { Nitro } from 'nitropack';
-import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ssrPreset, ssgPreset } from '@beatzball/litro/config';
 import pagesPlugin from '@beatzball/litro/plugins';
@@ -10,30 +9,6 @@ import ssgPlugin from '@beatzball/litro/plugins/ssg';
 //   LITRO_MODE=server  litro build     (default — Node.js server)
 //   LITRO_MODE=static  litro generate  (SSG — static HTML for CDN)
 const mode = process.env.LITRO_MODE ?? 'server';
-
-// Page file -> the scripts it needs, for `server/lib/module-preload.ts`: the
-// static imports of app-main and of the page, from Vite's manifest, and the
-// router, which `<litro-outlet>` imports on every page.
-type Chunk = { file: string; imports?: string[]; dynamicImports?: string[] };
-function routeChunks(): Record<string, string[]> {
-  const path = resolve('dist/client/.vite/manifest.json');
-  if (!existsSync(path)) return {};
-  const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, Chunk>;
-  const closure = (key: string, files: Set<string>): void => {
-    const chunk = manifest[key];
-    if (!chunk || files.has(chunk.file)) return;
-    files.add(chunk.file);
-    for (const dep of chunk.imports ?? []) closure(dep, files);
-  };
-  const router = manifest['app-main.ts']?.dynamicImports?.find((key) => key.includes('/litro-router/'));
-  const shared = ['app-main.ts', ...(router ? [router] : [])];
-  return Object.fromEntries(Object.keys(manifest).filter((key) => key.startsWith('pages/'))
-    .map((key) => {
-      const files = new Set<string>();
-      for (const entry of [...shared, key]) closure(entry, files);
-      return [key, [...files]];
-    }));
-}
 
 export default defineNitroConfig({
   ...(mode === 'static' ? ssgPreset() : ssrPreset()),
@@ -82,10 +57,6 @@ export default defineNitroConfig({
   },
 
   compatibilityDate: '2025-01-01',
-
-  replace: {
-    __CARIBOU_ROUTE_CHUNKS__: JSON.stringify(routeChunks()),
-  },
 
   // Everything Vite writes under assets/ has a content hash in its name, so
   // it can be cached for good. The entry, app.js, does not: it must be

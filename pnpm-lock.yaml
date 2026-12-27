@@ -5,12 +5,12 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@beatzball/litro-router@0.3.2':
-    hash: a41b4daf1b0ba83ab2a2117019b12ca84d053194688ba71ea2683432c55f52d1
-    path: patches/@beatzball__litro-router@0.3.2.patch
-  '@beatzball/litro@0.18.1':
-    hash: af9389d8ff4a36b54ef109752d43649b88ad57cb5e83a8795879f1ab9126d21f
-    path: patches/@beatzball__litro@0.18.1.patch
+  '@beatzball/litro-router@0.4.1':
+    hash: 23f8c564bb7e1e3efa38973b1b82c8fdcc88f9d4c8ad47a08f6631e23ce26959
+    path: patches/@beatzball__litro-router@0.4.1.patch
+  '@beatzball/litro@0.19.2':
+    hash: 0eee92db2cec9366699e7e924ece306a0b3f5ef8bd9ea39cd11db665ef6c3daa
+    path: patches/@beatzball__litro@0.19.2.patch
 
 importers:
 
@@ -50,11 +50,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/caribou-ui-headless
       '@beatzball/litro':
-        specifier: 0.18.1
-        version: 0.18.1(patch_hash=af9389d8ff4a36b54ef109752d43649b88ad57cb5e83a8795879f1ab9126d21f)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.19)(terser@5.51.4)(typescript@5.9.3)
+        specifier: 0.19.2
+        version: 0.19.2(patch_hash=0eee92db2cec9366699e7e924ece306a0b3f5ef8bd9ea39cd11db665ef6c3daa)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.19)(terser@5.51.4)(typescript@5.9.3)
       '@beatzball/litro-router':
-        specifier: 0.3.2
-        version: 0.3.2(patch_hash=a41b4daf1b0ba83ab2a2117019b12ca84d053194688ba71ea2683432c55f52d1)
+        specifier: 0.4.1
+        version: 0.4.1(patch_hash=23f8c564bb7e1e3efa38973b1b82c8fdcc88f9d4c8ad47a08f6631e23ce26959)
       '@lit-labs/ssr':
         specifier: ^3.3.0
         version: 3.3.1
@@ -459,11 +459,11 @@ packages:
   '@bcoe/v8-coverage@0.2.3':
     resolution: {integrity: sha512-0hYQ8SB4Db5zvZB4axdMHGwEaQjkZzFjQiN9LVYvIFB2nSUHW9tYpxWriPrWDASIxiaXax83REcLxuSdnGPZtw==}
 
-  '@beatzball/litro-router@0.3.2':
-    resolution: {integrity: sha512-KoVylj1JXyFZyBig3qmzNzEA+FRSfi2zd5Bs/zzMfsTitDQ4gFetVeFs55noFjj2hGogeRHedIEVPxWLxu4wmg==}
+  '@beatzball/litro-router@0.4.1':
+    resolution: {integrity: sha512-7mb8HpcRxgnjtrlsnQwUeKFdXeTA4xI11Rr1X+j/u+7q0kg0RQS6r2RDjNknXTBqUzIxAJQMwzXGEkYITRXxgA==}
 
-  '@beatzball/litro@0.18.1':
-    resolution: {integrity: sha512-pkEjf792tnLcA0FfNTk4OczZM0I+/suDWh/Iso6w631OAqQqeZ7Bw806rprltMyOkLA/8Yu66hiEL8m9kiKOlA==}
+  '@beatzball/litro@0.19.2':
+    resolution: {integrity: sha512-6btSjuES6ZZ8x3GcMSuETyNQcTmuMBflNOAVZa11/ciBZZcAaxpj4IdzH0CecIeK/XLrZRUcagT9LrdscKlw3A==}
     hasBin: true
     peerDependencies:
       '@elenajs/core': ^1.0.0
@@ -4648,11 +4648,11 @@ snapshots:
 
   '@bcoe/v8-coverage@0.2.3': {}
 
-  '@beatzball/litro-router@0.3.2(patch_hash=a41b4daf1b0ba83ab2a2117019b12ca84d053194688ba71ea2683432c55f52d1)': {}
+  '@beatzball/litro-router@0.4.1(patch_hash=23f8c564bb7e1e3efa38973b1b82c8fdcc88f9d4c8ad47a08f6631e23ce26959)': {}
 
-  '@beatzball/litro@0.18.1(patch_hash=af9389d8ff4a36b54ef109752d43649b88ad57cb5e83a8795879f1ab9126d21f)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.19)(terser@5.51.4)(typescript@5.9.3)':
+  '@beatzball/litro@0.19.2(patch_hash=0eee92db2cec9366699e7e924ece306a0b3f5ef8bd9ea39cd11db665ef6c3daa)(@types/node@22.19.17)(esbuild@0.28.2)(rolldown@1.2.19)(terser@5.51.4)(typescript@5.9.3)':
     dependencies:
-      '@beatzball/litro-router': 0.3.2(patch_hash=a41b4daf1b0ba83ab2a2117019b12ca84d053194688ba71ea2683432c55f52d1)
+      '@beatzball/litro-router': 0.4.1(patch_hash=23f8c564bb7e1e3efa38973b1b82c8fdcc88f9d4c8ad47a08f6631e23ce26959)
       '@lit-labs/ssr': 3.3.1
       '@lit-labs/ssr-client': 1.1.8
       '@resvg/resvg-js': 2.6.2

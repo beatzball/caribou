@@ -90,7 +90,7 @@ test('the server-painted quote hydrates in place', async ({ page, context }) => 
   await watchServerPage(page, 'div.quote')
   await page.goto(`${base}/@alice/quoting-1`)
   await settled(page)
-  expect(await serverPageReport(page)).toEqual({ sent: 1, atSwap: 1, sameNodes: true, deferred: [] })
+  expect(await serverPageReport(page)).toEqual({ sent: 1, atSettle: 1, sameNodes: true, deferred: [] })
   await expect(quote(page).locator('.quote-content')).toContainText('the quoted words')
   // Mastodon's "RE: <link>" fallback for older apps, in the post and in the
   // quoted post (which quotes another one), is hidden; the quote and the

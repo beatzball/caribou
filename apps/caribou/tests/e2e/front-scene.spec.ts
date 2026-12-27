@@ -71,7 +71,8 @@ test('Stop motion holds after a reload, until Start motion', async ({ page }) =>
   await page.getByRole('button', { name: 'Stop motion' }).click()
   await reloadSettled(page)
   await expect(page.getByRole('button', { name: 'Start motion' })).toBeVisible()
-  expect(await changes(page)).toBe(false)
+  // Chromium draws a few edges anew right after the load, one color step off.
+  await expect.poll(() => changes(page)).toBe(false)
   // Not for a moment since the page opened.
   expect(await clocks(page)).toEqual([0, 0])
   await page.getByRole('button', { name: 'Start motion' }).click()

@@ -89,8 +89,8 @@ export class TagPage extends LitroPage {
   // the Bluesky tag page in place of the Mastodon one.
   @state() private bluesky = false
   // True once the address of this page's data is `?net=bsky`: this page
-  // rewrote it, or an earlier copy did (on a full load the router swaps in a
-  // second copy with the same data after the first one rewrote it, #254).
+  // rewrote it, or an earlier copy did (on a full load the router can swap in
+  // a second copy with the same data after the first one rewrote it, #254).
   // From then on it is the Bluesky page, whatever account is active, so the
   // address and the body agree (#251). New page data starts over.
   @state() private routed = false
@@ -101,7 +101,7 @@ export class TagPage extends LitroPage {
   // "Bluesky search and hashtag page"). The Mastodon timeline is shown only
   // with a Mastodon account active. The page renders the Bluesky body
   // itself and only rewrites the address (`blueskyTagRedirect`): a route
-  // change during a full load's mount swap would be missed by the router.
+  // change while a full load starts would be missed by the router.
   protected override firstUpdated() {
     this.disposeSession = effect(() => {
       const network = activeClient.value?.capabilities.network ?? null

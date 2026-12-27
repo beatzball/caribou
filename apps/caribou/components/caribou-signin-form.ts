@@ -8,10 +8,11 @@ import './caribou-button.js'
 
 /**
  * What the reader typed and chose, and the sign-in in flight, shared by every
- * mounted form. On a full page load the router keeps the server's page live
- * while it renders a second page hidden, then drops the first (#169): the
- * second form goes on where the first was. It is read after the first render,
- * never in it, so the server render and the first client render stay equal.
+ * mounted form. The router renders the next page hidden beside the old one,
+ * so two forms can be there for a moment. On a full page load it does so only
+ * when it cannot keep the server's page: the second form then goes on where
+ * the first was (#169). It is read after the first render, never in it, so
+ * the server render and the first client render stay equal.
  */
 interface Shared {
   text: string
@@ -21,21 +22,13 @@ interface Shared {
   asking: boolean
   busy: boolean
   error: string | null
-  /** The control the reader was in, by its id. */
+  /** The control the reader was in last, by its id. */
   focus: string | null
 }
 
 const IDLE: Shared = { text: '', network: null, asking: false, busy: false, error: null, focus: null }
 let shared: Shared = { ...IDLE }
 const mounted = new Set<CaribouSigninForm>()
-
-/**
- * True once a page has been shown and had its focus put back. The swap
- * happens once per page load, so from then on a `focusin` records nothing:
- * a later visit (Cancel, /home, Back) starts at the outlet, as the router
- * means it to (#246).
- */
-let focusRestored = false
 
 // The sign-in on its way. New text, leaving the page, and Back from the page
 // cache end it: a late answer then moves nobody and changes nothing.
@@ -63,7 +56,6 @@ function update(change: Partial<Shared>): void {
 /** Tests only: forget what the reader typed. */
 export function resetSignin(): void {
   shared = { ...IDLE }
-  focusRestored = false
   endSignin()
   last = Promise.resolve()
 }
@@ -282,11 +274,14 @@ export class CaribouSigninForm extends LitElement {
       if (this.adds) this.input.focus()
       return
     }
+    // Only a page that takes the place of the server's goes on where that one
+    // was. A later visit (Cancel, /home, Back) starts at the outlet (#246).
+    const first = !document.querySelector('litro-outlet[data-litro-settled]')
     this._shown = new MutationObserver(() => {
       if (page.hasAttribute('hidden')) return
       this._shown?.disconnect()
       this._shown = undefined
-      void this.updateComplete.then(() => { if (this.isConnected) this.restoreFocus() })
+      void this.updateComplete.then(() => { if (this.isConnected) this.restoreFocus(first) })
     })
     this._shown.observe(page, { attributes: true, attributeFilter: ['hidden'] })
   }
@@ -301,17 +296,14 @@ export class CaribouSigninForm extends LitElement {
    */
   private get adds() { return this.add && activeUser.value !== null }
 
-  private restoreFocus() {
-    // Once: before the focus, so its `focusin` records nothing.
-    focusRestored = true
-    const at = shared.focus ?? (this.adds ? 'account' : null)
-    shared = { ...shared, focus: null }
+  private restoreFocus(first: boolean) {
+    const at = (first ? shared.focus : null) ?? (this.adds ? 'account' : null)
     if (at) this.renderRoot.querySelector<HTMLElement>(`#${at}`)?.focus()
   }
 
   private onFocusin = (e: FocusEvent) => {
     const { id } = e.target as HTMLElement
-    if (!focusRestored && id) shared = { ...shared, focus: id }
+    if (id) shared = { ...shared, focus: id }
   }
 
   private onInput = () => {

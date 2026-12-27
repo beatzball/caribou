@@ -313,13 +313,14 @@ only the support and loads the rest (`app-main.ts`) with a dynamic `import()`.
 Put new client start-up code in `app-main.ts`, never in `app.ts`.
 `tests/e2e/hydration-bootstrap.spec.ts` guards this.
 
-**The HTML names the scripts of its page.** `nitro.config.ts` reads Vite's
-manifest and maps each page file to its chunks; `server/lib/module-preload.ts`
-prints them as `modulepreload` links after the content. Keep them out of the
-head: there they compete with the posts and with the forward from `/` (issue
-#355 has the numbers). A module that every page loads with a dynamic
-`import()`, like the router, must be added to the map by hand.
+**The HTML names the scripts of its page.** Litro prints them as
+`modulepreload` links after the content. In the head they would compete with
+the posts and with the forward from `/` (issue #355 has the numbers).
 `tests/e2e/module-preload.spec.ts` compares the links with what a page loads.
+
+**The code that only the server runs stays out of the public files.** Litro's
+build takes out `pageData` and what only it imports. Call `definePageData` by
+its own name, at the top level of the page file, or it cannot.
 
 **The compose dialog loads on first use** (`components/_composer.ts`). The
 shell prints only its tag. The code loads when a signed-in reader's page is
@@ -365,14 +366,16 @@ is `true` in a happy-dom component test even though a DOM exists. A guard on
 `isServer` would switch the code off in the tests that cover it. `typeof
 window` is right in all three places: the server, the browser and happy-dom.
 
-**A page mounts twice on a full page load.** The router hydrates the
-server-rendered element, builds a second one off-screen, then swaps them and
-sets `data-litro-settled` on `<litro-outlet>`. Both run their lifecycle, so
-clean up in `disconnectedCallback`, and wait for
-`litro-outlet[data-litro-settled]` in an e2e test before interacting.
+**On a full page load the server's page stays.** The router hydrates it, then
+calls its `onBeforeEnter`, and sets `data-litro-settled` on `<litro-outlet>`.
+So `onBeforeEnter` runs after the first render there, and before it on a move
+to another page. If an element cannot hydrate, the router warns in the console
+and swaps in a second page: both run their lifecycle, so clean up in
+`disconnectedCallback`. In an e2e test wait for
+`litro-outlet[data-litro-settled]` before interacting.
 While a pointer or Space is down, each swap waits for its release, for at most
 a second (`components/_swap-hold.ts`): a press on the old page and a
-release on the router's copy make no click. A head script
+release on the next one make no click. A head script
 (`server/lib/press-head.ts`) keeps the presses from before the app runs.
 
 **Page titles and reading structure (#292).**
@@ -2236,7 +2239,7 @@ never move when the words under them change.
    (no answer in time, a 401, 403 or 429, a 5xx). When a start for such a name
    fails, the page asks too.
 3. The text, the answer, a sign-in in flight and the focus are shared by the
-   two mounts of a full page load, so they survive the router's swap.
+   two mounts a full page load can have, so they survive the router's swap.
 4. New text, Cancel, leaving the page and Back from the page cache end a
    sign-in on its way. Its late answer moves nobody. A second start waits for
    the end of the first, because each sets the one sign-in cookie.
