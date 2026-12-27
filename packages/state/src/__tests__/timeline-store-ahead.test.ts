@@ -40,12 +40,34 @@ describe('readAhead', () => {
 
   it('works when the first page itself sets it off', async () => {
     const { store } = server(1)
-    let reading: Promise<void> | undefined
+    let reading: Promise<boolean> | undefined
     const stop = effect(() => { if (store.statusIds.value.length > 0) reading ??= store.readAhead(() => false, 60) })
     await store.load()
     await reading
     stop()
     expect(store.ahead.value).toHaveLength(40)
+  })
+
+  it('says whether it read as far as it may, and waits for a page that is on its way', async () => {
+    const { store, fetchTimeline } = server(1)
+    await store.load()
+    const answer = fetchTimeline.getMockImplementation()!
+    let release = () => {}
+    const held = new Promise<void>((r) => { release = r })
+    fetchTimeline.mockImplementationOnce(async (...a) => { await held; return answer(...a) })
+    const calls = fetchTimeline.mock.calls.length
+    const more = store.loadMore()
+    let done = false
+    const ahead = store.readAhead(() => false, 100).finally(() => { done = true })
+    await new Promise((r) => setTimeout(r, 5))
+    expect([done, fetchTimeline.mock.calls.length - calls]).toEqual([false, 1])
+    release()
+    expect(await ahead).toBe(true)
+    await more
+    expect(fetchTimeline.mock.calls.slice(calls).map(([, p]) => p?.cursor)).toEqual(['981', '961', '921'])
+    expect(nums([...store.statusIds.value, ...store.ahead.value.map((s) => s.id)])).toEqual(run(1000, 901))
+    fetchTimeline.mockRejectedValue(new Error('down'))
+    expect(await store.readAhead(() => false, 400)).toBe(false)
   })
 
   it('stops at the limit', async () => {

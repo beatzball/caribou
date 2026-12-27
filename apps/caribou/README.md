@@ -888,18 +888,19 @@ its own `onBeforeEnter` override and, for a list, its own `createKeepAlive`.
 `tests/e2e/page-cache.spec.ts` and `page-cache.mobile.spec.ts` hold the
 requests and check the cached paint, the banner and the restored scroll.
 
-**Home ends** (#473; `components/_home-visit.ts`). Home stops at the place
-where the reader last caught up. The other timelines have no end.
+**Home ends** (#473; `components/_home-visit.ts`). Home stops where the
+reader's last visit began. The other timelines have no end.
 
 1. **The place** is in the account's prefs, in this browser (`packages/state`
-   README, "The place on Home"). It moves to the top post when the end is on
-   the screen, never before. When it is not clear if a post is above the end,
-   it is.
-2. **One visit has one end.** The end stays where it is while the reader
-   reads. It moves only when the reader applies new posts (up to what was read
-   before them) or presses "Start from today". `HomeVisit` lives as long as
-   the timeline's store, so Back shows the same page, and a reload within 30
-   minutes goes on with the same visit.
+   README, "The place on Home"). It moves to the top post as soon as Home
+   shows it, so the next visit counts from there and the number does not grow
+   from visit to visit. When it is not clear if a post is above the end, it is.
+2. **One visit has one end.** A reload within 30 minutes goes on with the same
+   visit; a later one is a new visit. `HomeVisit` lives as long as the
+   timeline's store, so Back shows the same page. The end moves when the
+   reader presses "Start from today", or applies new posts: up to the top
+   before them, if the end was on the screen or the visit is older than 30
+   minutes. Else the posts not read yet stay above it.
 3. **`<caribou-feed-size>`**, on top, says how many posts there are, from how
    many people, and about how long they take to read. The numbers are real:
    posts that a filter hides do not count, a Bluesky thread counts once, and
@@ -913,18 +914,22 @@ where the reader last caught up. The other timelines have no end.
 5. **"Start from today"** puts the end at midnight. It shows on a first visit
    and when some of the new posts are from before today. A first visit has no
    end. The visit after it shows a line where the first one began, and all
-   older posts under it: nobody read down to there yet. Once that line was on
-   the screen, Home has an end.
+   older posts under it: nobody read down to there yet. The visit after that
+   one has an end. The place of another day's "Start from today" is a place
+   like any other: the button is there again.
 6. **Off** (Settings, Timeline; `homeEnds: false` in the prefs): there is no
    `HomeVisit`, so no line, no end and no read-ahead. The stored place stays.
 7. **"Oldest first"** (#508; `homeOldest` in the prefs, off by default) turns
    the posts above the end around: Home starts where the reader left off and
    goes to the newest post, then comes the end.
    - It needs the end, so the list waits ("Finding where you left off…"). When
-     the end is not in 400 posts, or cannot be loaded, the newest come first.
-     The order never changes by itself while a list is on the screen.
+     the end is not in 400 posts, the list starts at the oldest post that was
+     read ahead and says so (`cut`); what is older is behind "Show older
+     posts". When older posts cannot be loaded, the newest come first, and Home
+     says why. The order never changes by itself while a list is on the screen.
    - It shows `OLDEST_STEP` rows at a time and adds more at the bottom.
-   - The place moves with the reader (`mark`): a row that went out at the top
+   - Here the place is where the reader stopped, not the last visit. It moves
+     with the reader (`mark`): a row that went out at the top
      of the window is read, and all are when the end is on the screen. The next
      load starts after the place, also within the 30 minutes of point 2.
    - After a jump on the trail, the place is the post just before the one the
@@ -2413,7 +2418,7 @@ frame in both themes.
 
 **Default timeline**: Home, Local or Public. `/` forwards there (above), and
 the sign-in completion page goes there for an account that chose one. Under
-it, "Home stops where I last caught up" (on by default) turns the end of Home
+it, "Home stops at my last visit" (on by default) turns the end of Home
 on or off ("Home ends", above).
 
 **Keyboard**: the shortcuts are on by default; the box turns them off, at

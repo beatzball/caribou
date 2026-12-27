@@ -273,7 +273,7 @@ both networks. These add to them:
 
 **The place on Home** (`home-place.ts`)
 
-Up to where an account has read Home: `homePlace` in its prefs, so a sign-out
+Where the next visit of an account to Home ends: `homePlace` in its prefs, so a sign-out
 removes it and a 401 keeps it (rules 4 and 6).
 
 - `homePlaceAtLoad(userKey)` — where Home ends for a page that loads now.
@@ -282,9 +282,10 @@ removes it and a 401 keeps it (rules 4 and 6).
 - `homePlace(userKey)` — the place as it is stored now.
 - `noteFirstHomeVisit(userKey, top)` — marks a first visit (`first: true`).
   It is not a place that was read, so it must not hide a post.
-- `moveHomePlace(userKey, list, order)` — the list is read, down to the end.
-  It never moves the place back: another tab may have read further.
-  `startHomeFromToday(userKey)` may.
+- `noteHomeVisit(userKey)` — a visit starts, also when nothing is new.
+- `moveHomePlace(userKey, list, order)` — the reader has seen the top of the
+  list. It never moves the place back: another tab may have read further.
+  `startHomeFromToday(userKey)` and `startHomeAt(userKey, place)` may.
 - `startHomeVisitAt(userKey, end)` — new posts were applied: the visit ends
   here now, also after a reload.
 - `placeIndex(list, place, order, complete)` — the first post under the end,

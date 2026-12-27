@@ -5,16 +5,20 @@ import './caribou-button.js'
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`
 
-export const SINCE = { end: 'since you last caught up', first: 'since your first visit', today: 'today' } as const
+export const SINCE = { visit: 'since your last visit', end: 'since you last caught up', first: 'since your first visit', today: 'today' } as const
 
 /** The title and the line under it. */
-export function sizeText({ kind, posts, people, minutes, since, long }: FeedSize, oldest = false): [title: string, detail: string] {
+export function sizeText({ kind, posts, people, minutes, since, stopped }: FeedSize, oldest = false): [title: string, detail: string] {
   if (kind === 'first') {
-    return ['From here on, Home has an end', 'Caribou remembers up to where you read. Next time, Home tells you how much is new and stops there.']
+    return ['From here on, Home has an end', 'Caribou remembers this visit. Next time, Home tells you how much is new and stops there.']
   }
   const title = `${many(posts, 'post', 'posts')} ${SINCE[since]}`
   // Not "more than": what is not read yet can all be old, or hidden.
-  if (kind === 'more') return [`At least ${title}`, long ? `That is a lot to read${oldest ? ', so the newest are first' : ''}.` : '']
+  if (kind === 'more') {
+    return [`At least ${title}`, stopped === 'far' ? 'That is a lot to read.'
+      : stopped && oldest ? 'Older posts did not load, so the newest are first.' : '']
+  }
+  if (kind === 'cut') return [`At least ${title}`, `That is a lot, so this starts ${many(posts, 'post', 'posts')} back. Older ones are after the last post.`]
   const time = minutes < 1 ? 'less than a minute' : `about ${many(minutes, 'minute', 'minutes')}`
   return [title, `From ${many(people, 'person', 'people')}, ${time}.`]
 }

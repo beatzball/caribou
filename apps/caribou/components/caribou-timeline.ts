@@ -661,7 +661,7 @@ export class CaribouTimeline extends LitElement {
         : this.kind === 'feed' ? 'No posts in this feed yet.' : 'No posts yet.'
       return html`<div class="notice">${empty}</div>`
     }
-    // Home ends where the reader last caught up; `closed` keeps what is under
+    // Home ends at the last visit (README, "Home ends"); `closed` keeps what is under
     // the end behind its button.
     const above = this.endAt === -1 ? shown : this.shownAbove(statuses, shown)
     const ends = this.visit?.place.peek() != null && (this.endAt !== -1 || !hasMore)
@@ -700,7 +700,7 @@ export class CaribouTimeline extends LitElement {
           ? html`<caribou-trail .posts=${up ? this.upList() : this.trail} ?oldest=${up} @trail-jump=${this.onTrailJump} .reach=${this.reach}></caribou-trail>` : nothing}
         ${this.looking ? html`<div class="notice" role="status">Finding where you left off…</div>` : html`<ul>
           ${repeat(rows, (s) => s === 'end' ? s : 'quiet' in s ? `quiet:${s.above}` : s.id, (s) => s === 'end'
-            ? html`<li data-end><caribou-feed-end ?none=${none} since=${this.size?.since ?? 'end'}
+            ? html`<li data-end><caribou-feed-end ?none=${none} since=${this.size?.since ?? 'visit'}
               ?older=${closed && (hasMore || (up ? this.visit!.endIndex < this.visit!.posts.length : this.endAt < statuses.length))} @show-older=${this.onShowOlder}></caribou-feed-end></li>`
             : 'quiet' in s
             ? html`<li data-quiet>${quietText(s.quiet)}</li>`

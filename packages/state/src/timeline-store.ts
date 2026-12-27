@@ -1,4 +1,4 @@
-import { batch, computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import { batch, computed, effect, signal, type ReadonlySignal } from '@preact/signals-core'
 import {
   mastodonTimelineOrder,
   type CaribouClient, type CaribouError, type TimelineKind, type TimelineOrder, type TimelinePage,
@@ -67,8 +67,9 @@ export interface TimelineStore {
    * `TIMELINE_AHEAD_MAX_PAGES` pages, or the timeline ends. The
    * posts wait in `ahead`; `loadMore` takes them from there first, so none
    * is asked for twice. A failure only stops it: `loadMore` asks again.
+   * Answers false when it stopped for another reason than the ones above.
    */
-  readAhead(enough: () => boolean, max: number): Promise<void>
+  readAhead(enough: () => boolean, max: number): Promise<boolean>
   /** Runs the last fetch that failed again, if any. */
   retry(): Promise<void>
 
@@ -136,7 +137,7 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
   let gapCursor: string | null = null
   // The posts read ahead. `cursor` already names the page after them.
   const aheadIds   = signal<string[]>([])
-  let readingAhead: Promise<void> | null = null
+  let readingAhead: Promise<boolean> | null = null
   let aheadPage: Promise<boolean> | null = null
   const reading = () => readingAhead !== null
   // The posts of an `elsewhere` store, by id.
@@ -372,20 +373,35 @@ export function createTimelineStore(kind: TimelineKind, opts: CreateTimelineStor
     }
   }
 
-  function readAhead(enough: () => boolean, max: number): Promise<void> {
+  /** Resolves when nothing is loading. */
+  const loaded = () => new Promise<void>((resolve) => {
+    const stop = effect(() => {
+      if (loading.value) return
+      resolve()
+      queueMicrotask(() => stop())
+    })
+  })
+
+  function readAhead(enough: () => boolean, max: number): Promise<boolean> {
     readingAhead ??= (async () => {
       // The caller can be an effect that the first page set off: `load` ends
       // right after it.
       await Promise.resolve()
       const asked = new Set<string>()
-      while (!own && !loading.value && cursor.value && !enough() && asked.size < TIMELINE_AHEAD_MAX_PAGES) {
+      while (!own && cursor.value && !enough() && asked.size < TIMELINE_AHEAD_MAX_PAGES) {
+        // A page that is on its way already moves the cursor.
+        if (loading.value) {
+          await loaded()
+          continue
+        }
         const room = max - statusIds.value.length - aheadIds.value.length
         // A cursor that comes back would go round for ever.
-        if (room <= 0 || asked.has(cursor.value)) return
+        if (room <= 0 || asked.has(cursor.value)) return true
         asked.add(cursor.value)
         aheadPage = readAheadPage(Math.min(TIMELINE_POLL_PAGE, room))
-        if (!await aheadPage) return
+        if (!await aheadPage) return false
       }
+      return !own
     })().finally(() => { readingAhead = null })
     return readingAhead
   }

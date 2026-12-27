@@ -2,11 +2,11 @@ import type { UserKey } from '@beatzball/caribou-auth'
 import type { Status, TimelineOrder } from '@beatzball/caribou-mastodon-client'
 import { readPrefs, updatePrefs } from './prefs.js'
 
-// Up to where the reader has read Home (README, "The place on Home"). It is
+// Where the next visit to Home ends (README, "The place on Home"). It is
 // one entry of the account's prefs, so a sign-out removes it with them.
 
 export interface HomePlace {
-  /** The newest post that was read. Null: `time` alone names the place. */
+  /** The newest post that was seen, or oldest first the last one that was read. Null: `time` alone names the place. */
   id: string | null
   /** When that post was made (ISO). */
   time: string
@@ -72,13 +72,24 @@ export function placeAt(s: Status, now = Date.now()): HomePlace {
 
 const store = (userKey: UserKey, homePlace: Stored) => { updatePrefs(userKey, { homePlace }) }
 
+/**
+ * A visit starts, also when its top is not new. It ends at the place as it was,
+ * and the mark of a first visit is used up. Read `homePlaceAtLoad` before.
+ */
+export function noteHomeVisit(userKey: UserKey, now = Date.now()): void {
+  const s = readStored(userKey)
+  if (!s || sameVisit(s, now)) return
+  const { first: _, ...place } = s.place
+  store(userKey, { place, before: s.place, at: now })
+}
+
 /** Marks the top of a first visit, once. The next visit shows where it was. */
 export function noteFirstHomeVisit(userKey: UserKey, top: Status, now = Date.now()): void {
   if (!readStored(userKey)) store(userKey, { place: { ...placeAt(top, now), first: true }, before: null, at: now })
 }
 
 /**
- * Everything in `list` down to the end is read: the place goes to its top.
+ * The reader has seen the top of `list`: the place goes there.
  * It never goes back: another tab may have read further.
  */
 export function moveHomePlace(userKey: UserKey, list: readonly Status[], order: TimelineOrder, now = Date.now()): void {
@@ -103,10 +114,15 @@ export function startHomeVisitAt(userKey: UserKey, end: HomePlace, now = Date.no
   if (s) store(userKey, { ...s, before: end, at: now })
 }
 
+/** From now on this visit ends at `place`, and the next one too until the place moves. */
+export function startHomeAt(userKey: UserKey, place: HomePlace, now = Date.now()): void {
+  store(userKey, { place, before: place, at: now })
+}
+
 /** "Start from today": the place goes to the start of this day, back or forward. */
 export function startHomeFromToday(userKey: UserKey, now = Date.now()): HomePlace {
   const place: HomePlace = { id: null, time: new Date(new Date(now).setHours(0, 0, 0, 0)).toISOString(), today: true }
-  store(userKey, { place, before: place, at: now })
+  startHomeAt(userKey, place, now)
   return place
 }
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  activeClient, activeUserKey, clearKeptAlive, homePlace, moveHomePlace, noteFirstHomeVisit, statusCache, updatePrefs, users, type TimelineStore,
+  activeClient, activeUserKey, clearKeptAlive, HOME_VISIT_MS, homePlace, moveHomePlace, noteFirstHomeVisit, startHomeAt, startHomeFromToday, statusCache, updatePrefs, users,
+  type TimelineStore,
 } from '@beatzball/caribou-state'
 import { mastodonTimelineOrder } from '@beatzball/caribou-mastodon-client'
 import '../caribou-timeline.js'
@@ -91,8 +92,6 @@ describe('Home ends', () => {
     expect(sizeOf(tl)).toContain('2 posts since your first visit')
     expect(tl.shadowRoot!.querySelector('caribou-feed-end')!.shadowRoot!.textContent).toContain('Older posts follow.')
     expect(tl.shadowRoot!.querySelector('a[data-sentinel]')).not.toBeNull()
-    expect(homePlace(alice)?.first).toBe(true)
-    FakeIo.see('[data-end]')
     expect(homePlace(alice)).toMatchObject({ id: '5' })
     expect(homePlace(alice)?.first).toBeUndefined()
   })
@@ -101,7 +100,7 @@ describe('Home ends', () => {
     readTo(3)
     const tl = await mount(page([mk(5), mk(4), mk(3), mk(2)], '2'))
     expect(rows(tl)).toEqual(['5', '4', 'end'])
-    expect(sizeOf(tl)).toBe('2 posts since you last caught up From 2 people, less than a minute.')
+    expect(sizeOf(tl)).toBe('2 posts since your last visit From 2 people, less than a minute.')
     expect(tl.shadowRoot!.querySelector('a[data-sentinel]')).toBeNull()
     button(tl, 'caribou-feed-end', 'show-older')!.click()
     await settle(tl)
@@ -110,13 +109,20 @@ describe('Home ends', () => {
     expect(tl.shadowRoot!.activeElement).toBe(tl.shadowRoot!.querySelectorAll('ul > li')[3])
   })
 
-  it('moves the place only when the end is on the screen', async () => {
+  it('the next visit ends at the top of this one, whether the end was reached or not', async () => {
     readTo(3)
     const tl = await mount(page([mk(5), mk(4), mk(3)]))
-    expect(homePlace(alice)?.id).toBe('3')
-    FakeIo.see('[data-end]')
     expect(homePlace(alice)?.id).toBe('5')
+    const again = async () => {
+      document.body.replaceChildren()
+      clearKeptAlive()
+      return mount(page([mk(6), mk(5), mk(4), mk(3)]))
+    }
     expect(rows(tl)).toEqual(['5', '4', 'end'])
+    vi.setSystemTime(NOW + HOME_VISIT_MS - 1)
+    expect(rows(await again())).toEqual(['6', '5', '4', 'end'])
+    vi.setSystemTime(NOW + HOME_VISIT_MS)
+    expect(rows(await again())).toEqual(['end'])
   })
 
   it('new posts wait, and on Apply the end goes under them when the rest is read', async () => {
@@ -141,6 +147,43 @@ describe('Home ends', () => {
     tl.shadowRoot!.querySelector('caribou-new-posts-banner')!.dispatchEvent(new CustomEvent('apply-new-posts'))
     await settle(tl)
     expect(rows(tl)).toEqual(['6', '5', '4', 'end'])
+    // A page that stays open does not count on for ever.
+    vi.setSystemTime(NOW + HOME_VISIT_MS)
+    storeOf(tl)._testOnlyPrepend([mk(7)] as never)
+    await settle(tl)
+    tl.shadowRoot!.querySelector('caribou-new-posts-banner')!.dispatchEvent(new CustomEvent('apply-new-posts'))
+    await settle(tl)
+    expect(rows(tl)).toEqual(['7', 'end'])
+  })
+
+  it('a visit with nothing new is a visit: it uses up the mark of the first one', async () => {
+    noteFirstHomeVisit(alice, mk(5) as never, NOW - 864e5)
+    const again = async (posts: Fixture[], ms: number) => {
+      document.body.replaceChildren()
+      clearKeptAlive()
+      vi.setSystemTime(NOW + ms)
+      return mount(page(posts))
+    }
+    expect(rows(await again([mk(5), mk(4)], 0))).toEqual(['end', '5', '4'])
+    expect(rows(await again([mk(6), mk(5), mk(4)], 1000))).toEqual(['6', 'end', '5', '4'])
+    expect(rows(await again([mk(6), mk(5), mk(4)], HOME_VISIT_MS))).toEqual(['end'])
+  })
+
+  it.each([8, 20])('another tab went on to %i: this one hides no post it has not shown, and does not take the place back', async (further) => {
+    readTo(3)
+    const tl = await mount(page([mk(5), mk(4), mk(3)]))
+    moveHomePlace(alice, [mk(further)] as never, order, NOW)
+    vi.setSystemTime(NOW + HOME_VISIT_MS)
+    storeOf(tl)._testOnlyPrepend([mk(9), mk(8), mk(7), mk(6)] as never)
+    await settle(tl)
+    tl.shadowRoot!.querySelector('caribou-new-posts-banner')!.dispatchEvent(new CustomEvent('apply-new-posts'))
+    await settle(tl)
+    expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end'])
+    if (further === 8) moveHomePlace(alice, [mk(20)] as never, order, NOW + HOME_VISIT_MS)
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await settle(tl)
+    expect(rows(tl)).toEqual(['6', '7', '8', '9', 'end'])
+    expect(homePlace(alice)?.id).toBe('20')
   })
 
   it('says so when nothing is new', async () => {
@@ -148,13 +191,13 @@ describe('Home ends', () => {
     const tl = await mount(page([mk(5), mk(4)]))
     expect(rows(tl)).toEqual(['end'])
     expect(sizeOf(tl)).toBeNull()
-    expect(tl.shadowRoot!.querySelector('caribou-feed-end')!.shadowRoot!.textContent).toContain('Nothing new since you last caught up.')
+    expect(tl.shadowRoot!.querySelector('caribou-feed-end')!.shadowRoot!.textContent).toContain('Nothing new since your last visit.')
   })
 
   it('says "at least" until the end is found', async () => {
     readTo(1)
     const tl = await mount(page([mk(5), mk(4)], '4'))
-    expect(sizeOf(tl)).toMatch(/^At least 2 posts since you last caught up( Start from today)?$/)
+    expect(sizeOf(tl)).toMatch(/^At least 2 posts since your last visit( Start from today)?$/)
     expect(rows(tl)).toEqual(['5', '4'])
   })
 
@@ -170,11 +213,19 @@ describe('Home ends', () => {
     expect(button(tl, 'caribou-feed-size', 'start-from-today')).toBeNull()
   })
 
+  it('"Start from today" of another day is a place like any other, and today is offered again', async () => {
+    startHomeFromToday(alice, NOW - 864e5)
+    vi.spyOn(activeClient.value!, 'fetchTimeline').mockReturnValue(new Promise(() => {}))
+    const tl = await mount(page([mk(6, 0), mk(5, 1)], '5'))
+    expect(sizeOf(tl)).toContain('At least 2 posts since your last visit')
+    expect(button(tl, 'caribou-feed-size', 'start-from-today')).not.toBeNull()
+  })
+
   it('a post that a filter hides is not counted', async () => {
     readTo(3)
     const hidden = { ...mk(5), filtered: [{ filter: { title: 'x', context: ['home'], filterAction: 'hide' }, keywordMatches: [], statusMatches: [] }] }
     const tl = await mount(page([hidden as never, mk(4), mk(3)]))
-    expect(sizeOf(tl)).toContain('1 post since you last caught up From 1 person')
+    expect(sizeOf(tl)).toContain('1 post since your last visit From 1 person')
   })
 
   it('turned off in Settings, Home is as before, and on again it ends', async () => {
@@ -215,16 +266,12 @@ describe('Home ends', () => {
       Object.assign(params?.cursor ? [6, 5, 4, 3].map((id) => mk(id)) : [], { nextCursor: null }) as never)
     const older = () => fetched.mock.calls.map(([, params]) => params?.cursor).filter((c) => c !== undefined)
     const tl = await mount(page([mk(9), mk(8), mk(7)], '7'))
-    expect(sizeOf(tl)).toContain('4 posts since you last caught up')
+    expect(sizeOf(tl)).toContain('4 posts since your last visit')
     expect(rows(tl)).toEqual(['9', '8', '7'])
     expect(tl.shadowRoot!.querySelector('a[data-sentinel]')!.getAttribute('href')).toBe('?')
-    FakeIo.see('[data-end]')
-    expect(homePlace(alice)?.id).toBe('5')
     FakeIo.see('a[data-sentinel]')
     await settle(tl)
     expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end'])
-    FakeIo.see('[data-end]')
-    expect(homePlace(alice)?.id).toBe('9')
     button(tl, 'caribou-feed-end', 'show-older')!.click()
     await settle(tl)
     expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end', '5', '4', '3'])
@@ -247,8 +294,6 @@ describe('Home ends', () => {
     expect(watched).toHaveBeenCalledWith(tl.shadowRoot!.querySelector('a[data-sentinel]'))
     // The first 20 of the 35: the end is still further down.
     expect(rows(tl)).toEqual(ids(40, 18))
-    FakeIo.see('[data-end]')
-    expect(homePlace(alice)?.id).toBe('5')
     FakeIo.see('a[data-sentinel]')
     await settle(tl)
     expect(rows(tl)).toEqual([...ids(40, 6), 'end'])
@@ -301,6 +346,80 @@ describe('Home ends', () => {
     tl.remove()
     clearKeptAlive()
     expect(rows(await mount(page([mk(7), mk(6), mk(5), mk(4), mk(3)])))).toEqual(['5', '6', '7', 'end'])
+  })
+
+  // 10 posts to a page, for ever: the end is further back than Home reads.
+  // `late`: a post made long before the others.
+  const endless = (late = 0) => vi.spyOn(activeClient.value!, 'fetchTimeline').mockImplementation(async (_kind, params) => {
+    const top = Number(params?.cursor ?? 0)
+    const list = top ? Array.from({ length: 10 }, (_, i) => mk(top - 1 - i, top - 1 - i === late ? 999_999 : 2000 - top)) : []
+    return Object.assign(list, { nextCursor: top ? String(top - 10) : null }) as never
+  })
+  const manyRows = async (tl: CaribouTimeline) => { for (let i = 0; i < 10; i++) await settle(tl) }
+
+  it.each(['by id (Mastodon)', 'in feed order (Bluesky)'])('oldest first with the end too far back starts at the oldest post it read, and says so: %s', async (how) => {
+    moveHomePlace(alice, [mk(1, 99_999)] as never, order, NOW - 864e5)
+    if (how.startsWith('in feed')) vi.spyOn(activeClient.value!, 'timelineOrder').mockReturnValue(null)
+    const late = how.startsWith('in feed')
+    endless(late ? 800 : 0)
+    const tl = await mount(page([mk(1000, 0), mk(999, 1)], '999'))
+    await manyRows(tl)
+    expect(rows(tl)).toEqual(['1000', '999'])
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await manyRows(tl)
+    // 102 posts, and 100 more for the press; the last one, 799, is with the older ones.
+    expect(rows(tl).slice(0, 3)).toEqual(['800', '801', '802'])
+    expect(sizeOf(tl)).toContain('At least 201 posts since you last caught up That is a lot, so this starts 201 posts back.')
+    // Nothing is read yet: a skipped post is not lost.
+    expect(homePlace(alice)?.id).toBe('1')
+    ;(tl as unknown as { visit: { passed(id: string): void } }).visit.passed('800')
+    expect(homePlace(alice)?.id).toBe('800')
+    // Another tab, in the same posts, is further: 801 after 900 is no progress, whatever their times are.
+    const at = (id: number) => ({ id: String(id), time: new Date(NOW - 864e5 * 30).toISOString() })
+    startHomeAt(alice, at(900))
+    ;(tl as unknown as { visit: { passed(id: string): void } }).visit.passed('801')
+    expect(homePlace(alice)?.id).toBe('900')
+    ;(tl as unknown as { visit: { passed(id: string): void } }).visit.passed('901')
+    expect(homePlace(alice)?.id).toBe('901')
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await manyRows(tl)
+    expect(rows(tl)).toEqual(['1000', '999'])
+    expect(sizeOf(tl)).toContain('At least 302 posts since your last visit')
+    expect(homePlace(alice)?.id).toBe('1000')
+  })
+
+  it('oldest first when older posts do not load: nothing is skipped, and Home says why', async () => {
+    readTo(1)
+    updatePrefs(alice, { homeOldest: true })
+    vi.spyOn(activeClient.value!, 'fetchTimeline').mockImplementation(async (_kind, params) => {
+      if (params?.cursor) throw new Error('down')
+      return Object.assign([], { nextCursor: null }) as never
+    })
+    const tl = await mount(page([mk(9), mk(8)], '8'))
+    await manyRows(tl)
+    expect(rows(tl)).toEqual(['9', '8'])
+    expect(sizeOf(tl)).toContain('Older posts did not load, so the newest are first.')
+    expect(homePlace(alice)?.id).toBe('1')
+  })
+
+  it('oldest first works when the whole timeline is new', async () => {
+    readTo(1)
+    const tl = await mount(page([mk(9), mk(8), mk(7)]))
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await settle(tl)
+    expect(rows(tl)).toEqual(['7', '8', '9', 'end'])
+    expect(button(tl, 'caribou-feed-end', 'show-older')).toBeNull()
+  })
+
+  it('"Oldest first" pressed on a visit keeps its unread posts for a reload', async () => {
+    readTo(3)
+    const tl = await mount(page([mk(5), mk(4), mk(3)]))
+    button(tl, 'caribou-feed-size', 'oldest-first')!.click()
+    await settle(tl)
+    expect(homePlace(alice)?.id).toBe('3')
+    tl.remove()
+    clearKeptAlive()
+    expect(rows(await mount(page([mk(5), mk(4), mk(3)])))).toEqual(['4', '5', 'end'])
   })
 
   it('oldest first, older posts open when the place is in a last page that names no next one', async () => {
@@ -373,12 +492,13 @@ describe('Home ends', () => {
 })
 
 describe('the size line', () => {
-  const size = { kind: 'exact' as const, posts: 29, people: 14, minutes: 4, since: 'end' as const, long: false }
+  const size = { kind: 'exact' as const, posts: 29, people: 14, minutes: 4, since: 'visit' as const, stopped: null }
   it('has words for each case', () => {
-    expect(sizeText(size)).toEqual(['29 posts since you last caught up', 'From 14 people, about 4 minutes.'])
-    expect(sizeText({ ...size, posts: 1, people: 1, minutes: 1 })).toEqual(['1 post since you last caught up', 'From 1 person, about 1 minute.'])
-    expect(sizeText({ ...size, kind: 'more', posts: 60 })).toEqual(['At least 60 posts since you last caught up', ''])
-    expect(sizeText({ ...size, kind: 'more', posts: 395, long: true })).toEqual(['At least 395 posts since you last caught up', 'That is a lot to read.'])
+    expect(sizeText(size)).toEqual(['29 posts since your last visit', 'From 14 people, about 4 minutes.'])
+    expect(sizeText({ ...size, posts: 1, people: 1, minutes: 1 })).toEqual(['1 post since your last visit', 'From 1 person, about 1 minute.'])
+    expect(sizeText({ ...size, kind: 'more', posts: 60 })).toEqual(['At least 60 posts since your last visit', ''])
+    expect(sizeText({ ...size, kind: 'more', posts: 395, stopped: 'far' })).toEqual(['At least 395 posts since your last visit', 'That is a lot to read.'])
+    expect(sizeText({ ...size, since: 'end' })[0]).toBe('29 posts since you last caught up')
   })
   it('reads text, not markup, and a script with no spaces', () => {
     const s = (content: string) => readingSeconds({ content, mediaAttachments: [] } as never)
