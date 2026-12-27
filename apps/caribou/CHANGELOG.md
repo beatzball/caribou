@@ -1,5 +1,11 @@
 # caribou-app
 
+## 0.24.1
+
+### Patch Changes
+
+- [#537](https://github.com/beatzball/caribou/pull/537) [`2cb0742`](https://github.com/beatzball/caribou/commit/2cb0742a896f2bb370811fba69b511ab9cd33103) Thanks [@beatzball](https://github.com/beatzball)! - The front page no longer puts the cursor in the sign-in field by itself when nobody is signed in. On a phone that opened the keyboard over the page.
+
 ## 0.24.0
 
 ### Minor Changes
