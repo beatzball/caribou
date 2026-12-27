@@ -1,5 +1,17 @@
 # caribou-app
 
+## 0.25.0
+
+### Minor Changes
+
+- [#541](https://github.com/beatzball/caribou/pull/541) [`a1f6a60`](https://github.com/beatzball/caribou/commit/a1f6a60d93cfd42060522a44c828d76f4dc0d4a5) Thanks [@beatzball](https://github.com/beatzball)! - Home now counts the posts since your last visit, so the number no longer stays at "At least 400". "Oldest first" also works after a long time away: it starts up to 400 posts back. "Start from today" is offered again on each new day.
+
+### Patch Changes
+
+- Updated dependencies [[`a1f6a60`](https://github.com/beatzball/caribou/commit/a1f6a60d93cfd42060522a44c828d76f4dc0d4a5)]:
+  - @beatzball/caribou-state@0.8.0
+  - @beatzball/caribou-bluesky-client@0.4.0
+
 ## 0.24.1
 
 ### Patch Changes

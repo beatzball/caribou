@@ -1,5 +1,11 @@
 # @beatzball/caribou-state
 
+## 0.8.0
+
+### Minor Changes
+
+- [#541](https://github.com/beatzball/caribou/pull/541) [`a1f6a60`](https://github.com/beatzball/caribou/commit/a1f6a60d93cfd42060522a44c828d76f4dc0d4a5) Thanks [@beatzball](https://github.com/beatzball)! - `noteHomeVisit` notes the start of a visit, and `startHomeAt` puts the place on Home at a given place. `readAhead` answers whether it read as far as it may, and waits for a page that is on its way.
+
 ## 0.7.0
 
 ### Minor Changes
