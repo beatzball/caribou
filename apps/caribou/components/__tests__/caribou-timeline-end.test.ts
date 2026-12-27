@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  activeClient, activeUserKey, clearKeptAlive, HOME_VISIT_MS, homePlace, moveHomePlace, noteFirstHomeVisit, startHomeFromToday, statusCache, updatePrefs, users,
+  activeClient, activeUserKey, clearKeptAlive, HOME_VISIT_MS, homePlace, moveHomePlace, noteFirstHomeVisit, startHomeAt, startHomeFromToday, statusCache, updatePrefs, users,
   type TimelineStore,
 } from '@beatzball/caribou-state'
 import { mastodonTimelineOrder } from '@beatzball/caribou-mastodon-client'
@@ -169,17 +169,17 @@ describe('Home ends', () => {
     expect(rows(await again([mk(6), mk(5), mk(4)], HOME_VISIT_MS))).toEqual(['end'])
   })
 
-  it('another tab went on: this one hides no post it has not shown, and does not take the place back', async () => {
+  it.each([8, 20])('another tab went on to %i: this one hides no post it has not shown, and does not take the place back', async (further) => {
     readTo(3)
     const tl = await mount(page([mk(5), mk(4), mk(3)]))
-    moveHomePlace(alice, [mk(8)] as never, order, NOW)
+    moveHomePlace(alice, [mk(further)] as never, order, NOW)
     vi.setSystemTime(NOW + HOME_VISIT_MS)
     storeOf(tl)._testOnlyPrepend([mk(9), mk(8), mk(7), mk(6)] as never)
     await settle(tl)
     tl.shadowRoot!.querySelector('caribou-new-posts-banner')!.dispatchEvent(new CustomEvent('apply-new-posts'))
     await settle(tl)
     expect(rows(tl)).toEqual(['9', '8', '7', '6', 'end'])
-    moveHomePlace(alice, [mk(20)] as never, order, NOW + HOME_VISIT_MS)
+    if (further === 8) moveHomePlace(alice, [mk(20)] as never, order, NOW + HOME_VISIT_MS)
     button(tl, 'caribou-feed-size', 'oldest-first')!.click()
     await settle(tl)
     expect(rows(tl)).toEqual(['6', '7', '8', '9', 'end'])
@@ -374,6 +374,13 @@ describe('Home ends', () => {
     expect(homePlace(alice)?.id).toBe('1')
     ;(tl as unknown as { visit: { passed(id: string): void } }).visit.passed('800')
     expect(homePlace(alice)?.id).toBe('800')
+    // Another tab, in the same posts, is further: 801 after 900 is no progress, whatever their times are.
+    const at = (id: number) => ({ id: String(id), time: new Date(NOW - 864e5 * 30).toISOString() })
+    startHomeAt(alice, at(900))
+    ;(tl as unknown as { visit: { passed(id: string): void } }).visit.passed('801')
+    expect(homePlace(alice)?.id).toBe('900')
+    ;(tl as unknown as { visit: { passed(id: string): void } }).visit.passed('901')
+    expect(homePlace(alice)?.id).toBe('901')
     button(tl, 'caribou-feed-size', 'oldest-first')!.click()
     await manyRows(tl)
     expect(rows(tl)).toEqual(['1000', '999'])

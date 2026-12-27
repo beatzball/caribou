@@ -168,9 +168,12 @@ export class HomeVisit {
   // Newest first, the reader has now seen the top: the next visit ends here.
   private toTop(): void {
     const list = this.store.statuses.value
+    const before = homePlace(this.userKey)
     moveHomePlace(this.userKey, list, this.order())
     this.top = list[0] ?? null
-    this.left = homePlace(this.userKey)
+    const after = homePlace(this.userKey)
+    // Not moved: another tab is further, and that place is not of this one.
+    if (!this.left || !samePlace(before, after)) this.left = after
   }
 
   /** The end is on the screen: everything above it is read. */
@@ -194,7 +197,11 @@ export class HomeVisit {
     // The real end is not in the list, and all of the list is after it. In
     // feed order the time of one post does not show that.
     const from = this.cutFrom.peek()
-    if (from && samePlace(from, homePlace(this.userKey))) {
+    const stored = homePlace(this.userKey)
+    // Another tab has read past this post.
+    const seen = posts.findIndex((s) => s.id === stored?.id)
+    if (seen !== -1 && seen <= at) return
+    if (from && samePlace(from, stored)) {
       startHomeAt(this.userKey, placeAt(posts[at]!))
       startHomeVisitAt(this.userKey, from)
     } else moveHomePlace(this.userKey, posts.slice(at), this.order())
