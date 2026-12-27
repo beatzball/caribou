@@ -1,5 +1,11 @@
 # caribou-app
 
+## 0.27.0
+
+### Minor Changes
+
+- [#546](https://github.com/beatzball/caribou/pull/546) [`85c2653`](https://github.com/beatzball/caribou/commit/85c2653e86704e47c87db3c03f5dcef5d9154b6b) Thanks [@beatzball](https://github.com/beatzball)! - Pages start more smoothly. The page that the server sends stays on the screen when the app starts. Before, the browser made the page a second time and put the copy in its place. The public files are smaller too: code that only the server runs is no longer in them.
+
 ## 0.26.0
 
 ### Minor Changes
