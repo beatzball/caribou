@@ -150,6 +150,20 @@ test('the add form names the signed-in account, focuses the field and has Cancel
   expect(await active(page)).toBe(ALICE)
 })
 
+test('signed out, /?add is the front page and its field does not take the focus', async ({ page }) => {
+  // On a phone the focus opens the keyboard over the page.
+  await page.addInitScript(() => {
+    const seen: string[] = []
+    Object.assign(window, { focusSeen: seen })
+    document.addEventListener('focusin', (e) => { seen.push((e.composedPath()[0] as Element).id) }, true)
+  })
+  await gotoSettled(page, '/?add')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mastodon and Bluesky, read in one place.')
+  await expect(field(page)).toBeVisible()
+  await expect.poll(() => deepActiveId(page)).toBe('_litro_main')
+  expect(await page.evaluate(() => (window as unknown as { focusSeen: string[] }).focusSeen)).not.toContain('account')
+})
+
 test('add a second account on another server: both stored, the new one active, cookie on its server', async ({ page, context, browserName }) => {
   await setup(page, context, [ALICE])
   await authorizeSignsIn(page, ORIGIN, TWO, { token: 'NEW-BOB', server: TWO, userKey: BOB })
