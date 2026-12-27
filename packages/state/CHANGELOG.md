@@ -1,5 +1,11 @@
 # @beatzball/caribou-state
 
+## 0.9.0
+
+### Minor Changes
+
+- [#543](https://github.com/beatzball/caribou/pull/543) [`f407a5d`](https://github.com/beatzball/caribou/commit/f407a5df9599b747977b77c5c097db7d78ce725f) Thanks [@beatzball](https://github.com/beatzball)! - `noteHomeSeen` and `homeSeenAtLoad` keep what was read in a visit to Home.
+
 ## 0.8.0
 
 ### Minor Changes
