@@ -464,8 +464,12 @@ export class CaribouTimeline extends LitElement {
     if (e.type !== 'scroll') {
       if (e.composedPath().some((n) => (n as Element).localName === 'caribou-trail')) return
       this.moved = true
-      // A press alone moves nothing (it can start a drag of the scroll bar).
-      if (e.type === 'pointerdown') return
+      // A press alone moves nothing, but it can start a drag of the scroll
+      // bar: the jump is over. Oldest first the place waits for a real move.
+      if (e.type === 'pointerdown') {
+        this.jumped &&= this.goesUp
+        return
+      }
       this.jumped = false
     }
     this.went ||= this.moved && e.type !== 'keydown'

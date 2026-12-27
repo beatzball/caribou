@@ -592,6 +592,16 @@ describe('Home ends', () => {
     expect(title(tl)).toBe('5 of 6 posts left')
   })
 
+  it('after a jump on the trail, a drag of the scroll bar counts again', async () => {
+    readTo(3)
+    const tl = await mount(page(seven))
+    ;(tl as unknown as { onTrailJump(e: unknown): void }).onTrailJump({ detail: '6' })
+    await scrolled(tl, [-305, -205, -105, -5, 95, 195, 5000])
+    dispatchEvent(new Event('pointerdown'))
+    await scrolled(tl, [-405, -305, -205, -105, -5, 95, 5000])
+    expect(title(tl)).toBe('5 of 6 posts left')
+  })
+
   it('a key that moves nothing does not say that all is read', async () => {
     readTo(3)
     const tl = await mount(page([mk(5), mk(4), mk(3)]))
