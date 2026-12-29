@@ -1,4 +1,6 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest'
+import { cookieHeader, mockEvent } from '../../../tests/unit/_event.js'
 import { resolveInstanceForRoute } from '../resolve-instance.js'
 
 const REGISTERED_KEYS = [
@@ -12,11 +14,7 @@ const storage = {
 }
 const deps = { storage }
 
-function mkEvent(cookies: Record<string, string>) {
-  return {
-    node: { req: { headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ') } }, res: { setHeader: () => {} } },
-  } as unknown as Parameters<typeof resolveInstanceForRoute>[0]
-}
+const mkEvent = (cookies: Record<string, string>) => mockEvent(cookieHeader(cookies))
 
 describe('resolveInstanceForRoute', () => {
   it('host-qualified handle uses path host', async () => {

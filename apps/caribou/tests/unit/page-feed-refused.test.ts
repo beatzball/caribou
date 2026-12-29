@@ -19,7 +19,7 @@ vi.mock('../../server/lib/resolve-instance.js', () => ({
 }))
 vi.mock('../../server/lib/mastodon-public.js', () => ({ fetchPublicTimeline: vi.fn(), fetchTagTimeline: vi.fn() }))
 vi.mock('../../server/lib/storage.js', () => ({ getStorage: () => ({ getItem: async () => null }) }))
-vi.mock('h3', async (original) => ({
+vi.mock('nitro/h3', async (original) => ({
   ...(await original<object>()),
   getQuery: () => ({}),
   getRouterParams: () => ({ tag: 'cats' }),

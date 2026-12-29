@@ -1,4 +1,4 @@
-import { defineEventHandler, getQuery, sendRedirect, setResponseHeader } from 'h3'
+import { defineEventHandler, getQuery, sendRedirect, setResponseHeader } from 'nitro/h3'
 import { completeSignin, exchangeCodeForToken, verifyCredentialsFetch } from '../../../lib/signin-callback.js'
 import { setInstance } from '../../../lib/instance-cookie.js'
 import { getStorage } from '../../../lib/storage.js'

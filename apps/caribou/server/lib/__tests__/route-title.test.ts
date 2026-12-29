@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 import { serverRouteTitle, withRouteTitle } from '../route-title.js'
-import type { H3Event } from 'h3'
+import type { H3Event } from 'nitro/h3'
 const url = (path: string) => new URL(path, 'https://example.test')
 
 describe('rules 1 and 2: server titles share names and respect moderation', () => {

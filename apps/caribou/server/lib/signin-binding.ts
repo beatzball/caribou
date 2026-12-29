@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { deleteCookie, getCookie, setCookie } from 'h3'
-import type { H3Event } from 'h3'
+import { deleteCookie, getCookie, setCookie } from 'nitro/h3'
+import type { H3Event } from 'nitro/h3'
 import { resolveOrigin } from './public-origin.js'
 import { STATE_TTL_MS } from './storage.js'
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import type * as H3 from 'h3'
-import { setResponseStatus } from 'h3'
+import type * as H3 from 'nitro/h3'
+import { setResponseStatus } from 'nitro/h3'
 import type * as StatusPage from '../@[handle]/[statusId].js'
 import { getInstance } from '../../server/lib/instance-cookie.js'
 import {
@@ -17,8 +17,8 @@ vi.mock('../../server/lib/mastodon-public.js', () => ({
 vi.mock('../../server/lib/storage.js', () => ({
   getStorage: () => ({ getItem: async () => null }),
 }))
-vi.mock('h3', async () => {
-  const actual = await vi.importActual<typeof H3>('h3')
+vi.mock('nitro/h3', async () => {
+  const actual = await vi.importActual<typeof H3>('nitro/h3')
   return {
     ...actual,
     getRequestURL: () => new URL('http://localhost:3000/'),

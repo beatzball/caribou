@@ -1,4 +1,4 @@
-import { getRequestHeader, getResponseStatus, setResponseStatus, type H3Event } from 'h3'
+import { getRequestHeader, getResponseStatus, setResponseStatus, type H3Event } from 'nitro/h3'
 
 /** The HTTP status that says what `data` shows. */
 export function pageStatus(data: unknown): 200 | 404 | 502 {

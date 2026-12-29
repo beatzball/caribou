@@ -1,4 +1,4 @@
-import { defineEventHandler } from 'h3'
+import { defineEventHandler } from 'nitro/h3'
 import { GIT_SHA, PACKAGE_VERSION } from '../../build-meta.generated.js'
 
 export default defineEventHandler(() => {

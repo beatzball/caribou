@@ -1,4 +1,4 @@
-import { defineEventHandler, setResponseHeader } from 'h3'
+import { defineEventHandler, setResponseHeader } from 'nitro/h3'
 import { setPagePolicy } from '../../lib/security-headers.js'
 import { SIGNIN_FALLBACK_PAGE } from '../../lib/signin-complete-page.js'
 

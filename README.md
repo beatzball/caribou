@@ -9,7 +9,7 @@ A Mastodon client built on Litro + Lit. Ships to caribou.quest.
 
 ## Prerequisites
 
-- Node 22+
+- Node 22.22.0 or newer
 - pnpm 10.28+ (via corepack: `corepack enable`)
 
 ## Getting started

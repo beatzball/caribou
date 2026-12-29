@@ -1,20 +1,9 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { getInstance, setInstance, clearInstance } from '../instance-cookie.js'
-import type { H3Event } from 'h3'
+import { cookieHeader, cookieSet, mockEvent as eventOf } from '../../../tests/unit/_event.js'
 
-function mockEvent(cookies: Record<string, string>): H3Event {
-  const headers = new Map<string, string[]>()
-  return {
-    node: {
-      req: { headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ') } },
-      res: {
-        getHeader: (k: string) => headers.get(k),
-        setHeader: (k: string, v: string | string[]) => headers.set(k, Array.isArray(v) ? v : [v]),
-      },
-    },
-    _headers: headers,
-  } as unknown as H3Event & { _headers: Map<string, string[]> }
-}
+const mockEvent = (cookies: Record<string, string>) => eventOf(cookieHeader(cookies))
 
 const REGISTERED_KEYS = [
   'apps:mastodon.social:https://caribou.local',
@@ -93,18 +82,18 @@ describe('setInstance / clearInstance', () => {
   it('setInstance sets a Secure HttpOnly SameSite=Lax cookie with one-year max-age', () => {
     const event = mockEvent({})
     setInstance(event, 'mastodon.social')
-    const headers = (event as unknown as { _headers: Map<string, string[]> })._headers.get('set-cookie')
-    expect(headers?.[0]).toMatch(/^caribou\.instance=mastodon\.social/)
-    expect(headers?.[0]).toMatch(/Secure/i)
-    expect(headers?.[0]).toMatch(/HttpOnly/i)
-    expect(headers?.[0]).toMatch(/SameSite=Lax/i)
-    expect(headers?.[0]).toMatch(/Max-Age=31536000/)
+    const cookie = cookieSet(event, 'caribou.instance')
+    expect(cookie).toMatch(/^caribou\.instance=mastodon\.social/)
+    expect(cookie).toMatch(/Secure/i)
+    expect(cookie).toMatch(/HttpOnly/i)
+    expect(cookie).toMatch(/SameSite=Lax/i)
+    expect(cookie).toMatch(/Max-Age=31536000/)
   })
 
   it('clearInstance sets max-age=0', () => {
     const event = mockEvent({})
     clearInstance(event)
-    const headers = (event as unknown as { _headers: Map<string, string[]> })._headers.get('set-cookie')
-    expect(headers?.[0]).toMatch(/Max-Age=0/)
+    const cookie = cookieSet(event, 'caribou.instance')
+    expect(cookie).toMatch(/Max-Age=0/)
   })
 })

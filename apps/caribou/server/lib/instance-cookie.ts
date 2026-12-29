@@ -1,5 +1,5 @@
-import { getCookie, setCookie } from 'h3'
-import type { H3Event } from 'h3'
+import { getCookie, setCookie } from 'nitro/h3'
+import type { H3Event } from 'nitro/h3'
 import { normalizeHost } from './upstream-fetch.js'
 
 export interface InstanceDeps {

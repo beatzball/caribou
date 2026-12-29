@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ListPageModule from '../../pages/lists/[id].js'
 import type * as ListsPageModule from '../../pages/lists/index.js'
-import type * as H3 from 'h3'
+import type * as H3 from 'nitro/h3'
 import { activeUserKey } from '@beatzball/caribou-state'
 import { resolveInstanceForRoute } from '../../server/lib/resolve-instance.js'
 
@@ -14,8 +14,8 @@ vi.mock('../../server/lib/storage.js', () => ({
 }))
 
 let routeId = '3'
-vi.mock('h3', async () => {
-  const actual = await vi.importActual<typeof H3>('h3')
+vi.mock('nitro/h3', async () => {
+  const actual = await vi.importActual<typeof H3>('nitro/h3')
   return { ...actual, getRouterParams: () => ({ id: routeId }) }
 })
 
