@@ -155,6 +155,15 @@ describe('GET /api/signin/callback', () => {
       { code: 'C', state: 'S', error: undefined, nonce: 'MY-NONCE' }, expect.anything())
   })
 
+  it('a HEAD does not use up the sign-in', async () => {
+    const res = await fetch(`${base}/api/signin/callback?code=C&state=S`, {
+      method: 'HEAD', headers: { cookie: 'caribou.signin=NONCE' }, redirect: 'manual',
+    })
+    expect(res.status).toBe(405)
+    expect(res.headers.getSetCookie()).toEqual([])
+    expect(complete).not.toHaveBeenCalled()
+  })
+
   it('the CSP lets only the page\'s own script and style run', async () => {
     complete.mockResolvedValue({ kind: 'ok', server: 'two.example', session: SESSION })
     const res = await callback()

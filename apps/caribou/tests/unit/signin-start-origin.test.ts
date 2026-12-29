@@ -25,6 +25,12 @@ describe('resolveOrigin', () => {
     expect(resolveOrigin(mockEvent({ host: 'caribou.example', 'x-forwarded-host': 'evil.example' }))).toBe('http://caribou.example')
   })
 
+  it('keeps a port that https does not imply', () => {
+    delete process.env.PUBLIC_BASE_URL
+    expect(resolveOrigin(fakeEvent('caribou.example:80', 'https'))).toBe('https://caribou.example:80')
+    expect(resolveOrigin(fakeEvent('caribou.example:443', 'https'))).toBe('https://caribou.example')
+  })
+
   it('uses PUBLIC_BASE_URL when set, ignoring the request Host', () => {
     process.env.PUBLIC_BASE_URL = 'https://caribou.quest'
     expect(resolveOrigin(fakeEvent('evil.example'))).toBe('https://caribou.quest')

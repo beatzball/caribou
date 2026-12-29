@@ -1,4 +1,4 @@
-import { defineEventHandler, getQuery, sendRedirect, setResponseHeader } from 'nitro/h3'
+import { createError, defineEventHandler, getQuery, sendRedirect, setResponseHeader } from 'nitro/h3'
 import { completeSignin, exchangeCodeForToken, verifyCredentialsFetch } from '../../../lib/signin-callback.js'
 import { setInstance } from '../../../lib/instance-cookie.js'
 import { getStorage } from '../../../lib/storage.js'
@@ -6,6 +6,9 @@ import { clearSigninCookie, readSigninCookie } from '../../../lib/signin-binding
 import { COMPLETE_PAGE_CSP, completeSigninPage } from '../../../lib/signin-complete-page.js'
 
 export default defineEventHandler(async (event) => {
+  // The server runs a GET route for a HEAD too. A program that only checks the
+  // link must not use up the sign-in.
+  if (event.req.method !== 'GET') throw createError({ status: 405, headers: { allow: 'GET' } })
   const query = getQuery(event)
   const result = await completeSignin(
     {

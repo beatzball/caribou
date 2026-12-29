@@ -30,7 +30,8 @@ COPY --from=builder --chown=node:node /repo/apps/caribou/dist ./dist
 USER node
 ENV NODE_ENV=production \
     STORAGE_DIR=/data \
-    PORT=3000
+    PORT=3000 \
+    SERVER_SHUTDOWN_TIMEOUT=30
 EXPOSE 3000
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "dist/server/server/index.mjs"]
