@@ -23,6 +23,9 @@
  *   DCE then eliminates the entire handler body — including the dynamic
  *   import('vite') call — so vite is NOT copied to the production output.
  */
+import type { Server } from 'node:http';
+import type { Socket } from 'node:net';
+
 import { defineEventHandler, fromNodeMiddleware, type NodeMiddleware } from 'nitro/h3';
 import { litroViteDevConfig, warmupLitroViteServer } from '@beatzball/litro/runtime/vite-dev.js';
 
@@ -43,9 +46,7 @@ export default defineEventHandler(async (event) => {
     // Passing it as hmr.server tells Vite to attach its WebSocket upgrade
     // handler to the *existing* server instead of opening a new standalone
     // WebSocket server that would conflict with Nitro's port.
-    const httpServer = (event.node!.req.socket as import('node:net').Socket & {
-      server?: import('node:http').Server;
-    }).server;
+    const httpServer = (event.node!.req.socket as Socket & { server?: Server }).server;
 
     viteHandlerPromise = import('vite')
       .then(({ createServer }) =>
