@@ -64,3 +64,16 @@ test('on a phone the page fits, stays after the app starts, and leads Home', asy
   await page.waitForURL('**/')
   await expect(page.locator('caribou-landing')).toHaveCount(1)
 })
+
+// The server and the router must read an address the same way: else the page
+// changes after it loaded.
+test('an address with needless % codes shows the same page before and after the app starts', async ({ page, request }) => {
+  for (const path of ['/%61bout', '/%40alice']) {
+    const html = await (await request.get(path)).text()
+    const tag = html.match(/<litro-outlet[^>]*>[\s\S]*?<(page-[\w-]+)/)?.[1]
+    expect(tag, path).toBeTruthy()
+    await page.goto(path)
+    await page.locator('litro-outlet[data-litro-settled]').waitFor({ state: 'attached' })
+    await expect(page.locator(`${tag}:not([hidden])`), path).toBeVisible()
+  }
+})

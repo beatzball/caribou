@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as H3 from 'h3'
+import type * as H3 from 'nitro/h3'
 import type * as ClientModule from '@beatzball/caribou-mastodon-client'
 import { activeUserKey, clearKeptAlive, users } from '@beatzball/caribou-state'
 import { blueskyClients } from '../../components/__tests__/_bluesky-clients.js'
@@ -17,8 +17,8 @@ vi.mock('../../server/lib/mastodon-public.js', () => ({
   fetchAccountByHandle: vi.fn(), fetchAccountStatuses: vi.fn(), fetchPinnedStatuses: vi.fn(async () => []), fetchStatus: vi.fn(), fetchThreadContext: vi.fn(),
 }))
 vi.mock('../../server/lib/storage.js', () => ({ getStorage: () => ({ getItem: async () => null }) }))
-vi.mock('h3', async () => {
-  const actual = await vi.importActual<typeof H3>('h3')
+vi.mock('nitro/h3', async () => {
+  const actual = await vi.importActual<typeof H3>('nitro/h3')
   return { ...actual, getRequestURL: () => new URL('http://localhost:3000/') }
 })
 vi.mock('@beatzball/caribou-mastodon-client', async (importOriginal) => {

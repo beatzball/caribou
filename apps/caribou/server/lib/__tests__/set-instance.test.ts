@@ -1,23 +1,11 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
-import type { H3Event } from 'h3'
+import type { H3Event } from 'nitro/h3'
+import { cookieSet, mockEvent as eventOf } from '../../../tests/unit/_event.js'
 import { handleSetInstance } from '../set-instance.js'
 import { isSameOrigin } from '../same-origin.js'
 
-function mockEvent(headers: Record<string, string>): H3Event & { _out: Map<string, string[]> } {
-  const out = new Map<string, string[]>()
-  return {
-    method: 'POST',
-    path: '/api/instance',
-    node: {
-      req: { url: '/api/instance', headers: { host: 'caribou.local', ...headers } },
-      res: {
-        getHeader: (k: string) => out.get(k),
-        setHeader: (k: string, v: string | string[]) => out.set(k, Array.isArray(v) ? v : [v]),
-      },
-    },
-    _out: out,
-  } as unknown as H3Event & { _out: Map<string, string[]> }
-}
+const mockEvent = (headers: Record<string, string>) => eventOf(headers, '/api/instance', 'POST')
 
 const REGISTERED = ['apps:example.social:http://caribou.local', 'apps:other.example.com:http://caribou.local']
 const deps = {
@@ -27,9 +15,7 @@ const deps = {
 }
 const SAME = { 'sec-fetch-site': 'same-origin' }
 
-function cookie(event: { _out: Map<string, string[]> }): string | undefined {
-  return event._out.get('set-cookie')?.find((c) => c.startsWith('caribou.instance='))
-}
+const cookie = (event: H3Event) => cookieSet(event, 'caribou.instance')
 
 afterEach(() => { delete process.env.PUBLIC_BASE_URL })
 

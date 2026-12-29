@@ -1,5 +1,5 @@
-import type { H3Event } from 'h3'
-import { getRouterParams, setResponseStatus } from 'h3'
+import type { H3Event } from 'nitro/h3'
+import { getRouterParams, setResponseStatus } from 'nitro/h3'
 import { decodeSegment, routeOf } from '../../components/_bluesky-route.js'
 import { blueskySsrEnabled } from './bluesky-flag.js'
 import type { ShellInfo } from './page-data-types.js'

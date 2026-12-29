@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as H3 from 'h3'
+import type * as H3 from 'nitro/h3'
 import { activeUserKey, clearKeptAlive, statusCache, users } from '@beatzball/caribou-state'
 import * as fx from '../../../../packages/bluesky-client/src/__fixtures__/ssr-appview.js'
 
@@ -10,8 +10,8 @@ import * as fx from '../../../../packages/bluesky-client/src/__fixtures__/ssr-ap
 vi.mock('../../server/lib/resolve-instance.js', () => ({ resolveInstanceForRoute: vi.fn() }))
 vi.mock('../../server/lib/instance-cookie.js', () => ({ getInstance: vi.fn() }))
 vi.mock('../../server/lib/storage.js', () => ({ getStorage: () => ({ getItem: async () => null }) }))
-vi.mock('h3', async () => {
-  const actual = await vi.importActual<typeof H3>('h3')
+vi.mock('nitro/h3', async () => {
+  const actual = await vi.importActual<typeof H3>('nitro/h3')
   return { ...actual, getRequestURL: () => new URL('http://localhost:3000/') }
 })
 

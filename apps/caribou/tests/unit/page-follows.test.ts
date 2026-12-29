@@ -1,14 +1,17 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mockEvent } from './_event.js'
 import { resolveInstanceForRoute } from '../../server/lib/resolve-instance.js'
 import { followsPageData } from '../../server/lib/follows-page-data.js'
 
 vi.mock('../../server/lib/resolve-instance.js', () => ({ resolveInstanceForRoute: vi.fn() }))
 vi.mock('../../server/lib/storage.js', () => ({ getStorage: vi.fn() }))
 
-const event = (handle: string) => ({
-  context: { params: { handle } }, node: { req: {}, res: { statusCode: 200 } },
-}) as unknown as Parameters<typeof followsPageData>[0]
+const event = (handle: string) => {
+  const e = mockEvent()
+  e.context.params = { handle }
+  return e
+}
 
 beforeEach(() => {
   vi.mocked(resolveInstanceForRoute).mockResolvedValue({ instance: 'example.social', source: 'path' })
@@ -34,6 +37,6 @@ describe('/@<handle>/followers and /following page data', () => {
     if (handle.includes('@')) vi.mocked(resolveInstanceForRoute).mockResolvedValue({ instance: null, badHost: true })
     const e = event(handle)
     expect(await followsPageData(e)).toMatchObject({ kind: 'not-found' })
-    expect(e.node.res.statusCode).toBe(404)
+    expect(e.res.status).toBe(404)
   })
 })

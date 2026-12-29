@@ -2,7 +2,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, createRouter, toNodeListener } from 'h3'
+import { createApp, createRouter, toNodeListener } from 'nitro/h3'
 import type * as Guard from '../../server/lib/ssrf-guard.js'
 import { appKey, keptAppKey } from '../../server/lib/storage.js'
 import { readSignoutAll, signoutAll } from '../../server/lib/signout-all.js'

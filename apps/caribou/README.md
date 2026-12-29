@@ -16,7 +16,7 @@ pnpm --filter caribou-app test:e2e   # playwright
 |---|---|
 | `pages/` | One file per route. Nothing else — every `.ts` file here becomes a route. |
 | `components/` | Custom elements and their helpers (`_name.ts` = helper, not an element). |
-| `server/` | Nitro routes, API handlers and server-only libraries. |
+| `server/` | Nitro routes, API handlers and server-only libraries. Import h3 functions from `nitro/h3`, never from `h3`. For the address of a request use `requestURL()` (`server/lib/request-url.ts`). |
 | `tests/` | `unit/`, `integration/` (SSR output), `e2e/` (Playwright). Component tests sit in `components/__tests__/`. |
 
 ## Contrast rules (#288)
@@ -2715,7 +2715,11 @@ here names a person, a post or a search.
   (`server/plugins/security-headers.ts`). A route that sets one itself wins:
   the sign-in callback and `/signin/bluesky` are stricter. `'self'` and not
   `'none'`: Caribou may show its own pages inside a page later. No other site
-  can frame it.
+  can frame it. An error answer gets them too, with `Cache-Control:
+  no-cache`: h3 drops the normal headers when a handler throws, so the plugin
+  also sets `event.res.errHeaders`. A cookie or header that an error answer of
+  yours needs goes there as well. One answer has none of them: the short 400
+  that h3 gives for an address with a broken `%` code.
 - **`Strict-Transport-Security`** is sent only when `PUBLIC_BASE_URL` is
   https: 30 days, for this host name only. It has no `includeSubDomains` and
   no `preload`, since the other names of the domain belong to the operator.

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as H3 from 'h3'
+import type * as H3 from 'nitro/h3'
 import * as fx from '../../../../packages/bluesky-client/src/__fixtures__/ssr-appview.js'
 
 // #187: a rate limit on any AppView call, label definitions included,
@@ -9,8 +9,8 @@ import * as fx from '../../../../packages/bluesky-client/src/__fixtures__/ssr-ap
 vi.mock('../../server/lib/resolve-instance.js', () => ({ resolveInstanceForRoute: vi.fn(async () => ({ instance: null })) }))
 vi.mock('../../server/lib/instance-cookie.js', () => ({ getInstance: vi.fn(async () => null) }))
 vi.mock('../../server/lib/storage.js', () => ({ getStorage: () => ({ getItem: async () => null }) }))
-vi.mock('h3', async () => {
-  const actual = await vi.importActual<typeof H3>('h3')
+vi.mock('nitro/h3', async () => {
+  const actual = await vi.importActual<typeof H3>('nitro/h3')
   return {
     ...actual,
     getRouterParams: (event: { context?: { params?: Record<string, string> } }) => event.context?.params ?? {},

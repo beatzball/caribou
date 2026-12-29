@@ -1,4 +1,4 @@
-import type { H3Event } from 'h3'
+import type { H3Event } from 'nitro/h3'
 import { handleParts } from '../../components/_post-route.js'
 import { normalizeHost } from './upstream-fetch.js'
 import { getInstance, type InstanceDeps } from './instance-cookie.js'

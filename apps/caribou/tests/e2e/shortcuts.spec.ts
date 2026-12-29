@@ -153,6 +153,9 @@ test('n opens compose, and g then a letter goes to a page', async ({ page }) => 
   await expect(compose).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(compose).toBeHidden()
+  // WebKit leaves the focus in the closed dialog's text box for a few
+  // milliseconds. A key pressed then is text for that box.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.localName)).toBe('body')
 
   for (const [key, path] of [['n', '/notifications'], ['l', '/lists'], ['s', '/search'], ['h', '/home']] as const) {
     await page.keyboard.press('g')

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import type * as H3 from 'h3'
+import type * as H3 from 'nitro/h3'
 import type * as LocalPageModule from '../../pages/local.js'
 import type { CaribouTimeline } from '../../components/caribou-timeline.js'
 import { resolveInstanceForRoute } from '../../server/lib/resolve-instance.js'
@@ -14,8 +14,8 @@ vi.mock('../../server/lib/mastodon-public.js', () => ({
 vi.mock('../../server/lib/storage.js', () => ({
   getStorage: () => ({ getItem: async () => null }),
 }))
-vi.mock('h3', async () => {
-  const actual = await vi.importActual<typeof H3>('h3')
+vi.mock('nitro/h3', async () => {
+  const actual = await vi.importActual<typeof H3>('nitro/h3')
   return {
     ...actual,
     getRequestURL: () => new URL('http://localhost:3000/local'),

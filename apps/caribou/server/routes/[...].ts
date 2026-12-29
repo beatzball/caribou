@@ -1,4 +1,4 @@
-import { defineEventHandler, setResponseHeader, setResponseStatus, getRequestURL } from 'h3';
+import { defineEventHandler, setResponseHeader, setResponseStatus } from 'nitro/h3';
 import { createPageHandler } from '@beatzball/litro/runtime/create-page-handler.js';
 import { normalizePathname } from '@beatzball/litro-router/path';
 import { routes, pageModules } from '#litro/page-manifest';
@@ -8,6 +8,7 @@ import { matchRoute } from '../lib/match-route.js';
 import { withPageStatus } from '../lib/page-status.js';
 import { BRAND_HEAD } from '../lib/brand-head.js';
 import { resolveOrigin } from '../lib/public-origin.js';
+import { requestURL } from '../lib/request-url.js';
 import { ROOT_FORWARD_HEAD } from '../lib/root-forward-head.js';
 import { READER_VEIL_HEAD } from '../lib/reader-veil-head.js';
 import { THEME_HEAD } from '../lib/theme-head.js';
@@ -27,7 +28,7 @@ import { SPLASH_TARGETS } from '../../components/_splash.js';
 const NOT_A_PAGE = /^\/(?:_litro|__og|api|oauth|xrpc)\//;
 
 export default defineEventHandler(async (event) => {
-  const url = getRequestURL(event);
+  const url = requestURL(event);
   const pathname = url.pathname;
   // The router reads `/about/` as `/about` (`normalizePathname`), so the
   // server must too: the page would else change after it loaded.

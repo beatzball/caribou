@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as H3 from 'h3'
-import { setResponseStatus } from 'h3'
+import type * as H3 from 'nitro/h3'
+import { setResponseStatus } from 'nitro/h3'
 import type * as Guard from '../../server/lib/ssrf-guard.js'
 import { guardOverFetch } from './_guard-over-fetch.js'
 import { activeUserKey, clearKeptAlive, statusCache, users } from '@beatzball/caribou-state'
@@ -15,8 +15,8 @@ let cookie: string | null = null
 vi.mock('../../server/lib/instance-cookie.js', () => ({ getInstance: vi.fn(async () => cookie) }))
 vi.mock('../../server/lib/ssrf-guard.js', async (original) => guardOverFetch(await original<typeof Guard>()))
 vi.mock('../../server/lib/storage.js', () => ({ getStorage: () => ({ getItem: async () => null }) }))
-vi.mock('h3', async () => {
-  const actual = await vi.importActual<typeof H3>('h3')
+vi.mock('nitro/h3', async () => {
+  const actual = await vi.importActual<typeof H3>('nitro/h3')
   return {
     ...actual,
     getRouterParams: (event: { context?: { params?: Record<string, string> } }) => event.context?.params ?? {},

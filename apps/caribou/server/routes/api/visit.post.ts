@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, getHeader, readBody, setResponseStatus } from 'h3'
+import { createError, defineEventHandler, getHeader, readBody, setResponseStatus } from 'nitro/h3'
 import { clientIp } from '../../lib/client-ip.js'
 import { createRequestLimits } from '../../lib/handle-resolver.js'
 import { describeError } from '../../lib/page-error.js'

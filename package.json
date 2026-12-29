@@ -5,7 +5,7 @@
   "description": "Caribou — a Mastodon client built on Litro + Lit.",
   "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=22",
+    "node": ">=22.22.0",
     "pnpm": ">=10.28.0"
   },
   "scripts": {

@@ -2,7 +2,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createApp, eventHandler, getQuery, setResponseStatus, toNodeListener, type H3Event } from 'h3'
+import { createApp, eventHandler, getQuery, setResponseStatus, toNodeListener, type H3Event } from 'nitro/h3'
 import { pageStatus, withPageStatus } from '../page-status.js'
 import { isMissing, pageError } from '../page-error.js'
 import { UpstreamError } from '../upstream-cache.js'

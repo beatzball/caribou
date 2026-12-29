@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, readBody, setResponseHeader } from 'h3'
+import { createError, defineEventHandler, readBody, setResponseHeader } from 'nitro/h3'
 import { clientIp } from '../../../lib/client-ip.js'
 import { isSameOrigin } from '../../../lib/same-origin.js'
 import { checkSigninName, signinLimits } from '../../../lib/signin-check.js'

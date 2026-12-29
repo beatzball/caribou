@@ -1,4 +1,4 @@
-import { defineEventHandler, readBody, createError } from 'h3'
+import { defineEventHandler, readBody, createError } from 'nitro/h3'
 import { clientIp } from '../../../lib/client-ip.js'
 import { signinLimits } from '../../../lib/signin-check.js'
 import { InvalidServer, startSignin, checkMastodonApp, registerMastodonApp } from '../../../lib/signin-start.js'

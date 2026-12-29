@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { setResponseHeader, type H3Event } from 'h3'
+import { setResponseHeader, type H3Event } from 'nitro/h3'
 import { buildShell } from '@beatzball/litro/runtime/shell.js'
 import { ACCENT_HEAD } from './accent-head.js'
 import { NETWORK_HEAD } from './network-head.js'

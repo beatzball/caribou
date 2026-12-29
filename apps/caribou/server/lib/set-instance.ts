@@ -1,4 +1,4 @@
-import type { H3Event } from 'h3'
+import type { H3Event } from 'nitro/h3'
 import { isRegisteredInstance, setInstance, type InstanceDeps } from './instance-cookie.js'
 import { isSameOrigin } from './same-origin.js'
 import { normalizeHost } from './upstream-fetch.js'

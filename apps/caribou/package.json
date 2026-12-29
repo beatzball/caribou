@@ -28,18 +28,19 @@
     "@beatzball/caribou-mastodon-client": "workspace:*",
     "@beatzball/caribou-state": "workspace:*",
     "@beatzball/caribou-ui-headless": "workspace:*",
-    "@beatzball/litro": "0.19.2",
+    "@beatzball/litro": "0.20.1",
     "@beatzball/litro-router": "0.4.1",
     "@lit-labs/ssr": "^3.3.0",
     "@lit-labs/ssr-client": "^1.1.7",
     "@preact/signals-core": "^1.15.0",
     "dompurify": "^3.5.1",
-    "h3": "^1.15.6",
     "hls.js": "1.7.3",
     "jsdom": "^25.0.0",
     "lit": "^3.3.3",
     "lru-cache": "^11.6.0",
     "masto": "^7.0.0",
+    "nitro": "^3.0.26122300",
+    "rolldown": "^1.6.0",
     "unstorage": "^1.10.0"
   },
   "devDependencies": {
@@ -55,9 +56,8 @@
     "fake-indexeddb": "^6.2.8",
     "happy-dom": "^15.0.0",
     "msw": "^2.6.0",
-    "nitropack": "^2.13.4",
     "typescript": "^5.7.3",
-    "vite": "^8.3.7",
+    "vite": "^8.4.6",
     "vitest": "^2.1.0"
   }
 }

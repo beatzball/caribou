@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, readBody, setResponseStatus } from 'h3'
+import { createError, defineEventHandler, readBody, setResponseStatus } from 'nitro/h3'
 import { handleSetInstance } from '../../lib/set-instance.js'
 import { getStorage } from '../../lib/storage.js'
 

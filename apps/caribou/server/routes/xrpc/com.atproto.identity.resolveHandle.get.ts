@@ -1,5 +1,5 @@
-import { defineEventHandler, getQuery, setResponseHeader, setResponseStatus } from 'h3'
-import type { H3Event } from 'h3'
+import { defineEventHandler, getQuery, setResponseHeader, setResponseStatus } from 'nitro/h3'
+import type { H3Event } from 'nitro/h3'
 import { clientIp } from '../../lib/client-ip.js'
 import { getHandleResolver, getRequestLimits, normalizeHandle, ResolverBusy } from '../../lib/handle-resolver.js'
 

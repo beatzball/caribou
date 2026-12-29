@@ -1,5 +1,5 @@
-import { defineNitroConfig } from 'nitropack/config';
-import type { Nitro } from 'nitropack';
+import { defineConfig } from 'nitro';
+import type { Nitro } from 'nitro/types';
 import { resolve } from 'node:path';
 import { ssrPreset, ssgPreset } from '@beatzball/litro/config';
 import pagesPlugin from '@beatzball/litro/plugins';
@@ -10,14 +10,14 @@ import ssgPlugin from '@beatzball/litro/plugins/ssg';
 //   LITRO_MODE=static  litro generate  (SSG — static HTML for CDN)
 const mode = process.env.LITRO_MODE ?? 'server';
 
-export default defineNitroConfig({
+export default defineConfig({
   ...(mode === 'static' ? ssgPreset() : ssrPreset()),
 
-  srcDir: 'server',
+  serverDir: 'server',
 
   publicAssets: [
-    { dir: '../dist/client', baseURL: '/_litro/', maxAge: 31536000 },
-    { dir: '../public',      baseURL: '/',        maxAge: 0 },
+    { dir: 'dist/client', baseURL: '/_litro/' },
+    { dir: 'public',      baseURL: '/', maxAge: 0 },
   ],
 
   // Write a .br and a .gz next to each text asset at build. Nitro's static
@@ -26,23 +26,17 @@ export default defineNitroConfig({
   compressPublicAssets: { brotli: true, gzip: true },
 
   // Must be bundled for edge runtimes (Cloudflare Workers, Vercel Edge).
-  externals: { inline: ['@lit-labs/ssr', '@lit-labs/ssr-client'] },
+  noExternals: ['@lit-labs/ssr', '@lit-labs/ssr-client'],
 
-  // Lit uses legacy experimental decorators.
-  esbuild: {
-    options: {
-      tsconfigRaw: {
-        compilerOptions: {
-          experimentalDecorators: true,
-          useDefineForClassFields: false,
-        },
-      },
-    },
-  },
+  // jsdom looks for files next to its own (`xhr-sync-worker.js`), so it does
+  // not work inside a bundle. The build copies it, with what it needs, to
+  // `dist/server/server/node_modules`.
+  traceDeps: ['jsdom'],
 
   ignore: ['**/middleware/vite-dev.ts'],
   handlers: [
     {
+      route: '/**',
       middleware: true,
       handler: resolve('./server/middleware/vite-dev.ts'),
       env: 'dev',
@@ -56,15 +50,18 @@ export default defineNitroConfig({
     },
   },
 
+  builder: 'rolldown',
+
   compatibilityDate: '2025-01-01',
 
   // Everything Vite writes under assets/ has a content hash in its name, so
   // it can be cached for good. The entry, app.js, does not: it must be
   // revalidated (ETag, a 304 when unchanged) or a browser keeps an old app
-  // after a deploy. The more specific rule wins over '/_litro/**', and the
-  // query string of the versioned URL does not take part in the match.
+  // after a deploy. The query string of the versioned URL does not take part
+  // in the match. The rule is not for all of `/_litro/`: Nitro would send it
+  // with the "not found" page of `/_litro` too.
   routeRules: {
-    '/_litro/**': {
+    '/_litro/assets/**': {
       headers: { 'cache-control': 'public, max-age=31536000, immutable' },
     },
     '/_litro/app.js': {

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, createRouter, toNodeListener } from 'h3'
+import { createApp, createRouter, toNodeListener } from 'nitro/h3'
 import type { CompleteSigninResult } from '../../server/lib/signin-callback.js'
 import { jsonForScript } from '../../server/lib/signin-complete-page.js'
 import { THEME_SCRIPT } from '../../server/lib/theme-head.js'
@@ -153,6 +153,15 @@ describe('GET /api/signin/callback', () => {
     await callback('caribou.signin=MY-NONCE')
     expect(complete).toHaveBeenCalledWith(
       { code: 'C', state: 'S', error: undefined, nonce: 'MY-NONCE' }, expect.anything())
+  })
+
+  it('a HEAD does not use up the sign-in', async () => {
+    const res = await fetch(`${base}/api/signin/callback?code=C&state=S`, {
+      method: 'HEAD', headers: { cookie: 'caribou.signin=NONCE' }, redirect: 'manual',
+    })
+    expect(res.status).toBe(405)
+    expect(res.headers.getSetCookie()).toEqual([])
+    expect(complete).not.toHaveBeenCalled()
   })
 
   it('the CSP lets only the page\'s own script and style run', async () => {

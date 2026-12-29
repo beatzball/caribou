@@ -2,7 +2,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, createRouter, toNodeListener } from 'h3'
+import { createApp, createRouter, toNodeListener } from 'nitro/h3'
 import type * as HandleResolverModule from '../../server/lib/handle-resolver.js'
 
 // The two Bluesky sign-in routes as the SDK and an authorization server meet

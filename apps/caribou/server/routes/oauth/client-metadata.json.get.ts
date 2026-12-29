@@ -1,4 +1,4 @@
-import { defineEventHandler, setResponseHeader, setResponseStatus } from 'h3'
+import { defineEventHandler, setResponseHeader, setResponseStatus } from 'nitro/h3'
 import { clientMetadata, configuredOrigin } from '../../lib/bluesky-client-metadata.js'
 
 export default defineEventHandler((event) => {

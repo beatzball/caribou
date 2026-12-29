@@ -1,6 +1,7 @@
-import { getHeader, getRequestURL } from 'h3'
-import type { H3Event } from 'h3'
+import { getHeader } from 'nitro/h3'
+import type { H3Event } from 'nitro/h3'
 import { resolveOrigin } from './public-origin.js'
+import { requestURL } from './request-url.js'
 
 /**
  * Whether a state-changing request came from a page of this site. A browser
@@ -15,6 +16,6 @@ export function isSameOrigin(event: H3Event): boolean {
   const origin = getHeader(event, 'origin')
   if (!origin) return false
   if (origin === resolveOrigin(event)) return true
-  const url = getRequestURL(event)
+  const url = requestURL(event)
   return origin === `${url.protocol}//${url.host}`
 }
